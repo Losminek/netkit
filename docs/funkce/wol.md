@@ -13,8 +13,8 @@
 - Přidání, úprava, smazání, řazení; export a import seznamu do JSON (bez tajemství)
   a import/export CSV ve formátu aplikace Wake On Lan (Mike Webb).
 
-Mimo rozsah M1a: SecureOn heslo (6 B za paketem), zástupce na plochu a widget (M2), napojení
-na LAN skener „probudit tento host“ (M2), WoL přes internet s port-forwardem (jde pokrýt tím, že
+Zástupce na plochu, widget a napojení na LAN skener přibyly v zadání 36 (§ 7 níže); SecureOn heslo
+(4/6 B za paketem) v zadání 39 (§ SecureOn níže). Mimo rozsah: WoL přes internet s port-forwardem (jde pokrýt tím, že
 cíl může být hostname/veřejná IP a port; dokumentace ovšem nic o veřejných adresách neobsahuje).
 
 ## 2. Technické detaily
@@ -227,3 +227,89 @@ vytvoří pouze hlavičku, kterou import odmítne pro absenci zařízení.
 Napojení exportu do menu doplní Claude. Import výsledného souboru v aplikaci
 Wake On Lan na fyzickém telefonu musí ověřit správce; samotný round-trip v NetKitu
 kompatibilitu s aplikací Webb nedokazuje.
+
+## SecureOn (zadání 39, 2026-12-01)
+
+- Volitelné heslo karty za magic packetem: **6 B** zapsaných jako MAC (`11:22:33:44:55:66`,
+  i s `-`) nebo **4 B** jako IPv4 (`192.0.2.1`); paket má pak **108 B**, resp. 106 B
+  (`parseSecureOn`, `secureOnMagicPacket` v `commonMain`; původní `magicPacket` 102 B beze změny,
+  i kvůli Swift exportu).
+- Heslo **není v `WolDevice`**: drží ho `WolSecureOnStore` (Android: `AndroidWolSecureOnStore`
+  nad `AndroidSecretStore`, jmenný prostor `wol`, AES-GCM, Keystore). Proto ho JSON ani Webb CSV
+  export nikdy neobsahuje a import JSON s polem `secureOn` skončí jako neznámé pole. CSV import
+  sloupec `secure_on` dál zahazuje a počet ukáže (stávající `secureOnDropped`).
+- **Vazba na zařízení (revize 39/1):** záznam trezoru nese heslo a `secureOnBinding` zařízení
+  (normalizovaná MAC, režim cíle, vlastní cíl, port). Heslo se při odeslání použije jen při shodě
+  vazby (`secureOnPasswordFor`), takže zařízení nahrazené pod stejným ID cizí MAC/cílem staré heslo
+  nedostane. Import, který nahradí zařízení (nebo přidá ID už v trezoru), heslo těchto ID zahodí
+  **až po** uložení seznamu. Vlastní úprava MAC/cíle ve formuláři uložené heslo převáže **před**
+  uložením seznamu; selže-li pak uložení seznamu, převázání se vrátí (rollback). Formát trezoru je v2
+  (v1 existovala jen v nevydané větvi).
+- **Fail-closed (revize 39/2):** chráněné zařízení (v trezoru je pro jeho ID záznam, bylo chráněné při
+  posledním čtení, nebo trezor nejde přečíst), jehož heslo nejde získat nebo nesedí vazba, se
+  **neprobudí**: `SendFailure.SECURE_ON_UNAVAILABLE`, hláška „SecureOn heslo nedostupné — zadejte ho
+  znovu“. Formulář u záznamu s cizí vazbou upozorní; nové heslo ho nahradí, uložení bez hesla ho smaže.
+- **Revize 39/3:** převázat lze jen heslo, jehož vazba odpovídala konfiguraci zařízení v okamžiku
+  otevření editoru (pozůstatek importu se nikdy nepřeváže). Po každém uloženém seznamu se příznaky
+  shody přepočítají z trezoru a nového seznamu, i když selže následná úprava trezoru. Zápis trezoru
+  + uložení seznamu + případný rollback běží `NonCancellable` s limitem 10 s na krok, takže zrušení
+  obrazovky nenechá trezor a seznam v rozporu.
+- Formulář: sekce SecureOn s maskovaným polem. U uloženého hesla se hodnota nikdy nenačte
+  zpět: prázdné pole = ponechat, nové = nahradit, zaškrtnutí „Odebrat uložené heslo“ = smazat.
+  Smazání zařízení heslo odstraní až po úspěšném uložení seznamu (při chybě zůstane osiřelé heslo,
+  ne zařízení bez hesla); osiřelé záznamy se ořežou při dalším zápisu.
+- Odeslání: `WolController.wake` načte heslo těsně před odesláním. Když šifrované úložiště
+  nejde přečíst a zařízení heslo mít může (bylo v seznamu při načtení, nebo úložiště nešlo
+  přečíst ani tehdy), odeslání skončí chybou (`SendFailure.IO`) místo paketu bez hesla.
+- **Widget a společné odeslání (po sloučení zadání 36):** `sendWolWake` má parametr `secureOn`
+  (heslo se zjistí po výběru Wi-Fi, před prvním paketem; paket `secureOnMagicPacket`). Aplikace
+  (`WolController`) i widget (`runWolWidgetWake` → `secureOnPassword`) používají
+  `secureOnPasswordForSend` nad stejným šifrovaným úložištěm: vázané heslo → 108/106 B, cizí vazba →
+  `SECURE_ON_UNAVAILABLE` bez paketu (widget ukáže „SecureOn heslo nedostupné“). Widget nezná, která
+  zařízení jsou chráněná, proto při nečitelném úložišti blokuje vždy. Identita widgetu `wolDeviceKey`
+  (ID + MAC + čas vytvoření) a vazba hesla (MAC + cíl + port) se doplňují: import se stejným ID a jinou
+  MAC/časem widget odmítne jako jiné zařízení, změnu cíle/portu bez převázání zablokuje vazba hesla.
+- **Revize 39/4:** `WolDevice.secureOnRequired` (netajný trvalý příznak v seznamu zařízení i v JSON
+  exportu/importu) říká, že zařízení heslo vyžaduje — nezávisle na tom, zda ho úložiště právě vydá. Nastaví
+  ho zadané heslo, zruší jen úmyslné „Odebrat uložené heslo“. Aplikace i widget s ním blokují i tehdy,
+  když záznam z čitelného úložiště zmizí. Nečitelné úložiště se novým heslem přepíše jen tehdy, když
+  žádné jiné zařízení heslo nevyžaduje (jinak chyba uložení, nic se tiše neztratí). Widget si při
+  odesílání drží otisk konfigurace (`wolDeviceBindingKey`, hash MAC/cíle/portu); změna cíle/portu během
+  série (synchronizace widgetu) zruší rezervaci, zvýší revizi a další zápis paketu guard odmítne.
+- Ověření: `commonTest` `WolSecureOnTest` (108/106 B, parser, trezor, export/import bez hesla,
+  controller), loopback listener `tools/testsrv/wol_listener.py --secureon <hex> --count 1`
+  ověří 108 B a heslo netiskne; emulátorová fáze `wol-secureon`.
+
+## 7. Widget, pinned zkratka a WoL z LAN skeneru (zadání 36, 2026-12-01)
+
+**Use-case.** `sendWolWake` (`shared/.../wol/WolWake.kt`) dělá výběr Wi-Fi, cíl paketu
+(auto broadcast / ruční cíl / `255.255.255.255`), opakování a odeslání; bez kontroly probuzení
+a bez UI stavu. `WolController.wake` ho volá a předkontrolu „už odpovídá“ provádí v háčku
+`beforeSend` na stejném místě jako dřív (stávající testy beze změny očekávání).
+
+**Widget (Jetpack Glance 1.2.0).** Po umístění na plochu se otevře výběr zařízení
+(`WolWidgetConfigActivity`). Widget ukazuje název, tlačítko „Probudit“ a stav: „Připraveno“,
+„Odesílám…“, „Odesláno HH:MM“, „Není Wi-Fi“, „Nelze určit broadcast“, „Odeslání selhalo“,
+„Zařízení smazáno, klepněte pro výběr“ (bez tlačítka). MAC na plochu nejde. Klepnutí na název otevře
+WoL záložku se zvýrazněným zařízením; u smazaného nebo nenastaveného widgetu výběr zařízení.
+Odeslání běží v receiveru Glance se společným limitem 8 s od klepnutí (včetně načtení a zápisu stavu);
+tlačítko nese v data URI vlastního `PendingIntent`u ID widgetu, klíč zařízení a revizi vykreslení, takže dvojí klepnutí pošle jednu sérii a tlačítko
+vykreslené pro jiné zařízení se odmítne; po změně výběru během odesílání se série zastaví. Opakování se zkrátí na rozpětí nejvýš 4 s
+(`wolWidgetRepeatCount`, např. 10× po 2 s → 3×). Kontrola probuzení se ve widgetu nedělá.
+Bez periodické aktualizace; přejmenování a smazání zařízení v aplikaci widget překreslí.
+
+**Pinned zkratka.** Menu ⋮ na kartě zařízení → „Přidat na plochu“ (jen když spouštěč umí připnout).
+Zkratka otevře WoL záložku se zvýrazněným zařízením, paket nepošle. Zkratka, widget i cíl navigace nesou
+neprůhledný klíč zařízení (ID + MAC + čas vytvoření), ne ID. Smazání nebo nahrazení zařízení (stejné ID,
+jiná MAC/čas, např. CSV import) zkratku zakáže s hláškou, přejmenování změní popisek.
+
+**Z LAN skeneru.** V detailu zařízení je „Probudit: <název>“ pro uložené WoL zařízení s `probeHost`
+rovným adrese hosta. Jen když žádné nemá přesnou adresu, rozhodují názvy hosta (NetBIOS/mDNS/PTR, bez
+ohledu na velikost písmen a příponu `.local`) — jsou ze sítě a nesmí přebít adresu. Více kandidátů =
+tlačítko pro každého s názvem skutečného cíle. Jinak „Přidat do WoL“ otevře formulář s názvem, IP v poli kontroly probuzení
+a MAC z NetBIOS, pokud ji host poslal. **MAC z NetBIOS:** NBSTAT odpověď nese ve statistice 6B
+UNIT_ID; Windows tam dává MAC adaptéru, Samba obvykle nuly. Nenulová unicast hodnota se nabídne,
+uživatel ji potvrdí uložením formuláře. Jinak se MAC zadává ručně: Android 10+ aplikacím nedovolí
+číst ARP tabulku ([změny soukromí Androidu 10](https://developer.android.com/about/versions/10/privacy/changes)).
+
+Bezpečnost a exportované komponenty: [bezpecnost.md § Zkratky, dlaždice a WoL widget](../bezpecnost.md).

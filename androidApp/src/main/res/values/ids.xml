@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="ssh_direct_input" type="id" />
+    <!-- KeepScreenOn: number of screens holding view.keepScreenOn (zadání 46 §4). -->
+    <item name="keep_screen_on_holders" type="id" />
 </resources>

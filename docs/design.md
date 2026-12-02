@@ -22,6 +22,10 @@ a tento dokument liší, platí tento dokument. Hodnoty px z prototypu = dp/sp v
 
 Názvy tokenů v Compose zůstávají jako dnes, kde to jde. Nové tokeny jsou označené (nový).
 
+Režim volí uživatel v Nastavení (zadání 46): Systém (výchozí, `isSystemInDarkTheme()`), Světlý,
+Tmavý; `SettingsHost` předá výsledek do `NetKitTheme(darkTheme = …)` a ikonám systémových lišt.
+WoL widget (Glance) dál sleduje systém. Vlastní barevné motivy nejsou.
+
 | Token | Tmavý | Světlý | Použití |
 |---|---|---|---|
 | `background` | `#0C131A` | `#EEF3F6` | pozadí obrazovky |
@@ -31,7 +35,7 @@ Názvy tokenů v Compose zůstávají jako dnes, kde to jde. Nové tokeny jsou o
 | `divider` (nový) | `#FFFFFF` 5 % | `#0C2D41` 6 % | oddělovač řádků, mřížka grafu |
 | `text` | `#E8F1F5` | `#0B1A24` | hlavní text, hodnoty |
 | `muted` | `#93A6B3` | `#4E6372` | popisky, sekundární text |
-| `dim` | `#5F7380` | `#7C8E9A` ¹ | osy, neaktivní ikony, poznámky |
+| `dim` | `#5F7380` | `#7C8E9A` ¹ | rysky os, doprovodné ikony, neaktivní prvky |
 | `accent` | `#2DD4BF` | `#0A7166` | primární akce, signál, vybraná záložka |
 | `accentInk` | `#04201C` | `#FFFFFF` | text na `accent` |
 | `accentSoft` | accent 12 % | accent 10 % | tonální tlačítko, indikátor v navigaci, štítek |
@@ -47,9 +51,15 @@ Názvy tokenů v Compose zůstávají jako dnes, kde to jde. Nové tokeny jsou o
 10 % (`0x1A`, stejně jako `accentSoft`). Světlý režim musí splnit kontrast WCAG AA: text
 4,5:1 na `surface` i `background`, čáry grafů a ikony 3:1. Ověřuje
 `python3 -I tools/check_contrast.py` (parsuje tokeny z `Theme.kt`, nenulový návratový kód
-při selhání): `text`/`muted` na `surface`, `background` a `surface2` ≥ 4,5; `dim` ≥ 3;
+při selhání): `text`/`muted` na `surface`, `background` a `surface2` ≥ 4,5. Pro `dim` na `surface` a `background` platí ≥ 3:1. Dále se ověřují
 sémantické barvy jako text na `surface` ≥ 4,5 a jako čára ≥ 3; text štítku na jeho `*Soft`
 podkladu nad `surface` ≥ 4,5; `accentInk` na `accent` a terminál ≥ 4,5.
+
+Při kontrole UI použij pro sekundární text nesoucí informaci `muted` (≥ 4,5:1).
+Patří sem popisky hodnot a jednotek, čísla na stupnici měření, souhrny běhů,
+nedostupné výsledky, vysvětlení chyb a popisky dostupných akcí. Chybový text může
+použít také `err` na `surface`. Token `dim` slouží pro nepodstatné prvky, například
+rysky os, doprovodné šipky a vypnuté ovládací prvky.
 
 ¹ Upraveno v B1 (2026-10-27) proti prototypu, aby světlý režim prošel kontrolou. Původní
 hodnoty a důvod: `dim` `#7E909C` měl na `background` 2,96:1 (< 3); `warn` `#A86A00` měl
@@ -122,8 +132,8 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 | `LiveBadge` | štítek „živě · 1 s“ v akcentu s pulzující tečkou (2 s, zvětšující se prstenec). |
 | `SignalGauge` | oblouk 240°, poloměr 62, tah 10, kulaté konce. Stopa `surface3`, hodnota v barvě kvality (ok/accent/warn/err). Uvnitř hodnota `gauge` + „dBm“, **pod obloukem** kvalita (13/700 v barvě kvality). Animace oblouku 800 ms. Stupnice `range` (M4): `GaugeRange.WIFI` −90…−30 dBm (RSSI), `GaugeRange.CELLULAR` −140…−44 dBm (RSRP). Bez `range` platí předané `fraction` jako dřív. Místo kvality smí být stav („Režim letadlo“, „Bez SIM“, „Bez služby“) v neutrální barvě. |
 | Mobilní měřidlo (M4) | `SignalGauge` s `GaugeRange.CELLULAR` a vedle něj SIM (`label`), operátor (`panelTitle`) a štítky: standard (accent s tečkou), „Data“ (jen při dvou SIM), „Roaming“ (warn). Pod tím dlaždice RSRQ, SINR (dB) a IPv4 mobilní sítě (mono). Další SIM jako řádky SIM. Kvalita podle RSRP: ≥ −80 výborný (ok), ≥ −90 dobrý (accent), ≥ −100 slabší (warn), jinak slabý (err). |
-| Karta cesty (M4) | `SectionCard` „Připojení“, vpravo jen menu (ikona 40, `More`): „Obnovit“ a „Zjišťovat veřejnou IP“ se zaškrtávátkem. Uzly: poskytovatel (`Globe`: jméno, veřejná IPv4, IPv6, „AS…“ v `dim`), přístupový bod (`Router`, jen na Wi-Fi: pásmo a kanál), telefon (`Phone`: „Tento telefon“ a lokální IP). Uzel = kruh 40 na `surface2` s ikonou 20 `muted`, pod ním (nebo vedle něj ve sloupci) název `body` 600 a řádky `label`, IP v mono `text`. Spojovací linka 2 dp `surface3` vede středy ikon; na živé síti nad ní `accent` s krytím 35–75 %, které jemně dýchá (`rememberBreathing`, perioda 2 s, s omezením animací stojí). Stavy uzlu poskytovatele: načítání („zjišťuji veřejnou IP…“), veřejná IP, „za NAT operátora“ (štítek info), „veřejná IP nedostupná“, „zjišťování vypnuto“ a „Bez připojení“; v posledních třech je první úsek linky čárkovaný a nedýchá. IP se nikdy nezkracuje (viz §4). |
-| Řádek se dvěma řádky (M4, Latence) | Jako řádek klíč–hodnota, ale pod popiskem (`body`, `muted`) jsou poznámky na samostatných řádcích: `label` v `dim`, strojové hodnoty mono (brána, cíl, resolver DNS, dotazované jméno). Hodnota vpravo nejvýš 55 % šířky, zarovnaná na účaří popisku; mezera 12 dp zůstává i při 360 dp a písmu 1,3. DNS: první poznámka je IP resolveru, nebo „Soukromé DNS · host“, druhá dotazované jméno. |
+| Karta cesty (M4) | `SectionCard` „Připojení“, vpravo jen menu (ikona s cílem 48 dp, `More`): „Obnovit“ a „Zjišťovat veřejnou IP“ se zaškrtávátkem. Uzly: poskytovatel (`Globe`: jméno, veřejná IPv4, IPv6, „AS…“ v `muted`), přístupový bod (`Router`, jen na Wi-Fi: pásmo a kanál), telefon (`Phone`: „Tento telefon“ a lokální IP). Uzel = kruh 40 na `surface2` s ikonou 20 `muted`, pod ním (nebo vedle něj ve sloupci) název `body` 600 a řádky `label`, IP v mono `text`. Spojovací linka 2 dp `surface3` vede středy ikon; na živé síti nad ní `accent` s krytím 35–75 %, které jemně dýchá (`rememberBreathing`, perioda 2 s, s omezením animací stojí). Stavy uzlu poskytovatele: načítání („zjišťuji veřejnou IP…“), veřejná IP, „za NAT operátora“ (štítek info), „veřejná IP nedostupná“, „zjišťování vypnuto“ a „Bez připojení“; v posledních třech je první úsek linky čárkovaný a nedýchá. IP se nikdy nezkracuje (viz §4). |
+| Řádek se dvěma řádky (M4, Latence) | Jako řádek klíč–hodnota, ale pod popiskem (`body`, `muted`) jsou poznámky na samostatných řádcích: `label` v `muted`, strojové hodnoty mono (brána, cíl, resolver DNS, dotazované jméno). Hodnota vpravo nejvýš 55 % šířky, zarovnaná na účaří popisku; mezera 12 dp zůstává i při 360 dp a písmu 1,3. DNS: první poznámka je IP resolveru, nebo „Soukromé DNS · host“, druhá dotazované jméno. |
 | Řádek SIM (M4) | „SIM 1 · operátor“ (`body` 600) a pod ním štítky standardu, „Data“ (accent) a „Roaming“ (warn); vpravo „−97 dBm“ (`body` 600) a kvalita (`label` v barvě kvality). Rytmus a oddělovač jako řádek klíč–hodnota. |
 | Řádek roamingu (M4) | Vlevo „před 12 s“ (`body`, `muted`) a štítky: změna pásma („2,4 → 5 GHz“), jinak změna kanálu („k. 36 → 100“), a „po výpadku“ (warn); štítky se při úzké šířce zalomí pod čas. Vpravo obě zkrácené BSSID mono na jednom řádku. Na 412 dp nejvýš dva řádky. |
 | Výběr metriky | 3 karty `surface2` (rádius 12) s názvem a živou hodnotou. U názvu krátká čárka v barvě série. Vybraná má okraj a podklad z barvy série 9–55 %. Nahrazuje vnitřní segment grafu. |
@@ -131,9 +141,10 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 | `SpeedDial` | půlkruh 180°, otočný bod dole uprostřed. Stopa tah 5 `surface3`, průběh v barvě fáze (stahování `info`, odesílání `violet`). 41 rysek (každá 5. hlavní), rozsvícené do aktuální hodnoty. Popisky 0, 10, 50, 100, 250, 500, 1000 na log. stupnici `log10(1+v)/log10(1001)` uvnitř rysek. Tenká ručička (2,2) a kroužek 7 na otočném bodu. **Hodnota pod ciferníkem** (`hero`) + „Mbit/s“ + fáze s barevnou tečkou. Pod tím 3 dlaždice fází (Latence, Stahování, Odesílání) s průběhovou linkou 2 dp dole u aktivní fáze. |
 | Tepelný pás kanálů | řada buněk (výška 44, rádius 6, mezera 3) v barvě skóre ok → warn → err. Mezery pásma (UNII) jako čárkovaný obrys. Připojený kanál má tečku nad buňkou. Pod pásem popisky vybraných kanálů a stupnice „volný → rušený“. Klepnutím se vybere kanál a pod pásem se zobrazí jeho detail (DFS, AP v dosahu s RSSI). Nahrazuje seznam desítek řádků. |
 | Mřížka portů | 3 sloupce, buňka `surface2` rádius 10: port 15/700 v akcentu + služba 12 `muted`. |
-| Identifikace zařízení | řádky jen pro zjištěné údaje. Nezjištěné jedním řádkem „Nezjištěno: mDNS, reverzní DNS“ v `dim`. |
+| Identifikace zařízení | řádky jen pro zjištěné údaje. Nezjištěné jedním řádkem „Nezjištěno: mDNS, reverzní DNS“ v `muted`. |
 | Tlačítko probuzení (WoL) | kruh 52, `accentSoft`/`accent`. Při čekání rotující prstenec, po úspěchu plný `accent` a štítek „odesláno · odpovídá na 22“. |
-| Spodní navigace | `navBackground`, horní linka `divider`, 5 položek. Ikona 22 v pilulce 54×30, vybraná: pilulka `accentSoft` a ikona `accent`, popisek `text`. Ostatní `dim`. |
+| Spodní navigace | `navBackground`, horní linka `divider`, 5 položek. Ikona 22 v pilulce 54×30, vybraná: pilulka `accentSoft` a ikona `accent`, popisek `text`. Ostatní položky mají ikonu `dim` a popisek `muted`. |
+| Postranní navigace | Od šířky okna 600 dp `NavigationRail` se stejnými pěti cíli a barvami. Na nízké obrazovce se cíle svisle posouvají. Připojený SSH terminál na šířku využívá celou obsahovou plochu. |
 | `InfoNote` | ikona info `dim` + text 13 `muted`, rozbalení animované (`animateContentSize`). |
 | `EmptyState` | ikona 32 v kruhu `surface2`, krátká věta a primární akce pod ní (např. „Přidat zařízení“). |
 
@@ -142,7 +153,7 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 - **Osa x podle času**, ne podle indexu vzorku. Okno (výchozí 5 min) **vždy vyplní celou
   šířku**. Před začátkem dat je prázdno vlevo, nové vzorky přibývají vpravo. Popisky času
   dole: „teď“, „−1 min“, …
-- **Osa y vlevo** s popisky v `dim` 11, mřížka jen vodorovná (`divider`). Jednotka je
+- **Osa y vlevo** s popisky v `muted` 11, mřížka jen vodorovná (`divider`). Jednotka je
   v legendě nebo v hlavičce, ne pod osou. Rozsah: signál Wi-Fi −90…−30 dBm pevně, mobilní
   −140…−44 dBm, ostatní
   automaticky na „hezké“ maximum (1, 2, 2,5, 5 × 10ⁿ) s rezervou 15 %.
@@ -197,6 +208,23 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 - Opakující se poznámky (např. „Výrobce z OUI není dostupný…“ u každé sítě) se odstraní.
 - Všechny texty v resources, výchozí čeština, angličtina připravená. Při úpravě textu se
   upraví obě jazykové verze.
+
+### TalkBack při měření
+
+Gestem pro nadpisy lze procházet názvy obrazovek a sekcí. Datové řádky výsledků DNS, Web/TLS a RDAP používají `SectionCard(heading = false)`. Banner a stav běhu
+používají `LiveRegionMode.Polite`. Po dokončení TalkBack přečte výsledek v jazyce aplikace.
+Číselný postup zůstává na obrazovce. Když uživatel přejde ve stejném seznamu k výsledkům
+mimo stavový řádek, dokončení oznámí aktivní obrazovka jednou.
+
+Při zaměření časového grafu čte TalkBack minimum, maximum a hodnotu na pravém okraji
+zobrazeného okna pro každou sérii včetně jednotek. Prázdná série a chybějící poslední
+vzorek mají vlastní slovní popis. Přepínače a tlačítka ovládání grafu mají dotykovou plochu alespoň 48 × 48 dp.
+
+Výjimkou je souvislý pás zdraví kanálů. Buňky mají minimální šířku 8 dp, aby na telefonu
+bylo vidět celé běžné pásmo a tažením šel vybrat kanál. Pokud se pás nevejde ani při
+tomto minimu, lze jej vodorovně posunout a kanál vybrat klepnutím. TalkBack má pro každý
+kanál samostatný sémantický uzel s číslem, hodnocením, stavem výběru a akcí pro výběr.
+Uživatel může přejít gestem na sousední kanál a aktivovat jej dvojklepem.
 
 ## 9. Ověření vzhledu
 

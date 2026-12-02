@@ -72,6 +72,7 @@ fun validateDevice(draft: WolDeviceDraft, original: WolDevice? = null): DeviceVa
     if (!inRange(draft.repeatIntervalMs, 50..2000)) errors += DeviceField.REPEAT_INTERVAL
     if (!inRange(draft.probeDelaySeconds, 1..120)) errors += DeviceField.PROBE_DELAY
     if (draft.probeEnabled && draft.probeHost.isBlank()) errors += DeviceField.PROBE_HOST
+    if (draft.secureOn.isNotEmpty() && parseSecureOn(draft.secureOn) == null) errors += DeviceField.SECURE_ON
     return DeviceValidation(errors)
 }
 
@@ -81,3 +82,23 @@ internal fun WolDevice.toDraft() = WolDeviceDraft(id, name, mac, targetMode, cus
 fun validateStoredDevices(devices: List<WolDevice>): Boolean =
     devices.all { it.id.isNotBlank() && validateDevice(it.toDraft(), it).isValid } &&
         devices.map { it.id }.distinct().size == devices.size
+
+/*
+ * SecureOn (zadání 39 §2.5): an optional 4- or 6-byte password appended to the magic packet
+ * (AMD Magic Packet / SecureOn). It is a secret: never part of WolDevice, so never in JSON/CSV
+ * export or import; the app keeps it in an encrypted store ([WolSecureOnStore]).
+ */
+
+/** "xx:xx:xx:xx:xx:xx" (or `-`) = 6 bytes, dotted "a.b.c.d" = 4 bytes; null for anything else. */
+fun parseSecureOn(input: String): ByteArray? {
+    val text = input.trim()
+    if (Regex("[0-9a-fA-F]{2}([:-])[0-9a-fA-F]{2}(\\1[0-9a-fA-F]{2}){4}").matches(text))
+        return text.split(':', '-').map { it.toInt(16).toByte() }.toByteArray()
+    return parseIpv4(text)?.let { ip -> ByteArray(4) { index -> (ip.value shr (24 - index * 8)).toByte() } }
+}
+
+/** [magicPacket] (102 B) followed by the SecureOn [password] (4 or 6 B) when one is set: 106 or 108 B. */
+fun secureOnMagicPacket(mac: MacAddress, password: ByteArray?): ByteArray {
+    require(password == null || password.size == 4 || password.size == 6)
+    return if (password == null) magicPacket(mac) else magicPacket(mac) + password
+}

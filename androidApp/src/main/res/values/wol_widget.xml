@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WoL home-screen widget (zadání 36 §2.6). -->
+    <string name="wol_widget_label">Probudit (WoL)</string>
+    <string name="wol_widget_description">Probudí vybrané zařízení jedním klepnutím</string>
+    <string name="wol_widget_choose">Vyberte zařízení</string>
+    <string name="wol_widget_unconfigured">Klepněte pro výběr</string>
+    <string name="wol_widget_ready">Připraveno</string>
+    <string name="wol_widget_sending">Odesílám…</string>
+    <string name="wol_widget_sent_at">Odesláno %1$s</string>
+    <string name="wol_widget_no_wifi">Není Wi-Fi</string>
+    <string name="wol_widget_no_broadcast">Nelze určit broadcast</string>
+    <string name="wol_widget_failed">Odeslání selhalo</string>
+    <string name="wol_widget_deleted">Zařízení smazáno, klepněte pro výběr</string>
+    <string name="wol_widget_wake">Probudit</string>
+    <string name="wol_widget_config_title">Widget WoL</string>
+    <string name="wol_widget_config_subtitle">Vyberte zařízení, které má widget probouzet</string>
+    <string name="wol_widget_config_empty">Zatím nemáte žádné zařízení. Přidejte ho v záložce WoL.</string>
+    <string name="wol_widget_config_failed">Seznam zařízení se nepodařilo načíst.</string>
+</resources>

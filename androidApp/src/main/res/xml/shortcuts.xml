@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts (zadání 36 §2.2, at most 4). Targets come from the whitelist in
+     shared nav/AppTarget.kt; the intent carries nothing else. The dev build overrides this file (src/dev/res/xml) only for its package name; keep both in sync. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="signal" android:enabled="true" android:icon="@drawable/ic_shortcut_signal"
+        android:shortcutShortLabel="@string/shortcut_signal_short" android:shortcutLongLabel="@string/shortcut_signal_long">
+        <intent android:action="cz.netkit.app.action.OPEN" android:targetPackage="cz.netkit.app"
+            android:targetClass="cz.netkit.app.MainActivity">
+            <extra android:name="cz.netkit.app.extra.TARGET" android:value="signal" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="spectrum" android:enabled="true" android:icon="@drawable/ic_shortcut_spectrum"
+        android:shortcutShortLabel="@string/shortcut_spectrum_short" android:shortcutLongLabel="@string/shortcut_spectrum_long">
+        <intent android:action="cz.netkit.app.action.OPEN" android:targetPackage="cz.netkit.app"
+            android:targetClass="cz.netkit.app.MainActivity">
+            <extra android:name="cz.netkit.app.extra.TARGET" android:value="spectrum" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="ping" android:enabled="true" android:icon="@drawable/ic_shortcut_ping"
+        android:shortcutShortLabel="@string/shortcut_ping_short" android:shortcutLongLabel="@string/shortcut_ping_long">
+        <intent android:action="cz.netkit.app.action.OPEN" android:targetPackage="cz.netkit.app"
+            android:targetClass="cz.netkit.app.MainActivity">
+            <extra android:name="cz.netkit.app.extra.TARGET" android:value="lan_tools/ping" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="subnet" android:enabled="true" android:icon="@drawable/ic_shortcut_subnet"
+        android:shortcutShortLabel="@string/shortcut_subnet_short" android:shortcutLongLabel="@string/shortcut_subnet_long">
+        <intent android:action="cz.netkit.app.action.OPEN" android:targetPackage="cz.netkit.app"
+            android:targetClass="cz.netkit.app.MainActivity">
+            <extra android:name="cz.netkit.app.extra.TARGET" android:value="lan_tools/subnet" />
+        </intent>
+    </shortcut>
+</shortcuts>

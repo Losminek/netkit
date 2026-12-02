@@ -41,4 +41,36 @@
     <string name="cellular_permission_denied">Bez oprávnění k telefonu je vidět jen SIM s daty</string>
     <string name="cellular_permission_note">Bez oprávnění k telefonu je vidět jen SIM, která nese data. Čísla, IMEI ani identifikátory SIM se nečtou. Oprávnění lze udělit v nastavení aplikace.</string>
     <string name="cellular_location_note">Bez přístupu k poloze Android neposílá jméno operátora ze sítě; použije se jméno ze SIM.</string>
+
+    <!-- Detail buňky (zadání 53, D31): jen v UI a paměti, viz docs/bezpecnost.md -->
+    <string name="cell_detail_title">Detail buňky</string>
+    <string name="cell_detail_expanded">Rozbaleno</string>
+    <string name="cell_detail_collapsed">Sbaleno</string>
+    <string name="cell_detail_permission_why">Pásmo, PCI, ID buňky a sousední buňky vydá Android jen s přesnou polohou a oprávněním k telefonu. Nic dalšího se nežádá a údaje zůstávají jen v zařízení.</string>
+    <string name="cell_detail_allow_location">Povolit polohu</string>
+    <string name="cell_detail_allow_phone">Povolit telefon</string>
+    <string name="cell_detail_app_settings">Nastavení aplikace</string>
+    <string name="cell_detail_loading">Načítám buňky…</string>
+    <string name="cell_detail_failed">Modem buňky nevrátil, další pokus za 5 s.</string>
+    <string name="cell_detail_empty">Systém nevrátil žádné buňky. Bez zapnuté polohy (služby určování polohy) je Android nevydá.</string>
+    <string name="cell_detail_other_rat">Připojeno přes %1$s – detail je jen pro LTE a 5G.</string>
+    <string name="cell_detail_local_note">Jen v zařízení: ID buňky a TAC prozrazují přibližnou polohu, proto se neukládají, neexportují, nesdílejí ani neodesílají. Obnova nejvýš jednou za 5 s, jen při otevřeném detailu.</string>
+    <string name="cell_detail_primary">Hlavní</string>
+    <string name="cell_detail_secondary">Sekundární</string>
+    <string name="cell_detail_nr" translatable="false">5G NR</string>
+    <string name="cell_detail_mhz" translatable="false">%1$s MHz</string>
+    <string name="cell_detail_band_estimate">%1$s (odhad)</string>
+    <string name="cell_detail_earfcn" translatable="false">EARFCN</string>
+    <string name="cell_detail_nrarfcn" translatable="false">NR-ARFCN</string>
+    <string name="cell_detail_pci" translatable="false">PCI</string>
+    <string name="cell_detail_eci">ID buňky (ECI)</string>
+    <string name="cell_detail_nci">ID buňky (NCI)</string>
+    <string name="cell_detail_eci_value">%1$s (eNB %2$s · %3$d)</string>
+    <string name="cell_detail_tac" translatable="false">TAC</string>
+    <string name="cell_detail_bandwidth">Šířka kanálu</string>
+    <string name="cell_detail_ta">Timing advance</string>
+    <string name="cell_detail_neighbors">Sousední buňky (%1$d)</string>
+    <string name="cell_detail_no_neighbors">Modem nehlásí žádné sousední buňky.</string>
+    <string name="cell_detail_pci_value" translatable="false">PCI %1$d</string>
+    <string name="cell_detail_arfcn_value" translatable="false">ARFCN %1$d</string>
 </resources>

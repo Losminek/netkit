@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -154,7 +155,7 @@ fun FullscreenChart(
                 Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(40.dp).testTag("chart_close").clip(CircleShape).background(colors.surface3)
+                        Box(Modifier.size(48.dp).testTag("chart_close").clip(CircleShape).background(colors.surface3)
                             .clickable(role = Role.Button, onClickLabel = closeLabel, onClick = onClose)
                             .semantics { contentDescription = closeLabel }, contentAlignment = Alignment.Center) {
                             Text("×", style = NetKitType.value, color = colors.text)
@@ -276,7 +277,7 @@ fun FullscreenChart(
                                     }
                                 }
                             }
-                            Text(stringResource(R.string.chart_events), style = NetKitType.valueSmall, color = colors.dim)
+                            Text(stringResource(R.string.chart_events), style = NetKitType.valueSmall, color = colors.muted)
                             val windowEvents = events.filter { it.index in visible }.sortedByDescending { it.index }
                             if (windowEvents.isEmpty()) Text(stringResource(R.string.chart_no_events),
                                 style = NetKitType.valueSmall, color = colors.muted)
@@ -290,7 +291,7 @@ fun FullscreenChart(
                                         }
                                     }
                                     Text(relativeClock(elapsedSeconds(total - 1 - event.index, sampleIntervalMs)),
-                                        style = NetKitType.valueSmall, color = colors.dim)
+                                        style = NetKitType.valueSmall, color = colors.muted)
                                 }
                             }
                             Surface(shape = RoundedCornerShape(12.dp), color = colors.surface) {
@@ -409,7 +410,7 @@ private fun ChartPill(label: String, selected: Boolean, tag: String, onClick: ()
     Surface(shape = CircleShape, color = if (selected) colors.surface3 else colors.surface,
         border = BorderStroke(1.dp, if (selected) colors.accent else colors.borderSoft)) {
         Box(Modifier.testTag(tag).clip(CircleShape).selectable(selected, role = Role.Tab, onClick = onClick)
-            .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             Text(label, style = NetKitType.valueSmall, color = if (selected) colors.accent else colors.muted)
         }
     }
@@ -418,7 +419,7 @@ private fun ChartPill(label: String, selected: Boolean, tag: String, onClick: ()
 @Composable
 private fun ChartZoomButton(symbol: String, label: String, enabled: Boolean, tag: String? = null, onClick: () -> Unit) {
     val colors = NetKitTheme.colors
-    Box(Modifier.size(36.dp).then(tag?.let { Modifier.testTag(it) } ?: Modifier).clip(CircleShape).background(colors.surface3)
+    Box(Modifier.size(48.dp).then(tag?.let { Modifier.testTag(it) } ?: Modifier).clip(CircleShape).background(colors.surface3)
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Text(symbol, style = NetKitType.value, color = if (enabled) colors.text else colors.dim)

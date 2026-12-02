@@ -41,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
 import cz.netkit.app.ssh.netKitSwitchColors
-import cz.netkit.app.ui.InfoNote
 import cz.netkit.app.ui.ListRow
 import cz.netkit.app.ui.NetKitIcons
 import cz.netkit.app.ui.NeutralButton
@@ -65,17 +64,18 @@ import cz.netkit.shared.update.localizedWebUrl
 import cz.netkit.shared.update.privacyPolicyUrl
 
 /**
- * About (zadání 21, D14, D22): name and version from [PackageManager], update switch and
- * "Zkontrolovat teď", project links (web, sources, privacy policy, open-source licences, app
- * licence), the scanning notice and what the check sends. A subscreen of Přehled opened from its
- * header menu; the number of tabs does not change. [onOpenLicenses] opens [OssLicensesScreen].
+ * About (zadání 21, D14, D22): name and version from [PackageManager], project links (web,
+ * sources, privacy policy, open-source licences, app licence) and the scanning notice. The update
+ * switch and "Zkontrolovat teď" moved to Settings (zadání 46 §3); a row here opens it
+ * ([onOpenSettings]). A subscreen of Přehled opened from its header menu; the number of tabs does
+ * not change. [onOpenLicenses] opens [OssLicensesScreen].
  */
 @Composable
-fun AboutScreen(update: UpdateViewModel, onBack: () -> Unit, onOpenLicenses: () -> Unit, modifier: Modifier = Modifier) {
+fun AboutScreen(update: UpdateViewModel, onBack: () -> Unit, onOpenLicenses: () -> Unit, onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier) {
     val state by update.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val version = remember(context) { packageVersion(context) }
-    val note = updatesNote(state)
     BackHandler(onBack = onBack)
     LazyColumn(
         modifier.fillMaxSize().testTag("about_screen"),
@@ -94,14 +94,15 @@ fun AboutScreen(update: UpdateViewModel, onBack: () -> Unit, onOpenLicenses: () 
             }
         }
         item(key = "updates") {
-            UpdatesCard(state, onToggle = update::setEnabled, onCheck = update::checkNow,
-                onOpen = { url -> openLink(context, url) })
+            Panel {
+                ListRow(stringResource(R.string.about_updates_title), stringResource(R.string.about_updates_in_settings), NetKitIcons.Settings,
+                    onClick = onOpenSettings, modifier = Modifier.testTag("about_open_settings"), subtitleMaxLines = 2)
+                if (state.available) Text(statusText(state), Modifier.testTag("about_update_status"), style = NetKitType.label,
+                    color = NetKitTheme.colors.muted)
+            }
         }
         item(key = "project") { ProjectCard(onOpen = { url -> openLink(context, url) }, onOpenLicenses = onOpenLicenses) }
         item(key = "safety") { StatusBanner(stringResource(R.string.lan_safety), StatusKind.WARNING) }
-        note?.let { detail ->
-            item(key = "note") { InfoNote(stringResource(R.string.about_updates_note_summary), detail) }
-        }
     }
 }
 
@@ -121,8 +122,9 @@ internal fun SubscreenHeader(title: String, backTag: String, onBack: () -> Unit)
     }
 }
 
+/** Update switch, status and "Zkontrolovat teď" (D14); shown in Settings since zadání 46. */
 @Composable
-private fun UpdatesCard(state: UpdateUiState, onToggle: (Boolean) -> Unit, onCheck: () -> Unit, onOpen: (String) -> Unit) {
+internal fun UpdatesCard(state: UpdateUiState, onToggle: (Boolean) -> Unit, onCheck: () -> Unit, onOpen: (String) -> Unit) {
     val colors = NetKitTheme.colors
     val language = LocalConfiguration.current.locales[0].language
     SectionCard(stringResource(R.string.about_updates_title)) {
@@ -184,7 +186,7 @@ private fun lastCheckText(lastCheckMs: Long?, source: UpdateSource?): String {
 
 /** What the check sends, by the sources this build has; `null` when it has none. */
 @Composable
-private fun updatesNote(state: UpdateUiState): String? {
+internal fun updatesNote(state: UpdateUiState): String? {
     val web = state.webHost
     return when {
         web != null && state.githubSource -> stringResource(R.string.about_updates_note_detail, web)

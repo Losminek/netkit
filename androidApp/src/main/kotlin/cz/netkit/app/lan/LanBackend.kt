@@ -11,6 +11,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.CancellationSignal
+import cz.netkit.app.R
 import cz.netkit.app.net.ActiveNetworkInfo
 import cz.netkit.app.net.readActiveNetworkInfo
 import cz.netkit.shared.lan.*
@@ -28,6 +29,7 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -67,7 +69,16 @@ internal class LanBackend(context: Context) {
             LanWifi(network, address.address.hostAddress ?: return@firstNotNullOfOrNull null, address.prefixLength, link.interfaceName ?: return@firstNotNullOfOrNull null)
         }
     }
-    fun observeWifi() = callbackFlow<Unit> {
+    @Suppress("DEPRECATION")
+    fun diagnosticWifi(): Network? = connectivity.allNetworks.firstOrNull { network ->
+        val caps = connectivity.getNetworkCapabilities(network)
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+    }
+
+    fun observeWifi() = wifiChanges().map { withContext(Dispatchers.IO) { wifi() } }.distinctUntilChanged()
+
+    fun wifiChanges() = callbackFlow<Unit> {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { trySend(Unit) }
             override fun onLost(network: Network) { trySend(Unit) }
@@ -79,7 +90,21 @@ internal class LanBackend(context: Context) {
         connectivity.registerNetworkCallback(request, callback)
         trySend(Unit)
         awaitClose { connectivity.unregisterNetworkCallback(callback) }
-    }.map { withContext(Dispatchers.IO) { wifi() } }.distinctUntilChanged()
+    }
+
+    /**
+     * Every LinkProperties change of a non-VPN Wi-Fi, also when [observeWifi] stays the same (same
+     * address/prefix/interface): new IPv6 address, DNS or domain from DHCP/RA (revize 39/1).
+     */
+    fun linkPropertiesChanges() = callbackFlow<Network> {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) { trySend(network) }
+        }
+        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        connectivity.registerNetworkCallback(request, callback)
+        awaitClose { connectivity.unregisterNetworkCallback(callback) }
+    }.conflate()
 
     fun checkWifi(wifi: LanWifi) {
         val caps = connectivity.getNetworkCapabilities(wifi.network)
@@ -110,12 +135,12 @@ internal class LanBackend(context: Context) {
     }
 
     /** Forward lookup on [route]'s network, A and AAAA, without falling back to another network. */
-    suspend fun resolve(route: ToolRoute, host: String): List<InetAddress> = withTimeout(4000) {
+    suspend fun resolve(route: ToolRoute, host: String): List<InetAddress> = withTimeoutOrNull(4000) {
         checkRoute(route)
-        ipv4Number(host)?.let { return@withTimeout listOf(numericAddress(host)) }
+        lanNumericAddress(host)?.let { return@withTimeoutOrNull listOf(toolInetAddress(it.text, route.interfaceName)) }
         require(validLanHost(host))
         lookup(route.network, host)
-    }
+    } ?: throw DnsFailure(R.string.lan_dns_timeout)
     suspend fun reverse(route: ToolRoute, address: String): String {
         // An active-network route over Wi-Fi keeps checkRoute(), so a later VPN still stops the run.
         route.wifi?.takeUnless { route.followsDefault }?.let { return reverse(it, address) }
@@ -126,6 +151,13 @@ internal class LanBackend(context: Context) {
             ptr(route.network, address)
         }
     }
+    suspend fun pingWithOptions(route: ToolRoute, address: String, timeoutMs: Int, payload: Int, df: Boolean): PingReply {
+        checkRoute(route)
+        // IPv6 (zadání 39): ICMPv6 ping socket; DF does not exist there, the MTU sweep stays IPv4 (ipv6Refusal).
+        if (isIpv6Target(address)) return WifiIcmp6.echo(route.network, toolInetAddress(address, route.interfaceName) as java.net.Inet6Address,
+            timeoutMs, payload.coerceAtMost(1452))
+        return WifiIcmp.echo(route.network, address, timeoutMs, payload, df)
+    }
     suspend fun ping(route: ToolRoute, address: String, timeoutMs: Int, ttl: Int? = null): PingReply {
         route.wifi?.takeUnless { route.followsDefault }?.let { return ping(it, address, timeoutMs, ttl) }
         require(ipv4Number(address) != null)
@@ -135,26 +167,27 @@ internal class LanBackend(context: Context) {
     }
     suspend fun tcpProbe(route: ToolRoute, address: String, port: Int, timeoutMs: Int, banner: Boolean = false): TcpProbeResult {
         route.wifi?.takeUnless { route.followsDefault }?.let { return tcpProbe(it, address, port, timeoutMs, banner) }
-        return boundTcpProbe(route.network, address, port, timeoutMs, banner, {}) { checkRoute(route) }
+        return boundTcpProbe(route.network, route.interfaceName, address, port, timeoutMs, banner, {}) { checkRoute(route) }
     }
 
-    suspend fun resolve(wifi: LanWifi, host: String): List<InetAddress> = withTimeout(4000) {
+    suspend fun resolve(wifi: LanWifi, host: String): List<InetAddress> = withTimeoutOrNull(4000) {
         checkWifi(wifi)
-        ipv4Number(host)?.let { return@withTimeout listOf(numericAddress(host)) }
+        lanNumericAddress(host)?.let { return@withTimeoutOrNull listOf(toolInetAddress(it.text, wifi.interfaceName)) }
         require(validLanHost(host))
         lookup(wifi.network, host)
-    }
-    private suspend fun lookup(network: Network, host: String): List<InetAddress> = suspendCancellableCoroutine { cont ->
+    } ?: throw DnsFailure(R.string.lan_dns_timeout)
+    /**
+     * A and AAAA as two typed queries (zadání 39 §2.3): the untyped query asks for AAAA only when
+     * the network has IPv6, so an IPv4-only Wi-Fi would never show an AAAA record. IPv4 answers
+     * come first; a failure of one type is reported only when the other has no address either.
+     */
+    private suspend fun lookup(network: Network, host: String): List<InetAddress> =
+        lookupBoth({ typedLookup(network, host, DnsResolver.TYPE_A) }, { typedLookup(network, host, DnsResolver.TYPE_AAAA) })
+    private suspend fun typedLookup(network: Network, host: String, type: Int): List<InetAddress> = suspendCancellableCoroutine { cont ->
         val signal = CancellationSignal()
         cont.invokeOnCancellation { signal.cancel() }
-        DnsResolver.getInstance().query(network, host, DnsResolver.FLAG_EMPTY, direct, signal,
-            object : DnsResolver.Callback<List<InetAddress>> {
-                override fun onAnswer(answer: List<InetAddress>, rcode: Int) {
-                    if (!cont.isActive) return
-                    if (rcode == 0 && answer.isNotEmpty()) cont.resume(answer) else cont.resumeWithException(IOException("DNS"))
-                }
-                override fun onError(error: DnsResolver.DnsException) { if (cont.isActive) cont.resumeWithException(error) }
-            })
+        DnsResolver.getInstance().query(network, host, type, DnsResolver.FLAG_EMPTY, direct, signal,
+            LookupCallback { result -> if (cont.isActive) cont.resumeWith(result) })
     }
     suspend fun reverse(wifi: LanWifi, address: String): String = withTimeout(1500) {
         require(ipv4Number(address) != null)
@@ -215,24 +248,27 @@ internal class LanBackend(context: Context) {
         tcpProbe(wifi, address, port, timeoutMs, banner, onConnected).result
 
     suspend fun tcpProbe(wifi: LanWifi, address: String, port: Int, timeoutMs: Int, banner: Boolean = false, onConnected: () -> Unit = {}): TcpProbeResult =
-        boundTcpProbe(wifi.network, address, port, timeoutMs, banner, onConnected) { checkWifi(wifi) }
+        boundTcpProbe(wifi.network, wifi.interfaceName, address, port, timeoutMs, banner, onConnected) { checkWifi(wifi) }
 
-    private suspend fun boundTcpProbe(network: Network, address: String, port: Int, timeoutMs: Int, banner: Boolean,
+    private suspend fun boundTcpProbe(network: Network, interfaceName: String?, address: String, port: Int, timeoutMs: Int, banner: Boolean,
         onConnected: () -> Unit, check: () -> Unit): TcpProbeResult =
         withContext(probes) {
-            require(ipv4Number(address) != null && port in 1..65535)
+            require(lanNumericAddress(address) != null && port in 1..65535)
             check()
             suspendCancellableCoroutine { cont ->
                 val socket = Socket()
                 cont.invokeOnCancellation { try { socket.close() } catch (_: IOException) { } }
                 try {
                     if (cont.isActive) {
-                        val result = probeTcpSocket(socket, numericAddress(address), port, timeoutMs, banner, network::bindSocket, onConnected)
+                        val result = probeTcpSocket(socket, toolInetAddress(address, interfaceName), port, timeoutMs, banner, network::bindSocket, onConnected)
                         if (cont.isActive) cont.resume(result)
                     }
                 } finally { try { socket.close() } catch (_: IOException) { /* A completed connect remains OPEN. */ } }
             }
         }
+    /** On-link IPv6 prefixes of [network] (global/ULA), for the IPv6 target confirmation. */
+    fun ipv6Prefixes(network: Network): List<Ipv6Prefix> = ipv6Prefixes(connectivity.getLinkProperties(network))
+
     /** Older APIs cannot guarantee both network scoping and cancellation of service resolution. */
     fun services(wifi: LanWifi, type: String) = callbackFlow<LanResult> {
         if (Build.VERSION.SDK_INT < 34) throw UnsupportedOperationException("NSD_API")
@@ -288,7 +324,15 @@ internal class LanBackend(context: Context) {
     }
 
 }
-private fun numericAddress(address: String): InetAddress = InetAddress.getByAddress(address.split('.').map { it.toInt().toByte() }.toByteArray())
+
+/** Typed A/AAAA results: addresses of both in order A, AAAA; with none, the A failure (else the AAAA one). */
+internal fun mergeLookups(v4: Result<List<InetAddress>>, v6: Result<List<InetAddress>>): List<InetAddress> {
+    (v4.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+    (v6.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+    val found = v4.getOrDefault(emptyList()) + v6.getOrDefault(emptyList())
+    if (found.isNotEmpty()) return found
+    throw (v4.exceptionOrNull() ?: v6.exceptionOrNull() ?: DnsFailure(R.string.lan_dns_no_record))
+}
 
 /** Bounded RFC1035 compression parser; only PTR answer records are returned. */
 internal fun dnsPtrName(packet: ByteArray): String? = runCatching {

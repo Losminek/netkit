@@ -37,6 +37,7 @@
     <string name="speed_phase_download">Stahování</string>
     <string name="speed_phase_upload">Odesílání</string>
     <string name="speed_phase_done">Hotovo · stahování</string>
+    <string name="speed_phase_done_upload">Hotovo · odesílání</string>
     <string name="speed_phase_failed">Chyba</string>
     <string name="speed_phase_cancelled">Zastaveno</string>
     <string name="speed_dial_description">Rychlost %1$s Mbit/s</string>
@@ -44,7 +45,7 @@
 
     <!-- Chyby -->
     <string name="speed_error_network_lost">Připojení se během testu odpojilo nebo změnilo. Výsledek je neúplný.</string>
-    <string name="speed_error_dns">Název serveru se nepodařilo přeložit přes DNS Wi-Fi sítě.</string>
+    <string name="speed_error_dns">Název serveru se nepodařilo přeložit přes DNS aktivní sítě.</string>
     <string name="speed_error_connect">Server neodpovídá nebo spojení spadlo.</string>
     <string name="speed_error_tls">Zabezpečené spojení (TLS) selhalo: neplatný nebo nedůvěryhodný certifikát serveru.</string>
     <string name="speed_error_timeout">Server neodpověděl v časovém limitu.</string>
@@ -84,6 +85,8 @@
 
     <!-- NDT7 pohled serveru -->
     <string name="speed_server_view">Pohled serveru (M-Lab)</string>
+    <string name="iperf_server_view">Pohled serveru (iperf3)</string>
+    <string name="iperf_retransmits">TCP retransmise (součet streamů)</string>
     <string name="speed_server_app_download">Stahování (aplikace)</string>
     <string name="speed_server_tcp_download">Stahování (TCP)</string>
     <string name="speed_server_retrans">Opakované přenosy</string>
@@ -111,7 +114,7 @@
 
     <!-- Jediná vysvětlivka obrazovky -->
     <string name="speed_note_summary">Jak se měří a co výsledek omezuje</string>
-    <string name="speed_note_detail">Měří se rychlost od telefonu k serveru přes aktivní připojení: Wi-Fi, mobilní data, ethernet nebo VPN. Na měřené síti (mobilní data) se před testem zobrazí odhad spotřeby dat. Strop tvoří PHY rychlost spojení (reálně asi 60–70 %), vytížení kanálu, router, linka ISP i uplink serveru (rychlost.zelina.eu je server kolegy na Proxmoxu, M-Lab je sdílená infrastruktura). Jeden test přenese stovky MB až jednotky GB.\n\nLibreSpeed: 6 paralelních HTTPS stahování a 3 odesílání náhodných dat, každý směr 10 s, první 2–4 s náběhu se nezapočítávají. Latence je HTTP dotaz na empty.php přes udržované spojení (medián, jitter = průměrný rozdíl po sobě jdoucích), zahrnuje zpracování na serveru a není to ICMP ping.\n\nNDT7: jedno spojení WebSocket, server ukončí test do 10 s, aplikace nejpozději po 15 s. Vlastní ping nemá, latence je z TCP_INFO serveru (MinRTT a RTT během stahování). Server měří celý test včetně náběhu, klient bez prvních sekund, rozdíl je proto očekávaný; odesílání podle serveru je přesnější. Pro srovnání pusťte oba enginy.\n\nHistorie drží posledních 20 výsledků jen v telefonu, mimo zálohu. IP adresa se neukládá.</string>
+    <string name="speed_note_detail">Měří se rychlost od telefonu k serveru přes aktivní připojení: Wi-Fi, mobilní data, ethernet nebo VPN. Na měřené síti se zobrazí upozornění na spotřebu dat. Test spustíte až potvrzením. Strop tvoří PHY rychlost spojení (reálně asi 60–70 %), vytížení kanálu, router, linka ISP i uplink serveru (rychlost.zelina.eu je server kolegy na Proxmoxu, M-Lab je sdílená infrastruktura). Jeden test přenese stovky MB až jednotky GB.\n\nLibreSpeed: 6 paralelních HTTPS stahování a 3 odesílání náhodných dat, každý směr 10 s, první 2–4 s náběhu se nezapočítávají. Latence je HTTP dotaz na empty.php přes udržované spojení (medián, jitter = průměrný rozdíl po sobě jdoucích), zahrnuje zpracování na serveru a není to ICMP ping.\n\nNDT7: jedno spojení WebSocket, server ukončí test do 10 s, aplikace nejpozději po 15 s. Vlastní ping nemá, latence je z TCP_INFO serveru (MinRTT a RTT během stahování). Server měří celý test včetně náběhu, klient bez prvních sekund, rozdíl je proto očekávaný; odesílání podle serveru je přesnější. Pro srovnání pusťte oba enginy.\n\nHistorie drží posledních 20 výsledků jen v telefonu, mimo zálohu. U iperf3 se ukládá vámi zadaný server a port.</string>
 
     <!-- Souhlas M-Lab -->
     <string name="speed_consent_title">M-Lab zveřejňuje výsledky</string>
@@ -135,10 +138,27 @@
     <string name="speed_context_signal">Signál na začátku</string>
     <string name="speed_context_network">Síť</string>
     <string name="speed_metered_title">Test na měřené síti</string>
-    <string name="speed_metered_cellular">Test spotřebuje přibližně %1$s MB mobilních dat.</string>
-    <string name="speed_metered_other">Síť je označená jako měřená. Test spotřebuje přibližně %1$s MB dat.</string>
+    <string name="speed_metered_cellular">Test spotřebuje přibližně %1$s\u00a0MB mobilních dat.</string>
+    <string name="speed_metered_other">Síť je označená jako měřená. Test spotřebuje přibližně %1$s\u00a0MB dat.</string>
     <string name="speed_metered_from_history">Odhad podle posledního výsledku na tomto typu sítě. Vždy jde o plný test.</string>
     <string name="speed_metered_default">Na tomto typu sítě zatím není výsledek, odhad je konzervativní. Vždy jde o plný test.</string>
     <string name="speed_metered_accept">Spustit test</string>
     <string name="speed_metered_decline">Zpět</string>
+    <string name="iperf_title">iperf3 (vlastní server)</string>
+    <string name="iperf_host">Host nebo IP adresa</string>
+    <string name="iperf_port">TCP port (1–65535)</string>
+    <string name="iperf_streams">Počet TCP streamů (1–8)</string>
+    <string name="iperf_seconds">Délka testu (3–30 s)</string>
+    <string name="iperf_rate">Limit na stream (Mbit/s, nepovinný)</string>
+    <string name="iperf_rate_range">0,01 až 1 000 000 Mbit/s. Prázdné pole nebo 0 znamená bez limitu.</string>
+    <string name="iperf_forward">Směr: odesílání ↑</string>
+    <string name="iperf_reverse">Směr: stahování ↓</string>
+    <string name="iperf_load">Test může vytížit celou linku. Spouštějte jej jen proti vlastnímu nebo povolenému serveru.</string>
+    <string name="iperf_confirm">Cíl %1$s není ověřený jako součást místní podsítě. Máte oprávnění zatížit tuto trasu a server?</string>
+    <string name="iperf_denied">Server iperf3 odmítl test. Může právě měřit s jiným klientem.</string>
+    <string name="iperf_terminated">Server iperf3 předčasně ukončil měření.</string>
+    <string name="iperf_server_error">Server iperf3 ohlásil chybu měření.</string>
+    <string name="iperf_limit_exceeded">Server poslal víc dat, než odpovídá nastavenému limitu. Test byl ukončen.</string>
+    <string name="iperf_metered_limit">Limit testovacích dat je %1$s\u00a0MB. Síťová režie se přičítá zvlášť.</string>
+    <string name="iperf_metered_unlimited">Neomezený test může přenést i několik GB.</string>
 </resources>

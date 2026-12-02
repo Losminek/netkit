@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.netkit.app.ui.motion.LocalReduceMotion
+import cz.netkit.app.ui.spokenStatus
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.shared.speed.SPEED_DIAL_LABELS
@@ -146,6 +147,7 @@ fun SpeedReadout(
     phaseLabel: String,
     phaseColor: Color,
     modifier: Modifier = Modifier,
+    statusDescription: String = phaseLabel,
 ) {
     val colors = NetKitTheme.colors
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
@@ -178,7 +180,7 @@ fun SpeedReadout(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(8.dp).background(phaseColor, CircleShape))
-            Text(phaseLabel, style = NetKitType.valueSmall, color = colors.muted, textAlign = TextAlign.Center)
+            Text(phaseLabel, Modifier.spokenStatus(statusDescription), style = NetKitType.valueSmall, color = colors.muted, textAlign = TextAlign.Center)
         }
     }
 }

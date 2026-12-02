@@ -51,6 +51,9 @@ internal fun ProfileImportDialog(pending: PendingSshProfileImport, state: SshUiS
     val colors = NetKitTheme.colors
     val plan = pending.plan
     var keyRef by rememberSaveable(plan) { mutableStateOf(state.data.keys.firstOrNull()?.id) }
+    // A changed snippet sends a different command under a familiar name: explicit acknowledgement.
+    var snippetsAcknowledged by rememberSaveable(plan) { mutableStateOf(false) }
+    val profileNames = state.data.profiles.associate { it.id to it.name } + plan.newProfiles.associate { it.after.id to it.after.name }
     NetKitAlert(
         onDismiss = { if (!state.profileImportBusy) onCancel() },
         title = stringResource(R.string.ssh_import_title),
@@ -60,6 +63,8 @@ internal fun ProfileImportDialog(pending: PendingSshProfileImport, state: SshUiS
                     Text(stringResource(R.string.ssh_import_summary, plan.newProfiles.size, plan.updatedProfiles.size,
                         plan.unchangedProfiles.size, plan.skipped.size), style = NetKitType.body, color = colors.text)
                     plan.source?.let { Text(stringResource(R.string.ssh_import_source, it), style = NetKitType.label, color = colors.muted) }
+                    if (plan.newSnippets + plan.updatedSnippets > 0) Text(stringResource(R.string.ssh_import_snippets, plan.newSnippets, plan.updatedSnippets),
+                        style = NetKitType.label, color = colors.muted)
                 }
                 if (plan.newProfiles.isNotEmpty()) {
                     item { Eyebrow(stringResource(R.string.ssh_import_new), Modifier.padding(top = Spacing.small)) }
@@ -78,6 +83,31 @@ internal fun ProfileImportDialog(pending: PendingSshProfileImport, state: SshUiS
                     item { Eyebrow(stringResource(R.string.ssh_import_updated), Modifier.padding(top = Spacing.small)) }
                     items(plan.updatedProfiles, key = { "u" + it.incoming.alias }) { ImportRow(it, Tone.WARN, keyRef, state) }
                 }
+                if (plan.snippetChanges.isNotEmpty()) {
+                    item {
+                        Column(Modifier.testTag("ssh_import_snippets"), verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
+                            Eyebrow(stringResource(R.string.ssh_snippets), Modifier.padding(top = Spacing.small))
+                            StatusBanner(stringResource(R.string.ssh_import_snippets_enter), StatusKind.INFO)
+                        }
+                    }
+                    items(plan.snippetChanges, key = { "snippet-" + it.after.id }) { change ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val scope = change.after.profileId?.let { profileNames[it] }
+                            Text(change.after.name + (scope?.let { " · $it" } ?: ""), style = NetKitType.panelTitle, color = colors.text)
+                            val mono = NetKitType.addressFor(NetKitType.label)
+                            if (change.before != null) {
+                                Text(stringResource(R.string.ssh_import_snippet_before, change.before!!.text), style = mono, color = colors.muted)
+                                Text(stringResource(R.string.ssh_import_snippet_after, change.after.text), style = mono, color = colors.warn)
+                            } else Text(stringResource(R.string.ssh_import_snippet_new, change.after.text), style = mono, color = colors.text)
+                        }
+                    }
+                    if (plan.updatedSnippets > 0) item {
+                        Column(Modifier.testTag("ssh_import_snippets_ack")) {
+                            StatusBanner(stringResource(R.string.ssh_import_snippets_changed_warning), StatusKind.WARNING)
+                            CheckRow(snippetsAcknowledged, stringResource(R.string.ssh_import_snippets_ack)) { snippetsAcknowledged = it }
+                        }
+                    }
+                }
                 if (plan.skipped.isNotEmpty()) {
                     item { Eyebrow(stringResource(R.string.ssh_import_skipped), Modifier.padding(top = Spacing.small)) }
                     items(plan.skipped, key = { "s" + it.alias }) { skipped ->
@@ -92,7 +122,9 @@ internal fun ProfileImportDialog(pending: PendingSshProfileImport, state: SshUiS
         },
         confirm = {
             PrimaryButton(stringResource(R.string.ssh_import_confirm), small = true,
-                enabled = !state.profileImportBusy && (plan.newProfiles.isNotEmpty() || plan.updatedProfiles.isNotEmpty()),
+                enabled = !state.profileImportBusy &&
+                    (plan.newProfiles.isNotEmpty() || plan.updatedProfiles.isNotEmpty() || plan.snippetChanges.isNotEmpty()) &&
+                    (plan.updatedSnippets == 0 || snippetsAcknowledged),
                 onClick = { onConfirm(if (plan.newProfiles.isEmpty()) null else keyRef) }, modifier = Modifier.testTag("ssh_import_confirm"))
         },
         dismiss = { NeutralButton(stringResource(R.string.ssh_cancel_import), small = true, enabled = !state.profileImportBusy, onClick = onCancel) },
@@ -115,6 +147,7 @@ private fun ImportRow(entry: SshImportEntry, tone: Tone, keyRef: String?, state:
             Text(stringResource(authenticationResource(authentication)), Modifier.testTag("ssh_import_auth_${entry.incoming.alias}"), style = NetKitType.label, color = colors.muted)
             if (after.startupCommand.isNotEmpty()) StatusBanner(stringResource(R.string.ssh_import_startup_warning) + "\n" + after.startupCommand, StatusKind.WARNING)
         } else {
+            ImportChange(R.string.ssh_group, before.group.orEmpty(), after.group.orEmpty())
             ImportChange(R.string.ssh_host, before.host, after.host)
             ImportChange(R.string.ssh_port, before.port.toString(), after.port.toString())
             ImportChange(R.string.ssh_username, before.username, after.username)

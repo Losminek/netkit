@@ -21,8 +21,11 @@ Public Suffix List (přibalený v okhttp-android, neupravený) — MPL-2.0,
 zdrojová podoba https://publicsuffix.org/list/; text licence v aplikaci (O aplikaci →
 Licence open source) a androidApp/src/main/assets/licenses/MPL-2.0.txt.
 AndroidX (Compose, Material, Activity, Lifecycle, DataStore, Startup,
-ProfileInstaller, Annotation, Collection, Core, Arch, SavedState a další
-moduly uvedené v inventáři) — Apache-2.0, Android Open Source Project.
+ProfileInstaller, Glance, WorkManager, Room, SQLite, Annotation, Collection,
+Core, Arch, SavedState a další moduly uvedené v inventáři) — Apache-2.0,
+Android Open Source Project.
+Protocol Buffers lite (přebalený v androidx.glance a androidx.datastore) — BSD-3-Clause,
+Copyright 2008 Google Inc.; úplný text: docs/licenses/protobuf-LICENSE.txt.
 Kotlin, kotlinx.coroutines, kotlinx.serialization, JetBrains annotations —
 Apache-2.0, JetBrains a přispěvatelé.
 Guava listenablefuture — Apache-2.0, Google a přispěvatelé.
@@ -53,3 +56,19 @@ docs/public-license-verification.tsv a docs/zavislosti.md.
 
 Cloudflare, Team Cymru, LibreSpeed servery a M-Lab jsou externí služby.
 Kód LibreSpeed ani GPL kód aplikace ConnectBot se do NetKitu nepřebírá.
+
+usb-serial-for-android 3.12.0 (MIT), commit 4cb9e82cdcfa095eb2fe0b0bea9605f50bd8e2f2
+https://github.com/mik3y/usb-serial-for-android/tree/3.12.0
+Copyright (c) 2011-2013 Google Inc. and (c) 2013 Mike Wakerly.
+Individual driver attribution is retained in the source files. The Ch34x and
+Prolific drivers import the app's generated BuildConfig in this distribution.
+HexDump.java is Copyright (C) 2006 The Android Open Source Project, Apache-2.0.
+
+Unicode Character Database 18.0.0 (EastAsianWidth.txt, extracted/DerivedGeneralCategory.txt),
+staženo 2026-12-02 z https://www.unicode.org/Public/UCD/latest/ucd/ — Unicode License V3
+(SPDX Unicode-3.0, schválená OSI). Copyright © 1991-2026 Unicode, Inc.
+Z dat je odvozena jen tabulka šířek znaků terminálu
+(shared/src/commonMain/kotlin/cz/netkit/shared/ssh/TerminalWidth.kt) pro Android i iOS.
+Výjimka z projektového pravidla Apache/MIT/BSD platí jen pro tato data (D32).
+Úplný text licence: androidApp/src/main/assets/licenses/unicode-LICENSE.txt; v aplikaci
+O aplikaci → Licence open source (Android) a v seznamu licencí open source (iOS).

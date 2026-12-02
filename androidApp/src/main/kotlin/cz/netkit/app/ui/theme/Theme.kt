@@ -215,6 +215,9 @@ private fun NetKitColors.toMaterial() = if (isDark) darkColorScheme(
     surfaceTint = Color.Transparent, scrim = Color(0x730B1A24),
 )
 
+/** The app's Material 3 scheme outside Compose UI (WoL widget via Glance, zadání 36 §2.6); no dynamic colours. */
+internal fun netKitMaterialColorScheme(dark: Boolean) = (if (dark) DarkNetKitColors else LightNetKitColors).toMaterial()
+
 object NetKitTheme {
     val colors: NetKitColors @Composable @ReadOnlyComposable get() = LocalNetKitColors.current
 }

@@ -22,7 +22,7 @@ final class SshViewModel: ObservableObject {
         let reply: (Bool) -> Void
     }
     struct ChangedHost { let endpoint: String; let saved: String; let offered: String }
-    enum ErrorKind: Equatable { case storage, invalid, credentials, keyInUse, connection, algorithm, unsupportedCredential, interactiveUnsupported, hostChanged, hostRejected, timeout, inputOverflow, importFailure(SshImportFailure) }
+    enum ErrorKind: Equatable { case storage, invalid, credentials, keyInUse, connection, algorithm, unsupportedCredential, interactiveUnsupported, proxyJumpUnsupported, hostChanged, hostRejected, timeout, inputOverflow, importFailure(SshImportFailure) }
     @Published var data: SshData?
     @Published var error: ErrorKind?
     @Published var hostPrompt: HostPrompt?
@@ -152,6 +152,8 @@ final class SshViewModel: ObservableObject {
             profileUnavailable = true; keySelectionRequired = nil; return
         }
         profileUnavailable = false
+        // The iOS transport connects only to the target: a jump-host profile must never go direct (review of 41).
+        guard profile.jumpProfileId == nil else { keySelectionRequired = nil; error = .proxyJumpUnsupported; return }
         if domain.needsKeySelection(profile: profile, data: current) {
             keySelectionRequired = profile; error = nil; return
         }

@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import cz.netkit.shared.net.NetKind
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -18,7 +19,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * covers the app). [metered] = `NET_CAPABILITY_NOT_METERED` missing (mobile data, hotspot marked
  * as metered). [localIpv6] is the first non-link-local IPv6 address. [dnsServers] are numeric
  * addresses; with [privateDnsActive] the queries go to [privateDnsServerName] over TLS instead
- * (the name is `null` in opportunistic mode).
+ * (the name is `null` in opportunistic mode). [mtu] 0 = not set by the network; [dhcpServer] is
+ * known on API 30+ for a DHCP lease only; [gateway] is the IPv4 default gateway (diagnostic report, zadání 47).
  */
 internal data class ActiveNetworkInfo(
     val network: Network,
@@ -31,6 +33,9 @@ internal data class ActiveNetworkInfo(
     val privateDnsActive: Boolean,
     val privateDnsServerName: String?,
     val viaVpn: Boolean,
+    val mtu: Int = 0,
+    val dhcpServer: String? = null,
+    val gateway: String? = null,
 )
 
 /**
@@ -121,5 +126,9 @@ internal fun activeNetworkInfo(network: Network, capabilities: NetworkCapabiliti
         privateDnsActive = links.isPrivateDnsActive,
         privateDnsServerName = links.privateDnsServerName,
         viaVpn = vpn,
+        mtu = links.mtu,
+        gateway = links.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
+            ?.gateway?.hostAddress,
+        dhcpServer = if (Build.VERSION.SDK_INT >= 30) links.dhcpServerAddress?.hostAddress else null,
     )
 }

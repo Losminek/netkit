@@ -1,9 +1,8 @@
 # NetKit — architektura
 
-**Stav 2026-10-26:** popis pracovní implementace oprav M1 na větvi
-`codex/m1-opravy`. Napsaný kód není přijetí M1. Buildy, skutečně provedené testy,
-známé nedostatky a vazby na SHA APK eviduje report 08 (interní záznam).
-Čeká nová nezávislá revize a fyzický test správce.
+Základní popis vychází z M1. Životní cyklus terminálu, integrace nástrojů
+a navigace odpovídají integrovanému Androidu 2.0.0 k 2. 12. 2026.
+Stav testů a požadavky na fyzické zařízení uvádí [testování](testovani.md).
 
 ## 1. Moduly
 
@@ -35,7 +34,7 @@ ani Android `Context` nepřecházejí do společné domény; WoL používá nepr
 **Odchylka od původního návrhu:** společný controller existuje pro WoL. LAN,
 Wi-Fi a SSH řídí Android ViewModely se `StateFlow`; port na iOS vyžaduje přesun
 nebo novou implementaci jejich orchestrace a životního cyklu. KMP zde neznamená
-hotový multiplatformní backend. OUI databáze není součástí domény ani aplikace.
+hotový multiplatformní backend. Offline seznam IEEE OUI je v Android assets. Společný kód přiřazuje výrobce k MAC adrese.
 
 ## 3. Síťové cesty
 
@@ -67,12 +66,12 @@ je měření, nikoli vlastnost zaručená architekturou; konkrétní vzorek pat�
 Přepnutí hlavní záložky ruší aktivní LAN/Wi-Fi práci. Rotace zachovává ViewModely.
 Wi-Fi UI odebírá stav podle lifecycle a časový tick běží pouze při `STARTED`.
 
-SSH při `onStop` přechází do pětiminutové ochranné lhůty
-(`SshBackgroundPolicy.BACKGROUND_GRACE_MILLIS`). Samotné otevření pickeru či
-správce hesel relaci ani dialog okamžitě nezamítá. Návrat kontroluje vypršení lhůty;
-po limitu se relace zavřou. Zavření nastává také explicitně, při ukončení aktivity
-nebo `onCleared`. Foreground service není implementovaná; systém může proces ukončit.
-Samostatné timeouty připojení a autentizačních výzev dál platí, viz [SSH](funkce/ssh.md).
+SSH, Telnet a USB sériová konzole sdílejí jednu neveřejnou službu
+`SshSessionService` typu `specialUse`. Při povolených oznámeních udržuje živé relace
+na pozadí. Akce „Odpojit vše“ zavře relace všech tří transportů. Spojení vlastní `SshViewModel`.
+Služba skončí s poslední relací. Pokud neběží (například po odmítnutí oznámení),
+`onStop` spustí pětiminutovou lhůtu. Vypršení kontroluje časovač i návrat do popředí.
+Samostatné timeouty připojení a autentizačních výzev platí dál. [SSH](funkce/ssh.md)
 
 Terminál serializuje odesílání a slučuje resize s přibližně 100ms prodlevou.
 Historie používá kompaktní řádky s limitem 8 MiB účtovaných dat na relaci a limitem
@@ -105,16 +104,18 @@ nenahrazuje novým klíčem. Export SSH profilů nezahrnuje tajemství ani jejic
 Silné stránky a meze ochrany, algoritmy SSH i schválená výjimka ISC pro přibalený
 jBCrypt jsou popsány v [bezpecnost.md](bezpecnost.md) a [zavislosti.md](zavislosti.md).
 
-Manifest deklaruje INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE,
-CHANGE_WIFI_STATE, ACCESS_FINE_LOCATION a ACCESS_COARSE_LOCATION. Wi-Fi a location
-hardware mají `required=false`. Interní signature oprávnění AndroidX zůstává;
+Rozpis síťových, telefonních a polohových oprávnění i trojici oprávnění služby
+terminálu uvádí [bezpečnostní dokumentace](bezpecnost.md#2-oprávnění-podle-funkce).
+USB host je volitelný. Android uděluje dočasný přístup k vybranému převodníku.
+Hardwarové požadavky na Wi-Fi a polohu mají `required=false`. Interní signature oprávnění AndroidX zůstává;
 jeho přítomnost není veřejné síťové oprávnění. Scan stále vyžaduje přesnou polohu
 podle použitých Android API; `NEARBY_WIFI_DEVICES` ji zde nenahrazuje, viz
 [Wi-Fi a zdroje](funkce/wifi-analyzer.md). Žádné nové oprávnění nelze přidat bez odůvodnění.
 
 ## 7. Navigace a UI
 
-Čtyři záložky používají Material 3 a společné komponenty `ScreenHeader`,
+Pět hlavních cílů používá od šířky 600 dp postranní navigaci. Aktivní terminál na šířku
+navigaci skryje. Obrazovky používají Material 3 a společné komponenty `ScreenHeader`,
 `SectionCard`, `InfoNote`, `StatusBanner`, `EmptyState`, `LabeledValue` a škálu
 rozestupů 4/8/12/16/24 dp. `MainActivity` drží vybranou záložku a
 `SaveableStateHolder`; podobrazovky jsou stav Compose, nikoli samostatné navigační
@@ -123,8 +124,7 @@ se do saveable stavu neukládají. Texty jsou v resources (výchozí CS a EN).
 
 SSH má vlastní `DirectTerminalInput`/`InputConnection` pro přímé odesílání znaků
 bez lokálního echo a záložní vstup pro vložení. Podporované VT režimy a klávesy
-vyjmenovává [SSH](funkce/ssh.md); plný xterm, široké znaky a Unicode combining
-nejsou v rozsahu. Ochrana snímků má přepínač, výchozí zapnuto v release a vypnuto
+vyjmenovává [SSH](funkce/ssh.md); terminál podporuje široké a kombinující znaky, alternativní obrazovku a truecolor. Ochrana snímků má přepínač, výchozí zapnuto v release a vypnuto
 v debug. Screenshoty, IME, rotace, 200% písmo a dostupnost se ověřují na konkrétním APK;
 samotné použití komponent tento test nenahrazuje.
 
@@ -138,9 +138,14 @@ Gradle parametr `netkitTestSuite=wol`. Historické otevřené IME E2E se nezamě
 s novým důkazem. Postupy a stav jsou v [testování](testovani.md) a reportu 08.
 
 Projekt nemá server, analytiku, reklamy, root požadavek, nativní raw sockety,
-externí pluginy ani dynamické načítání kódu. Mimo M1 zůstává OUI databáze,
-integrace mezi záložkami, SFTP/forwarding/jump host, foreground service, widget,
-release podpis a iOS targety. Vydání a přijetí potvrzuje správce až po revizi a telefonu.
+externí pluginy ani dynamické načítání kódu.
+V Androidu 2.0.0 lze předat nalezené zařízení z LAN do WoL. Widget WoL spouští
+probuzení, widget stavu sítě zobrazuje poslední měření. SSH používá JSch pro SFTP,
+lokální přesměrování portů, SOCKS5 a ProxyJump. Telnet a USB konzole používají stejný
+terminál, USB přes přibalené ovladače `com.hoho.android.usbserial`.
+Nastavení spravuje také jazyk aplikace. Přehled sestavuje diagnostický report z dostupných
+měření pro ruční sdílení nebo uložení přes SAF. Podpis vydání řeší [distribuce](distribuce.md)
+a rozsah iOS popisuje [iOS MVP](ios.md).
 
 
 Uzavírací revize07 odděluje fázi odesílání WoL od zrušitelné kontroly odpovědi;

@@ -288,24 +288,38 @@ jsou v reportu 08; zde se nepředjímá průchod nově napsaných testů ani př
 (`shared/.../wifi/Spectrum.kt`, `BssLoad.kt`, `SpectrumTest`) a čtení prvku BSS Load
 v mapování `ScanResult`. UI (composables) dodá jiný řez. Emulátor ani telefon: **NOT RUN**.
 
+Při zaměření grafu přečte TalkBack nejsilnější AP ve vybraném pásmu, jeho kanál a RSSI
+před výčtem vykreslených sítí. Připnutí a pořadí legendy výběr nejsilnějšího AP neovlivní.
+
 ### Co se počítá
 
-- **Spektrum:** pro každé pásmo lineární frekvenční osa v MHz. 2,4 GHz kanály 1–13
-  (14 jen při AP na 2484 MHz), 5 GHz globální 20MHz kanály 36–64, 100–144 a 149–177,
-  6 GHz 1–233 po 4 (zvláštní kanál 2 jen při AP na 5935 MHz). Osa jde od dolní hrany
-  prvního po horní hranu posledního kanálu; mezery bez kanálu (5 GHz: 5330–5490 a
-  5730–5735 MHz) mají skutečnou šířku, osa tedy není index kanálů a spojené šířky
-  zachovávají poměr. Popisky: všechny kanály 2,4 GHz; 5 GHz 36, 52, 100, 116, 132, 149, 165;
-  6 GHz 1, 33, 65, …, 225. Rastr není potvrzením regionálního povolení.
-- **AP jako lichoběžník:** obsazený rozsah z `occupiedFrequencySegments` (střední
-  frekvence a šířka z `ScanResult`; bez středu primární kanál ±šířka/2; 80+80 dva
-  segmenty), vrchol = RSSI. Horní plošina je zúžena o 10 % šířky na každé straně, jde jen
+- **Spektrum:** pro každé pásmo lineární frekvenční osa v MHz. 2,4 GHz (zadání 34,
+  „jako WiFiman“): kanály 1–14 vždy, rozsah 2397–2499 MHz (krajní 20MHz hrany ±5 MHz,
+  konstanty `SPECTRUM_24_*`), oblast nad 2483,5 MHz je `outOfBand` (stínovaná jako mezery,
+  popisek 14 tlumený, v popisu přístupnosti „Kanál 14 je mimo pásmo povolené v EU.“).
+  5 GHz globální 20MHz kanály 36–64, 100–144 a 149–177, 6 GHz 1–233 po 4 (zvláštní
+  kanál 2 jen při AP na 5935 MHz); tam osa jde od dolní hrany prvního po horní hranu
+  posledního kanálu bez okraje. Mezery bez kanálu (5 GHz: 5330–5490 a 5730–5735 MHz) mají
+  skutečnou šířku, osa tedy není index kanálů a spojené šířky zachovávají poměr. Popisky:
+  všechny kanály 2,4 GHz; 5 GHz 36, 52, 100, 116, 132, 149, 165; 6 GHz 1, 33, 65, …, 225;
+  první a poslední popisek se vykreslí vždy, při kolizi se vynechávají vnitřní. Rastr
+  není potvrzením regionálního povolení. Zobrazovací osa ≠ rastr zdraví kanálů
+  (`channelHealthChannels`): ten má pro 2,4 GHz dál 1–13 a kanál 14 jen při AP na 2484 MHz.
+- **AP jako lichoběžník:** obsazený rozsah z `occupiedLayout`/`occupiedFrequencySegments`
+  (střední frekvence a šířka z `ScanResult`; 80+80 dva segmenty), vrchol = RSSI. Bez
+  `centerFreq0` a se šířkou nad 20 MHz se střed bere z pevného rastru
+  (`bondingRasterCenterMhz`): 2,4 GHz 40 MHz primární 1–4 → +10 MHz (HT40+), 10–13 →
+  −10 MHz (HT40−); 5 a 6 GHz bloky 40/80/160 z `recommendationChannels`. Nejednoznačný
+  případ (2,4 GHz 5–9 a 14, primární mimo úplný blok, 6 GHz kanál 2 a 320 MHz) se kreslí
+  jen přes primární 20 MHz a nese `BondingCenterSource.UNKNOWN`; UI v legendě a detailu AP
+  píše „šířka 40 MHz, střed neznámý“. Hlášený střed má vždy přednost. Stejný model používá
+  `overlapScore`, zdraví kanálů i doporučení. Horní plošina je zúžena o 10 % šířky na každé straně, jde jen
   o vizuální tvar, ne o spektrální masku. Pořadí: nejsilnější první, remíza podle
   stabilního klíče `accessPointKey`. Spektrum nemá zobrazovací limit (graf obsazení dál
   kreslí nejvýše 6 AP) a stejně jako graf zůstává i po vypršení doporučení.
 - **Počty AP** pro přepínač Vše / 2,4 / 5 / 6 GHz: jen AP s platnou frekvencí
   (`snapshotAccessPoints`), z aktuální datové sady.
-- **Zdraví kanálu** pro každý 20MHz primární kanál osy:
+- **Zdraví kanálu** pro každý 20MHz primární kanál rastru (`channelHealthChannels`):
   - *Překryv* = `overlapScore` (součet výkonu sousedních AP v mW vážený podílem
     překryvu s 20MHz kanálem) převedený na dBm. Jedno AP přímo na kanálu s −70 dBm dá
     −70 dBm; AP překrývající kanál z poloviny se započte poloviční váhou.
@@ -319,10 +333,10 @@ v mapování `ScanResult`. UI (composables) dodá jiný řez. Emulátor ani tele
 |---|---|---|
 | Výborný | pod −82 dBm nebo žádný překryv | pod 20 % |
 | Dobrý | −82 dBm | 20 % |
-| Průměrný | −72 dBm | 40 % |
-| Špatný | −62 dBm | 70 % |
+| Slabší | −72 dBm | 40 % |
+| Slabý | −62 dBm | 70 % |
 
-Hranice patří vyšší kategorii (např. přesně −72 dBm = Průměrný). Překryv se před
+Hranice patří vyšší kategorii (např. přesně −72 dBm = Slabší). Překryv se před
 porovnáním zaokrouhlí na 0,01 dB. Práh −82 dBm odpovídá obvyklé úrovni detekce
 preambule 20MHz kanálu (CCA); ostatní prahy jsou **politika aplikace** zvolená pro
 čitelnost, ne normativní hodnoty. Konstanty jsou v `Spectrum.kt` (`HEALTH_*`).
@@ -380,8 +394,8 @@ testy viz níže; emulátor ani fyzický telefon zatím **NOT RUN**. Cílem je o
 `null` znamená „měřeno, ale ztraceno“ (timeout, bez Wi‑Fi) a počítá se do ztrátovosti;
 mezera v časech znamená „neměřeno“ (obrazovka pozastavena). Statistiky: poslední, min,
 průměr, max, počet, ztrátovost v % a jitter (průměr absolutních rozdílů po sobě jdoucích
-platných vzorků; ztracené vzorky se přeskakují). Kvalita signálu: vynikající ≥ −55 dBm,
-dobrý ≥ −67 dBm, uspokojivý ≥ −75 dBm, jinak slabý (konstanty `SIGNAL_*_MIN_DBM`
+platných vzorků; ztracené vzorky se přeskakují). Kvalita signálu: výborný ≥ −55 dBm,
+dobrý ≥ −67 dBm, slabší ≥ −75 dBm, jinak slabý (konstanty `SIGNAL_*_MIN_DBM`
 v `LiveTelemetry.kt`). Čistá logika je v `shared/.../wifi/LiveTelemetry.kt`, Android část
 v `androidApp/.../wifi/live/`.
 
@@ -451,7 +465,7 @@ Mobilní část: [mobilni-sit.md §7](mobilni-sit.md#7-ui-v-přehledu-m4-a3).
 - **Řádek DNS (O-5):** pod popiskem „DNS“ je IP prvního resolveru aktivní sítě
   (`LinkProperties.getDnsServers`), nebo „Soukromé DNS · host“ při aktivním Private DNS
   (v oportunistickém režimu bez jména IP resolveru); na druhém řádku dotazované jméno.
-- **Řádky Latence** mají poznámku na druhém řádku pod popiskem (mono `dim`); hodnota vpravo
+- **Řádky Latence** mají poznámku na druhém řádku pod popiskem (mono `muted`); hodnota vpravo
   nejvýš 55 % šířky, mezera 12 dp zůstává i na 360 dp s písmem 1,3. Ztráta paketů a jitter
   ukazují bez Wi-Fi jen hodnotu internetu.
 - **Roaming:** čas vlevo, změna pásma („2,4 → 5 GHz“) nebo kanálu („k. 36 → 100“) jako štítek
@@ -487,3 +501,101 @@ Mobilní část: [mobilni-sit.md §7](mobilni-sit.md#7-ui-v-přehledu-m4-a3).
   [Settings](https://developer.android.com/reference/android/provider/Settings),
   [zapnutí vývojářských voleb](https://developer.android.com/studio/debug/dev-options).
   API 29 a reálné RF/HyperOS chování čekají na fyzické ověření; automatické důkazy jsou v interním záznamu.
+
+## Rozšíření zadání 38 (2026-12-01)
+
+Kód: `shared/.../wifi/SpectrumPins.kt`, `EssGroups.kt`, `WifiScanExport.kt`, `WalkLog.kt`,
+`RegionalRaster.kt` (bez `java.*`/`android.*`, testy `WifiExtensionsTest`, `WalkLogTest`);
+UI `WifiScreen.kt`, `SpectrumChart.kt`, `WifiExportFiles.kt`, `live/WalkCard.kt`. Emulátorová
+evidence fáze `wifi-extensions` (`docs/testovani.md` §10) je jen UI se syntetickými AP, ne RF.
+
+### Připnutí AP do spektra
+
+- Dlouhý stisk řádku AP nebo přepínač „Připnout do grafu“ v detailu AP. Nejvýš 3 připnuté,
+  podle BSSID; čtvrté připnutí se odmítne (hláška), nic se tiše nevyřadí. AP bez BSSID připnout nejde.
+- Pořadí stop v grafu (a tím barva a značka): připojený AP → připnuté v pořadí připnutí →
+  nejsilnější ostatní, celkem nejvýš 6 (`WIFI_CHART_AP_LIMIT`). Připnuté jsou tedy vidět i jako
+  nejslabší v pásmu.
+- Připnutí přežije nový sken (shoda BSSID, aktualizuje se SSID a pásmo), ne restart aplikace
+  (jen paměť ViewModelu). Připnutý AP, který v posledním skenu chybí úplně, je v legendě pásma,
+  kde byl naposledy vidět, jako „SSID · nenalezen v posledním skenu“ (bez stopy). Takový pin nemá řádek v seznamu,
+  proto má v kartě spektra vlastní tlačítko „Odepnout“ (podle BSSID); jinak by blokoval limit 3. AP, který jen
+  přešel do jiného pásma, „nenalezen“ není.
+
+### Skupiny podle SSID (ESS)
+
+- Přepínač „Seskupit podle SSID“ v hlavičce karty Sítě. Řádek skupiny: SSID, počet AP (BSSID),
+  pásma s kanály po pásmech („2,4 GHz k. 1 · 5 GHz k. 36“; samotné číslo kanálu je mezi pásmy
+  nejednoznačné), nejsilnější RSSI; klepnutí rozbalí jednotlivá AP (odsazená, s detailem).
+- Seskupený seznam pokrývá **všechna pásma** (ESS má rádia ve více pásmech); filtr SSID a řazení
+  platí dál, graf spektra dál ukazuje vybrané pásmo. Shoda SSID je přesná (velikost písmen se liší
+  = jiná síť). Skrytá SSID se neseskupují, každé zůstává samostatným řádkem.
+
+### Export skenu
+
+- Ikona exportu v hlavičce karty Sítě → dialog s varováním, že soubor obsahuje identifikátory
+  sítí v okolí (SSID, BSSID, výrobce), volba CSV/JSON → systémový výběr souboru
+  (`ACTION_CREATE_DOCUMENT`, SAF). Bez nového oprávnění, nic se neodesílá; soubor zůstane jen tam,
+  kam ho uživatel uloží. Selhání zápisu smaže právě vytvořený dokument a ukáže chybu.
+- Exportuje se celá poslední datová sada (všechna pásma, bez ohledu na filtr), řazená podle pásma,
+  kanálu a BSSID. Sloupce: `time` (ISO 8601 UTC času měření AP, jinak času skenu), `ssid`, `bssid`,
+  `vendor`, `band`, `channel`, `width_mhz`, `center_mhz`, `center2_mhz` (80+80), `frequency_mhz`,
+  `rssi_dbm`, `security`, `standard`, `bss_load_stations`, `bss_load_utilization_percent`, `connected`.
+  Střed je hodnota hlášená AP (`centerFreq0`), ne odhad z rastru; neznámé = prázdná buňka / `null`.
+- CSV podle RFC 4180: textové buňky v uvozovkách, uvozovky zdvojené, čárky a konce řádků uvnitř
+  uvozovek zůstávají; text začínající `= + - @`, tabulátorem nebo CR dostane prefix `'` (ochrana
+  před vzorci v tabulkovém procesoru). Čísla (RSSI) jsou bez uvozovek a bez prefixu. JSON:
+  `{"format":"netkit-wifi-scan","version":1,"exportedAt",…,"accessPoints":[…]}`. Limit souboru 8 MiB
+  jako LAN export.
+
+### Záznam obchůzky (Přehled)
+
+- Karta „Záznam obchůzky“ v Přehledu (při Wi-Fi, nebo když záznam existuje): Spustit → každou
+  sekundu jeden vzorek ze stávající telemetrie: RSSI, BSSID, kanál, RX/TX link rate, ping brány
+  (echa podle času dokončení: každé dokončené echo — i timeout, který skončí až po vzorku své
+  sekundy — patří právě k prvnímu dalšímu vzorku; vzorek nese nejnovější odezvu a příznak, zda se
+  od předchozího vzorku některé echo ztratilo; echa dokončená po posledním vzorku se při zastavení
+  připíšou k němu). Události: roaming
+  (stávající `RoamingDetector`), změna kanálu téhož AP, značka místa (text 1–40 znaků, řídicí
+  znaky → mezera).
+- Limit 2 h nebo 7200 vzorků, pak se záznam sám zastaví. Data jen v paměti do exportu nebo
+  zahození. Odchod z Přehledu nebo z aplikace (`setActive(false)`) záznam zastaví; žádná služba
+  na pozadí.
+- Po zastavení souhrn: délka, vzorky, roamingy, změny kanálu, nejslabší RSSI, ztracené pingy
+  brány „N z M“ (jen odpovědi OK/ztráta, ne „bez Wi-Fi“), značky. Export CSV (jedna tabulka
+  `type,time,offset_s,…,detail`, typy `sample`, `roaming`, `channel_change`, `mark`) nebo JSON
+  (navíc souhrn), stejný dialog a SAF jako export skenu.
+- UI uvádí, že přesnost je 1 s a délku handoveru z toho přesně určit nedá.
+- Export skenu i záznamu sdílí `ExportSession` (`androidApp/.../wifi/ExportSession.kt`, bez Android typů):
+  text se serializuje při otevření výběru souboru a zapíše se přesně ten snímek; zrušení výběru nic
+  nezapíše ani nehlásí; výsledek bez připraveného textu (např. po smrti procesu) nebo selhání zápisu
+  = chyba. Pokryto `ExportSessionTest`.
+
+### Regionální rastr 2,4 GHz (informativně)
+
+- Kód země z `TelephonyManager.getNetworkCountryIso()` (API 1, bez oprávnění, jen funkce
+  telefonního rádia; prázdný bez registrace, např. v režimu letadlo). `WifiManager` veřejné
+  API pro kód země nemá (ověřeno 2026-12-01, `docs/zavislosti.md`).
+- V detailu kanálu 2,4 GHz (zdraví kanálů): EU-27 1–13, US 1–11, JP 1–14 (14 jen 802.11b), a zda
+  je vybraný kanál mimo rastr. Bez kódu země nebo pro jinou zemi se nic nezobrazí. Skóre,
+  teplotní pás a doporučení se nemění (globální rastr 1/6/11).
+
+### Asociované linky Wi-Fi 7 v Přehledu
+
+Při spojení 802.11be na Androidu 14 a vyšším zobrazí Přehled kartu **Wi-Fi 7 · MLO**, pokud systém vrátí alespoň jednu asociovanou linku s platným ID. Každý řádek obsahuje ID, stav, pásmo, primární kanál, RSSI a šířku hlášenou AP. Aktivní linka má přiřazený provoz, nečinná je asociovaná bez přiřazeného provozu. Chybějící hodnotu značí pomlčka.
+
+Šířka pochází z posledních systémových výsledků skenu. Použije se nejnovější vzorek starý nejvýše 30 s se shodou AP MLD, ID linky a frekvence. Údaj popisuje šířku kanálu inzerovanou AP. Přehled kvůli němu nespouští sken. Adresa AP MLD a čtení šířky vyžadují udělenou přesnou polohu a zapnutou systémovou polohu. Telemetrie jednotlivých linek zůstává jen v paměti. [Ověření Android API](../zavislosti.md#17-wi-fi-7-mlo-zadání-52)
+## Sdílení z Přehledu (zadání 47, 2026-12-02)
+
+- **Diagnostický report** (menu ⋮ → „Diagnostický report“): text nebo JSON s časem, verzí, typem
+  sítě, adresami, bránou, DNS, DHCP serverem a MTU (jsou-li známé), Wi-Fi link/kanál/šířkou
+  (z posledního systémového skenu, bez nového skenu)/standardem/RSSI, latencí a ztrátami brány
+  a internetu za poslední minutu (`pingStatistics` nad vzorky okna 60 s) a posledním speedtestem
+  a iperf3 z historie. SSID, BSSID a veřejná IP (včetně veřejně směrovatelných adres rozhraní)
+  jsou výchozí vypnuté. Akce Sdílet, Kopírovat, Uložit (SAF, `.txt`/`.json`); náhled ukazuje přesně
+  předávaný text. Formát JSON: `format = netkit-diagnostic-report`, `version = 1`. Čísla v textu
+  s desetinnou tečkou (technický zápis nezávislý na jazyku). Bez údajů o mobilní buňce.
+- **Kopírování dlouhým stiskem:** dlaždice IPv4 a Brána, BSSID v kartě signálu, řádek DNS (adresa
+  resolveru/hostitel Soukromého DNS), uzly karty cesty (veřejná IP, kanál, IP telefonu). Zpětná
+  vazba: haptika, na API < 33 toast (od 33 systémové potvrzení), citlivé hodnoty skryté.
+- Kód: `shared/.../report/`, `androidApp/.../overview/DiagnosticReport*.kt`, `androidApp/.../ui/ShareActions.kt`.

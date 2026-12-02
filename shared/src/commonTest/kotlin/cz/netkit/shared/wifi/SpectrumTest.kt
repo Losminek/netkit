@@ -22,19 +22,57 @@ class SpectrumTest {
 
     // --- axis -------------------------------------------------------------------------------
 
-    @Test fun axis24CoversChannels1To13AndAdds14OnlyWhenPresent() {
+    @Test fun axis24AlwaysShowsChannels1To14WithMarginAndOutOfBandAbove2483_5() {
         val axis = spectrumAxis(WifiBand.GHZ_2_4)!!
-        assertEquals((1..13).toList(), axis.channels)
-        assertEquals(2402.0, axis.minMhz)
-        assertEquals(2482.0, axis.maxMhz)
+        assertEquals((1..14).toList(), axis.channels)
+        // Channel 1 lower edge 2402 − 5 MHz, channel 14 upper edge 2494 + 5 MHz (zadání 34, rozhodnutí 1).
+        assertEquals(2397.0, axis.minMhz)
+        assertEquals(2499.0, axis.maxMhz)
+        assertEquals(SPECTRUM_24_MIN_MHZ, axis.minMhz)
+        assertEquals(SPECTRUM_24_MAX_MHZ, axis.maxMhz)
         assertTrue(axis.ticks.all { it.labelled })
         assertEquals(2437.0, axis.ticks.single { it.channel == 6 }.frequencyMhz)
-        assertTrue(axis.gaps.isEmpty())
+        assertEquals(2484.0, axis.ticks.single { it.channel == 14 }.frequencyMhz)
+        assertTrue(axis.gaps.isEmpty()) // 13 (2462–2482) and 14 (2474–2494) touch/overlap
+        assertEquals(listOf(SpectrumGap(2483.5, 2499.0)), axis.outOfBand)
+        assertEquals(listOf(14), axis.ticks.filter { it.outOfBand }.map { it.channel })
+        // Both skirts of channel 1 and 13 lie strictly inside the axis (no clamping to the edge).
+        assertTrue(axis.fraction(2402.0) > 0.0)
+        assertTrue(axis.fraction(2482.0) < 1.0)
+        assertTrue(axis.fraction(2494.0) < 1.0)
+        // An AP on 2484 MHz does not change the display axis.
+        assertEquals(axis, spectrumAxis(WifiBand.GHZ_2_4, listOf(ap(2484)))!!)
+    }
 
-        val withJapan = spectrumAxis(WifiBand.GHZ_2_4, listOf(ap(2484)))!!
-        assertEquals(14, withJapan.channels.last())
-        assertEquals(2494.0, withJapan.maxMhz)
-        assertTrue(withJapan.gaps.isEmpty()) // 13 (2462–2482) and 14 (2474–2494) touch/overlap
+    @Test fun axisMarginAndOutOfBandOnlyOn24() {
+        assertTrue(spectrumAxis(WifiBand.GHZ_5)!!.outOfBand.isEmpty())
+        assertTrue(spectrumAxis(WifiBand.GHZ_6)!!.outOfBand.isEmpty())
+        assertTrue(spectrumAxis(WifiBand.GHZ_5)!!.ticks.none { it.outOfBand })
+        assertTrue(spectrumAxis(WifiBand.GHZ_6, listOf(ap(5935)))!!.ticks.none { it.outOfBand })
+    }
+
+    @Test fun healthRaster24StaysChannels1To13And14OnlyWithAnApOn2484() {
+        assertEquals((1..13).toList(), channelHealthChannels(WifiBand.GHZ_2_4))
+        assertEquals((1..13).toList(), channelHealthChannels(WifiBand.GHZ_2_4, listOf(ap(2412), ap(2472, id = 2))))
+        assertEquals((1..14).toList(), channelHealthChannels(WifiBand.GHZ_2_4, listOf(ap(2484))))
+        // A 5 GHz AP does not count as a channel 14 user; invalid 2477 MHz is not a channel.
+        assertEquals((1..13).toList(), channelHealthChannels(WifiBand.GHZ_2_4, listOf(ap(5180), ap(2477))))
+        assertTrue(channelHealthChannels(WifiBand.UNKNOWN).isEmpty())
+        assertEquals(spectrumAxis(WifiBand.GHZ_5)!!.channels, channelHealthChannels(WifiBand.GHZ_5))
+        assertEquals(spectrumAxis(WifiBand.GHZ_6, listOf(ap(5935)))!!.channels, channelHealthChannels(WifiBand.GHZ_6, listOf(ap(5935))))
+
+        assertEquals((1..13).toList(), scoreChannelHealth(listOf(ap(2412, -60)), WifiBand.GHZ_2_4).map { it.channel })
+        assertEquals((1..14).toList(), scoreChannelHealth(listOf(ap(2412, -60), ap(2484, -70, id = 2)), WifiBand.GHZ_2_4).map { it.channel })
+        assertEquals(2484.0, scoreChannelHealth(listOf(ap(2484, -70)), WifiBand.GHZ_2_4).of(14).centerFrequencyMhz)
+        val report = channelHealthReport(state(ap(2412, -60)), WifiBand.GHZ_2_4, 2_000)
+        assertIs<ChannelHealthReport.Ready>(report)
+        assertEquals((1..13).toList(), report.channels.map { it.channel })
+        val withJapan = channelHealthReport(state(ap(2412, -60), ap(2484, -70, id = 2)), WifiBand.GHZ_2_4, 2_000)
+        assertIs<ChannelHealthReport.Ready>(withJapan)
+        assertEquals((1..14).toList(), withJapan.channels.map { it.channel })
+        // Recommendations keep the 1/6/11 candidates regardless of the display axis.
+        assertEquals(listOf(1, 6, 11), recommendationChannels(WifiBand.GHZ_2_4, 20))
+        assertEquals(11, recommendChannels(listOf(ap(2412, -40), ap(2437, -40, id = 2))).single().channel)
     }
 
     @Test fun axis5KeepsRealGapsLinear() {
@@ -83,9 +121,10 @@ class SpectrumTest {
         assertEquals(5178.0 to 5242.0, w80.plateauLowerMhz to w80.plateauUpperMhz)
         val w160 = shape(ap(5180, width = 160, center = 5250))
         assertEquals(5170.0 to 5330.0, w160.lowerMhz to w160.upperMhz)
-        // Without centre fields the primary channel ± width/2 is used.
+        // Without centre fields the bonding raster places the span: primary 36 at 40 MHz is block 36–40
+        // (zadání 34 bod 4; dříve primární ±20 MHz = 5160–5200, tj. na špatné straně kanálu 36).
         val noCenter = shape(ap(5180, width = 40))
-        assertEquals(5160.0 to 5200.0, noCenter.lowerMhz to noCenter.upperMhz)
+        assertEquals(5170.0 to 5210.0, noCenter.lowerMhz to noCenter.upperMhz)
 
         val plus = ap(5180, width = 160, center = 5210).copy(secondaryCenterFrequencyMhz = 5530, is80Plus80 = true)
         val trace = spectrumTraces(listOf(plus), WifiBand.GHZ_5).single()

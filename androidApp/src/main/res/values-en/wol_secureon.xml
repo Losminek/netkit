@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Assignment 39: SecureOn password after the magic packet (WolScreen.kt). -->
+<resources>
+    <string name="wol_secureon_section">SecureOn</string>
+    <string name="wol_secureon_hint">Optional network card password: 6 bytes like a MAC (11:22:33:44:55:66) or 4 bytes like IPv4. Stored encrypted on this phone only and never exported.</string>
+    <string name="wol_secureon_stored">A SecureOn password is stored (encrypted). An empty field keeps it, a new one replaces it. It never goes into an export.</string>
+    <string name="wol_secureon_field">SecureOn password (optional)</string>
+    <string name="wol_secureon_remove">Remove the stored password</string>
+    <string name="wol_secureon_invalid">Enter 6 bytes like 11:22:33:44:55:66 or 4 bytes like 192.0.2.1.</string>
+    <string name="wol_secureon_unavailable">SecureOn password unavailable — enter it again in the device editor. The packet was not sent without it.</string>
+    <string name="wol_secureon_stale">The stored SecureOn password belongs to another MAC or target of this device, so waking is blocked. Enter the password again; saving without one deletes it.</string>
+    <string name="wol_widget_secureon_unavailable">SecureOn password unavailable</string>
+</resources>

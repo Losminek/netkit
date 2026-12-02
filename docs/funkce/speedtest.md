@@ -10,16 +10,21 @@ Signál), stejný vzor jako Zařízení | Nástroje. Kořenový tag `speed_scree
 
 **M4 (A1, A3, 2026-10-27):** test běží na **aktivní síti** (Wi-Fi, mobilní data, ethernet nebo
 VPN), ne už jen přes Wi-Fi. Na měřené síti (mobilní data, hotspot označený jako měřený) se před
-startem vždy zobrazí odhad spotřeby dat a test běží až po potvrzení (rozhodnutí O-3, §4).
+startem zobrazí upozornění na spotřebu dat a test běží až po potvrzení (rozhodnutí O-3, §4).
 Kontext výsledku na mobilních datech obsahuje operátora, standard a signál datové SIM (§3).
+
+TalkBack oznámí změnu fáze měření. Po dokončení přečte naměřené směry a jejich rychlosti
+v Mbit/s. U iperf3 pojmenuje také typ testu. V grafu průběhu lze odečíst minimum, maximum
+a poslední hodnotu každé série.
 
 ## 1. Cíl a rozhodnutí
 
-Přesný a vypovídající test rychlosti aktivní sítě (Wi-Fi, mobilní data, VPN) → internet s dvěma nezávislými enginy:
+Rychlost aktivní sítě lze měřit proti internetové službě nebo vlastnímu serveru v LAN či za VPN.
 
 | Engine | Server | Spojení | Proč |
 |---|---|---|---|
 | **LibreSpeed** (vlastní klient protokolu) | preset `https://rychlost.zelina.eu` (veřejný LibreSpeed kolegy na Proxmoxu), nebo vlastní `https://` URL | 6 souběžných stahování, 3 odesílání, HTTP/1.1 přes TLS | vícestreamový test podobný Ookla, server pod kontrolou, nízká latence v ČR |
+| **iperf3** | vlastní host a port (výchozí 5201) | TCP, 1–8 streamů v jednom směru | měření konkrétní trasy, volitelný limit na stream |
 | **NDT7** (M-Lab) | nejbližší server z `locate.measurementlab.net/v2/nearest/ndt/ndt7` | 1 WebSocket přes TLS na směr | nezávislá reference, serverové `TCP_INFO`/BBR metriky |
 
 Proč ne Ookla / nPerf: obě vyžadují komerční SDK a licenční smlouvu (nelze otevřít repo,
@@ -45,7 +50,7 @@ s `access_token` z locate, User-Agent `NetKit/<verze> (Android)`, metadata
 locate → stahování → odesílání →
 uložení; NDT7 nemá vlastní ping, „latence bez zátěže“ je `MinRTT` z `TCP_INFO` serveru při stahování.
 
-**Propustnost.** Čítač bajtů každého směru se vzorkuje po 250 ms. Výsledek
+**Propustnost LibreSpeed a NDT7.** Čítač bajtů každého směru se vzorkuje po 250 ms. Výsledek
 = bajty po skončení náběhu / čas po náběhu (Mbit/s, dekadicky: `B × 8 / µs`).
 Náběh (TCP slow start, plnění bufferů) se nezapočítává:
 
@@ -140,9 +145,13 @@ se uloží s příznakem „neúplný“; uživatelem zastavený běh se neuklá
   testu (např. zapnutí Wi-Fi na mobilních datech) → „Připojení se během testu odpojilo nebo
   změnilo“, výsledek neúplný.
 - **Potvrzení dat na měřené síti (O-3).** Chybí-li `NET_CAPABILITY_NOT_METERED`, test se
-  nespustí hned: dialog ukáže odhad spotřeby (z posledního výsledku na stejném typu sítě,
-  jinak výchozí) a plný test běží až po „Spustit test“. Potvrzení platí jen pro tu síť;
-  přepnutí na jinou měřenou síť vyžaduje nové potvrzení. Lehký režim se nedělá.
+  spustí až po výslovném potvrzení tlačítkem „Spustit test“. U iperf3 bez limitu dialog
+  upozorní na možný přenos několika GB. S limitem ukáže horní mez testovacích dat v desetinných MB
+  zaokrouhlenou nahoru. Při uploadu vychází z rychlosti na stream, počtu streamů a délky testu.
+  Při stahování používá stejnou mez jako přijímač (viz níže). Přenos probíhá
+  jedním směrem a síťová režie se přičítá zvlášť. Pro LibreSpeed a NDT7 vychází odhad z posledního
+  použitelného výsledku na stejném typu sítě, případně z výchozí hodnoty. Potvrzení platí jen
+  pro danou síť. Přepnutí na jinou měřenou síť vyžaduje nové potvrzení. Po potvrzení běží plný test.
 - **Životní cyklus.** Zastavit, odchod ze segmentu/záložky, pozadí aplikace zruší vše
   (zavře sokety přes `CallRegistry`); rotace test neruší. Žádná služba na pozadí.
 - **Souběh.** Během testu neběží živá telemetrie Signálu (segment není složený) a navigace
@@ -154,7 +163,7 @@ se uloží s příznakem „neúplný“; uživatelem zastavený běh se neuklá
   (PAC/ruční), test proto neprojde (chyba spojení). Alternativa — číst `LinkProperties.httpProxy`
   měřené sítě — by měřila proxy; zatím záměrně ne.
 - **Spotřeba dat.** Podle linky stovky MB až jednotky GB na test; na mobilních datech jde
-  z tarifu, proto potvrzení s odhadem.
+  z tarifu, proto je na měřené síti nutné potvrzení.
 - **CPU telefonu.** OkHttp WebSocket alokuje každou přijatou NDT7 zprávu (≤ 1 MiB typicky);
   na gigabitu může být limitem CPU/GC telefonu — porovnat s LibreSpeed.
 - **Upload na straně klienta** měří bajty předané soketu; po náběhu odpovídá lince, krátké
@@ -193,3 +202,41 @@ a malé `garbage.php` → „není LibreSpeed“, limit spojení → „funkčn�
 NDT7 stahování/odesílání/tvrdý limit/porušení protokolu/locate 204, přechod na další server,
 bez opakování po protokolové chybě nebo po začátku přenosu, chybná URL → typovaná chyba. Navázání na
 aktivní `Network` JVM test neověří — patří do fyzického checklistu (M2-40 až M2-49, M4-06 až M4-08).
+
+## 7. iperf3 na Androidu
+
+V Přehledu → Rychlost vyberte **iperf3 (vlastní server)**. Zadejte DNS jméno nebo IP adresu a TCP port.
+Výchozí běh odesílá jedním streamem po dobu 10 s. Přepínač směru zapíná stahování (`-R`).
+Počet streamů odpovídá `-P` (1–8), délka `-t` (3–30 s). Limit v desetinných Mbit/s odpovídá
+`-b` **na každý stream**. Minimální kladný limit je 0,01 Mbit/s. Prázdné pole nebo nula dovolí plnou rychlost. Čtyři streamy po
+10 Mbit/s tedy zatíží trasu přibližně 40 Mbit/s plus režie. Při nastaveném limitu odpovídá
+vyjednaný TCP blok zhruba 100 ms dat jednoho streamu, v rozmezí 1–128 KiB.
+
+Graf ukazuje součet klientských čítačů všech streamů po jedné sekundě. Hlavní hodnota a historie
+vycházejí z přijímače za celý interval včetně náběhu. Při uploadu se sečtou bajty přijaté serverem
+a vydělí se nejdelším serverovým `end_time` souběžných streamů. Pokud některému streamu chybí
+platný počet bajtů či čas nebo jeho čas leží mimo 0,5–2násobek zvolené délky testu, aplikace
+použije pro celý upload klientské čítače odeslaných bajtů a klientský čas.
+
+Při stahování počítá bajty i čas telefon do konce měření. Po `TEST_END` může dočíst nejvýše
+celkem 8 MiB × počet sjednaných streamů, zatímco čeká na výměnu výsledků. Tyto bajty nezvyšují
+naměřenou rychlost. Při nastaveném `-b` měření i dočítání společně čerpají z limitu pro příjem.
+Mez v bajtech je `bit/s na stream × počet streamů × (1,1 × délka v sekundách + 1) / 8 + 2 × velikost bloku × počet streamů`.
+Sekunda navíc pokrývá zpoždění řídicího spojení a bloková rezerva počítá s daty ve frontě.
+Při prvním přečteném bajtu nad mez klient odešle `CLIENT_TERMINATE`, zavře spojení a zobrazí
+„Server poslal víc dat, než odpovídá nastavenému limitu. Test byl ukončen.“ Limit se vztahuje na data přečtená aplikací.
+Účtovaný síťový provoz může zahrnovat i data na cestě, data v TCP bufferech a režii.
+Čítač TCP retransmisí se zobrazí, když server poskytne počet pro každý stream.
+Chybějící údaje nemají hodnotu nula. Do historie se zapíše dokončený směr a poslední host a port
+zůstanou v soukromých předvolbách. Tento klient podporuje TCP bez autentizace.
+
+Řízení používá `shared/.../Iperf3Protocol.kt`, síťový přenos `androidApp/src/main/kotlin/cz/netkit/app/speed/Iperf3Client.kt`.
+Původ popisu protokolu a postup testu s reálným serverem uvádějí
+[závislosti](../zavislosti.md#protokol-iperf3) a [testování](../testovani.md#17-iperf3-na-loopbacku-a-v-emulátoru).
+
+## 8. Sdílení výsledku (zadání 47, 2026-12-02)
+
+Po doběhnutém běhu, který se uložil do historie, nabízí karta měření „Sdílet výsledek“: dialog
+s náhledem textu (čas, typ sítě, server, engine, stahování/odesílání, latence, jitter, retransmise,
+příznak neúplnosti) a přepínačem SSID (výchozí vypnuto); odeslání přes systémové sdílení. Text
+sestavuje `speedShareText` v `shared/.../report/ReportText.kt`.

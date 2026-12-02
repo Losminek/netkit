@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WoL from the LAN device detail (zadání 36 §2.7). -->
+    <string name="lan_devices_netbios_mac">MAC (NetBIOS)</string>
+    <string name="lan_wol_add">Přidat do WoL</string>
+    <string name="lan_wol_sending">Odesílám magic packet…</string>
+    <string name="lan_wol_sent">Magic packet odeslán</string>
+    <string name="lan_wol_no_wifi">Není Wi-Fi</string>
+    <string name="lan_wol_failed">Odeslání se nezdařilo</string>
+    <string name="lan_wol_mac_netbios">MAC z NetBIOS se předvyplní: %1$s. Před uložením ji zkontrolujte.</string>
+    <string name="lan_wol_mac_manual">MAC zadejte ručně: Android aplikacím nedovolí číst tabulku ARP.</string>
+    <string name="lan_wol_wake_named">Probudit: %1$s</string>
+</resources>

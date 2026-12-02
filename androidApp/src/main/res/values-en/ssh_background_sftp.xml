@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 42: sessions in the background (foreground service) and the SFTP browser; since 44 one notification set for SSH, Telnet and USB. -->
+<resources>
+    <string name="ssh_notification_channel">Terminal sessions</string>
+    <string name="ssh_notification_channel_description">Ongoing notification while at least one terminal session runs. Keeps the sessions alive in the background.</string>
+    <plurals name="ssh_notification_title">
+        <item quantity="one">%d active terminal session</item>
+        <item quantity="other">%d active terminal sessions</item>
+    </plurals>
+    <string name="ssh_notification_session">Session %1$d</string>
+    <string name="ssh_device_by_octet">Device %1$s</string>
+    <string name="ssh_notification_text">Tap to open the terminal</string>
+    <string name="ssh_notification_public">NetKit: terminal session running</string>
+    <string name="ssh_notification_disconnect_all">Disconnect all</string>
+    <string name="ssh_background_limited">Without notifications a session stays in the background for 5 minutes at most.</string>
+    <string name="ssh_background_enable">Allow notifications</string>
+
+    <string name="sftp_open">Files (SFTP)</string>
+    <string name="sftp_title">Files</string>
+    <string name="sftp_up">Up one level</string>
+    <string name="sftp_refresh">Refresh</string>
+    <string name="sftp_upload">Upload</string>
+    <string name="sftp_new_folder">New folder</string>
+    <string name="sftp_download">Download</string>
+    <string name="sftp_rename">Rename</string>
+    <string name="sftp_delete">Delete</string>
+    <string name="sftp_entry_actions">File actions</string>
+    <string name="sftp_name">Name</string>
+    <string name="sftp_save">Save</string>
+    <string name="sftp_create">Create</string>
+    <string name="sftp_cancel">Cancel</string>
+    <string name="sftp_empty">The folder is empty.</string>
+    <string name="sftp_link">Link</string>
+    <string name="sftp_directory">Folder</string>
+    <string name="sftp_other">Special file</string>
+    <plurals name="sftp_truncated">
+        <item quantity="one">Showing the first %d item.</item>
+        <item quantity="other">Showing the first %d items.</item>
+    </plurals>
+    <plurals name="sftp_hidden">
+        <item quantity="one">%d item with an invalid name hidden.</item>
+        <item quantity="other">%d items with an invalid name hidden.</item>
+    </plurals>
+    <string name="sftp_delete_file_confirm">Delete “%s” on the server? This cannot be undone.</string>
+    <string name="sftp_delete_dir_confirm">Delete the empty folder “%s” on the server?</string>
+    <string name="sftp_delete_link_confirm">Delete the link “%s”? Its target stays.</string>
+    <string name="sftp_downloading">Downloading “%s”</string>
+    <string name="sftp_uploading">Uploading “%s”</string>
+    <string name="sftp_progress">%1$s of %2$s</string>
+    <string name="sftp_progress_unknown">%s transferred</string>
+    <string name="sftp_limit_note">File limit 2 GiB. An upload never overwrites an existing file. A transfer continues in the background while the session runs.</string>
+    <string name="sftp_notice_downloaded">File saved.</string>
+    <string name="sftp_notice_uploaded">File uploaded.</string>
+    <string name="sftp_notice_renamed">Renamed.</string>
+    <string name="sftp_notice_deleted">Deleted.</string>
+    <string name="sftp_notice_created">Folder created.</string>
+    <string name="sftp_error_not_found">The file or folder does not exist on the server.</string>
+    <string name="sftp_error_permission">The server denied access.</string>
+    <string name="sftp_error_exists">An item with this name already exists; nothing was overwritten.</string>
+    <string name="sftp_error_failure">The server refused the operation (e.g. the folder is not empty).</string>
+    <string name="sftp_error_too_large">The file is larger than 2 GiB.</string>
+    <string name="sftp_error_invalid_name">Invalid name: no slash, “.” or “..”, at most 255 characters.</string>
+    <string name="sftp_error_connection">The SFTP connection failed. Try Refresh; the terminal session keeps running.</string>
+    <string name="sftp_error_unsupported">This item cannot be opened (the link does not lead to a folder or the server does not support it).</string>
+    <string name="sftp_error_cancelled">Transfer cancelled; the incomplete file was removed.</string>
+</resources>

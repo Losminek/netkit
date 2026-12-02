@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import cz.netkit.shared.wifi.WifiScanStatus
 import cz.netkit.app.R
@@ -21,7 +22,7 @@ import cz.netkit.app.ui.theme.NetKitType
 
 @Composable
 internal fun WifiScanBudgetNotice(budget: WifiScanBudget, modifier: Modifier = Modifier) {
-    Text(if (budget.remaining > 0) stringResource(R.string.wifi_scan_remaining, budget.remaining)
+    Text(if (budget.remaining > 0) pluralStringResource(R.plurals.wifi_scan_remaining, budget.remaining, budget.remaining, WIFI_SCAN_LIMIT)
         else stringResource(R.string.wifi_scan_wait_estimate, budget.waitSeconds),
         modifier.testTag("wifi_scan_budget"), style = NetKitType.label, color = NetKitTheme.colors.muted)
 }

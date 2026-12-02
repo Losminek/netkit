@@ -1,5 +1,6 @@
 package cz.netkit.app.ssh
 
+import androidx.core.content.edit
 import android.app.Application
 import android.net.Uri
 import android.net.Network
@@ -19,13 +20,23 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import cz.netkit.app.nav.AppShortcuts
+import cz.netkit.shared.nav.AppTarget
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class SshSessionState(val id: String, val name: String, val terminal: TerminalSnapshot,
-    val connected: Boolean = false, val ended: Boolean = false, val failed: Boolean = false, val failure: SshFailure? = null, val networkLost: Boolean = false) {
+    val connected: Boolean = false, val ended: Boolean = false, val failed: Boolean = false, val failure: SshFailure? = null, val networkLost: Boolean = false,
+    val profileId: String? = null, val forwards: List<SshForwardStatus> = emptyList(),
+    val logging: Boolean = false, val logStop: SshLogStop? = null, val consoleKind: ConsoleKind? = null, val notificationName: String? = null) {
     fun copy(terminal: TerminalSnapshot = this.terminal, connected: Boolean = this.connected,
-        ended: Boolean = this.ended, failed: Boolean = this.failed, failure: SshFailure? = this.failure, networkLost: Boolean = this.networkLost) = SshSessionState(id, name, terminal, connected, ended, failed, failure, networkLost)
+        ended: Boolean = this.ended, failed: Boolean = this.failed, failure: SshFailure? = this.failure, networkLost: Boolean = this.networkLost,
+        forwards: List<SshForwardStatus> = this.forwards, logging: Boolean = this.logging, logStop: SshLogStop? = this.logStop,
+        name: String = this.name, notificationName: String? = this.notificationName) =
+        SshSessionState(id, name, terminal, connected, ended, failed, failure, networkLost, profileId, forwards, logging, logStop, consoleKind, notificationName)
 }
 data class HostChallenge(val requestId: String, val sessionId: String, val offered: TrustedHostKey, val previous: TrustedHostKey?, val lastRejected: TrustedHostKey? = null)
 data class AuthChallenge(val requestId: String, val sessionId: String, val trustedIdentity: String, val name: String, val instruction: String, val prompts: List<String>, val echo: List<Boolean>)
@@ -53,19 +64,22 @@ internal suspend fun completeSshProfileExport(
 
 class SshViewModel(application: Application) : AndroidViewModel(application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val store = SshStore(application, storeScope)
+    internal val access = SshAccess(application, scope)
+    /** Process-wide singleton (zadání 36 §2.8); the ViewModel never closes it. */
+    private val store = (application as NetKitApplication).sshStore
     private val secrets = (application as NetKitApplication).createSshSecretStore()
     private val _state = MutableStateFlow(SshUiState())
     val state = _state.asStateFlow()
     private val operations = Mutex(); private val prompts = Mutex()
     private val profileImporter = SshProfileImportController(scope, operations, store::read, store::update,
         blocked = { _state.value.blocksProfileImport() }, generateId = { UUID.randomUUID().toString() }, deleteSecret = secrets::delete)
-    private val connections = mutableMapOf<String, JschConnection>()
+    private val connections = mutableMapOf<String, TerminalConnection>()
+    private val usb = UsbConsole(application)
     private val buffers = java.util.concurrent.ConcurrentHashMap<String, TerminalSessionBuffers>()
     private val attempts = SshAttemptGate()
     private val sessionProfiles = mutableMapOf<String, SshProfile>()
     private val sessionNetworks = java.util.concurrent.ConcurrentHashMap<String, Network>()
+    private val logs = java.util.concurrent.ConcurrentHashMap<String, SshSessionLog>()
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onLost(network: Network) = networkWarning { it == network }
@@ -89,24 +103,67 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     }
     private val hostReplies = PromptReplyGate<Boolean>()
     private val authReplies = PromptReplyGate<List<String>?>()
-    private val backgroundPolicy = SshBackgroundPolicy(android.os.SystemClock::elapsedRealtime)
+    private val backgroundPolicy = SshBackgroundPolicy((application as NetKitApplication).sshBackgroundGraceMillis,
+        android.os.SystemClock::elapsedRealtime)
     private var backgroundTimeout: Job? = null
     private var loader: Job? = null
+    /** Zadání 42: foreground service while a session is live; it lifts the 5-minute background limit. */
+    private val keeper = (application as NetKitApplication).sshKeeper
+    private val disconnectAll: () -> Unit = { scope.launch { closeAllSessions() } }
     fun onForeground() {
+        access.refresh()
         backgroundTimeout?.cancel(); backgroundTimeout = null
-        if (backgroundPolicy.foreground()) cancelActive()
+        if (sshBackgroundCloses(backgroundPolicy.foreground(), keeper.serviceForeground.value)) cancelActive()
+        // Notifications may have been allowed in system settings meanwhile: start the service now.
+        publishLiveSessions()
     }
     fun onBackground() {
+        access.leave()
         backgroundPolicy.background()
         if (backgroundTimeout?.isActive == true) return
         backgroundTimeout = scope.launch {
             delay(backgroundPolicy.remainingMillis() ?: return@launch)
-            if (backgroundPolicy.expired()) cancelActive()
+            if (sshBackgroundCloses(backgroundPolicy.expired(), keeper.serviceForeground.value)) cancelActive()
         }
     }
     fun closeAllSessions() { _state.value.sessions.map { it.id }.forEach(::closeSession) }
 
+    /** Called after the POST_NOTIFICATIONS answer (granted or not) so the service follows at once. */
+    fun notificationPermissionChanged() { publishLiveSessions() }
+    private val prefs = application.getSharedPreferences(SshSessionKeeper.PREFS, android.content.Context.MODE_PRIVATE)
+    /** The runtime notification question comes once, at the first connection (zadání 42 §2.1). */
+    fun shouldAskNotifications(): Boolean = android.os.Build.VERSION.SDK_INT >= 33 && !keeper.notificationsAllowed() &&
+        !prefs.getBoolean(SshSessionKeeper.PREF_ASKED, false)
+    fun notificationsAsked() { prefs.edit { putBoolean(SshSessionKeeper.PREF_ASKED, true) } }
+    fun notificationsAllowed(): Boolean = keeper.notificationsAllowed()
+    val serviceForeground get() = keeper.serviceForeground
+    private fun publishLiveSessions() {
+        val live = _state.value.sessions.filter { !it.ended }
+        keeper.update(SshLiveSessions(live.size, live.map { it.notificationName }))
+    }
+
+    // --- SFTP browser (zadání 42 §2.3): one at a time, on the selected session -------------------
+    private val _sftp = MutableStateFlow<SftpController?>(null)
+    val sftp = _sftp.asStateFlow()
+    fun openSftp(sessionId: String) = access.protect { openAuthorizedSftp(sessionId) }
+    private fun openAuthorizedSftp(sessionId: String) {
+        // SFTP exists only on an SSH transport (zadání 44: Telnet and USB serial sessions have none).
+        val connection = connections[sessionId] as? JschConnection ?: return
+        if (_state.value.sessions.none { it.id == sessionId && it.connected && !it.ended }) return
+        closeSftp()
+        val controller = SftpController(scope, sessionId, getApplication<Application>().contentResolver,
+            open = connection::openSftp, release = connection::releaseSftp, canOperate = access::canView)
+        _sftp.value = controller
+        controller.start()
+    }
+    fun closeSftp() { _sftp.value?.close(); _sftp.value = null }
+    private fun closeSftpOf(sessionId: String) { if (_sftp.value?.sessionId == sessionId) closeSftp() }
+
     init {
+        keeper.attach(disconnectAll)
+        scope.launch {
+            _state.map { state -> state.sessions.filter { !it.ended }.map { it.notificationName } }.distinctUntilChanged().collect { publishLiveSessions() }
+        }
         scope.launch {
             profileImporter.state.collect { transfer ->
                 _state.update { it.copy(pendingProfileImport = transfer.pendingProfileImport,
@@ -120,6 +177,16 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         }
         try { connectivity.registerDefaultNetworkCallback(networkCallback); observingNetwork = true }
         catch (_: SecurityException) { /* Connection still has transport errors; no false network status claim. */ }
+        // Pinned shortcuts follow every successfully loaded profile list (zadání 36 §2.3).
+        scope.launch {
+            _state.map { state -> state.data.profiles.takeIf { state.loaded && !state.storeFailed } }.filterNotNull()
+                .distinctUntilChanged().collect { profiles ->
+                    val app = getApplication<Application>()
+                    withContext(Dispatchers.IO) {
+                        AppShortcuts.sync(app, cz.netkit.shared.nav.AppRecordKind.SSH_PROFILE, profiles.associate { it.id to it.name }, app.getString(cz.netkit.app.R.string.shortcut_disabled_ssh))
+                    }
+                }
+        }
         reload(); scope.launch { try { val value = secrets.protection(); _state.update { it.copy(protection = value) } } catch (error: Exception) { _state.update { it.copy(error = true, failure = classifySshFailure(error)) } } } }
     fun reload() {
         loader?.cancel()
@@ -185,18 +252,51 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         if (previous?.secretRef != ref) previous?.secretRef?.let { secrets.delete(it) }
         withContext(Dispatchers.Main) { onSaved() }
     }
-    fun moveProfile(id: String, delta: Int) {
-        if (_state.value.busy || profileImporter.active) return
-        operation { store.update { moveSshProfile(it, id, delta) } }
-    }
+    fun swapProfileRows(key: String, neighbor: String) = operation { store.update { it.swapProfiles(key, neighbor) } }
     fun deleteProfile(id: String) = operation {
         val profile = store.read().profiles.find { it.id == id } ?: return@operation
-        store.update { it.copy(profiles = it.profiles.filterNot { p -> p.id == id }) }
+        // Its own snippets go with it; profiles that used it as a jump host lose the link (the dialog warned).
+        store.update { removeSshProfile(it, id) }
         profile.secretRef?.let { secrets.delete(it) }
+    }
+    /** Snippets are not secrets; the UI warns before saving text that looks like a credential. */
+    fun saveSnippet(snippet: SshSnippet, onSaved: () -> Unit = {}) = operation {
+        store.update { data -> requireNotNull(upsertSnippet(data, snippet)) }
+        withContext(Dispatchers.Main) { onSaved() }
+    }
+    fun deleteSnippet(id: String) = operation { store.update { data -> data.copy(snippets = data.snippets.filterNot { it.id == id }) } }
+    /** Sends exactly the snippet text (+ Enter when set) through the same bounded write queue as typing. */
+    fun sendSnippet(sessionId: String, snippet: SshSnippet) { send(sessionId, snippet.payload()) }
+    /** Explicit per-session opt-in via SAF; never on by default. Stops at session end, close or 50 MiB. */
+    fun startLog(sessionId: String, uri: Uri) {
+        val session = _state.value.sessions.find { it.id == sessionId } ?: return
+        if (session.consoleKind == ConsoleKind.TELNET || session.ended || logs.containsKey(sessionId)) return
+        val resolver = getApplication<Application>().contentResolver
+        val holder = AtomicReference<SshSessionLog?>()
+        // A cancellable open: a provider that never answers is cancelled by the log's I/O timeout (review of 41).
+        val opening = android.os.CancellationSignal()
+        val log = SshSessionLog(scope, session.name, open = {
+            val descriptor = resolver.openFileDescriptor(uri, "wt", opening) ?: throw java.io.IOException("Log destination unavailable")
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor) // closing the stream closes the descriptor
+        }, cancelOpen = opening::cancel, onStopped = { reason ->
+            holder.get()?.let { logs.remove(sessionId, it) }
+            _state.update { state -> state.copy(sessions = state.sessions.map {
+                if (it.id == sessionId) it.copy(logging = false, logStop = reason) else it }) }
+        })
+        holder.set(log)
+        if (logs.putIfAbsent(sessionId, log) != null) return
+        // Publish "logging" before start: a fast failure then always ends in logging = false + reason.
+        _state.update { state -> state.copy(sessions = state.sessions.map {
+            if (it.id == sessionId) it.copy(logging = true, logStop = null) else it }) }
+        log.start()
+    }
+    fun stopLog(sessionId: String) { logs[sessionId]?.stop(SshLogStop.USER) }
+    fun dismissLogStop(sessionId: String) {
+        _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == sessionId) it.copy(logStop = null) else it }) }
     }
     fun forgetHost(endpoint: String) = operation {
         // Do not let an open session silently retain old trust while the user changes it.
-        withContext(Dispatchers.Main) { cancelActive() }
+        withContext(Dispatchers.Main) { cancelConnections(connections.values.filterIsInstance<JschConnection>()) }
         store.update { it.copy(hostKeys = it.hostKeys.filterNot { key -> key.endpoint == endpoint }) }
     }
     fun generateKey(name: String, type: Int = KeyPair.ED25519) = operation {
@@ -227,7 +327,10 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     }
     private var preparedExport: ByteArray? = null
     /** Validate and freeze bytes BEFORE the document picker can create a destination. */
-    fun prepareExport(onReady: () -> Unit) = operation {
+    internal fun canCloseForRestore() = !operations.isLocked && !profileImporter.active && !state.value.blocksProfileImport()
+
+    fun prepareExport(onReady: () -> Unit) = access.protect { prepareAuthorizedExport(onReady) }
+    private fun prepareAuthorizedExport(onReady: () -> Unit) = operation {
         preparedExport = null
         _state.update { it.copy(exportFailure = null) }
         try { preparedExport = encodeSshProfileExport(store.read(), source = "netkit-android") }
@@ -237,7 +340,8 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.Main) { onReady() }
     }
     fun cancelExport() { preparedExport = null }
-    fun export(uri: Uri) = operation {
+    fun export(uri: Uri) = access.protect { exportAuthorized(uri) }
+    private fun exportAuthorized(uri: Uri) = operation {
         val prepared = preparedExport
         preparedExport = null
         _state.update { it.copy(exportFailure = null) }
@@ -246,18 +350,124 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         }
         _state.update { it.copy(exportFailure = failure, exported = failure == null) }
     }
+    fun saveConsole(profile: ConsoleProfile, done: () -> Unit) = operation {
+        require(profile.valid())
+        store.update { data ->
+            val old = data.consoles.find { it.id == profile.id }
+            val saved = profile.copy(skipTelnetWarning = old?.skipTelnetWarning == true &&
+                old.kind == profile.kind && old.host == profile.host && old.port == profile.port)
+            data.copy(consoles = if (old == null) data.consoles + saved else data.consoles.map { if (it.id == saved.id) saved else it })
+        }
+        withContext(Dispatchers.Main) { done() }
+    }
+
+    fun deleteConsole(id: String) = operation {
+        store.update { data -> data.copy(consoles = data.consoles.filterNot { it.id == id },
+            profileOrder = data.profileOrder - "console:$id", recentProfiles = data.recentProfiles - "console:$id") }
+    }
+
+    suspend fun usbPorts() = withContext(Dispatchers.IO) { usb.ports() }
+
+    fun connectConsole(profile: ConsoleProfile, port: ConsoleUsbPort?, warningAccepted: Boolean, remember: Boolean,
+        replacement: String? = null) = access.protect { connectAuthorizedConsole(profile, port, warningAccepted, remember, replacement) }
+
+    private fun connectAuthorizedConsole(profile: ConsoleProfile, port: ConsoleUsbPort?, warningAccepted: Boolean, remember: Boolean,
+        replacement: String?) {
+        if (profileImporter.active || !_state.value.loaded || profile !in _state.value.data.consoles ||
+            replacement != null && _state.value.sessions.none { it.id == replacement && it.profileId == profile.id } ||
+            _state.value.sessions.count { !it.ended && it.id != replacement } >= 4 ||
+            profile.kind == ConsoleKind.SERIAL && port == null ||
+            profile.kind == ConsoleKind.TELNET && !profile.skipTelnetWarning && !warningAccepted) {
+            _state.update { it.copy(error = true) }; return
+        }
+        if (profile.kind == ConsoleKind.TELNET && warningAccepted && remember) operation {
+            store.update { data -> data.copy(consoles = data.consoles.map {
+                if (it == profile) it.copy(skipTelnetWarning = true) else it
+            }) }
+        }
+        openTab(profile.name, profile.host, profile.id, profile.kind, replacement) { _, _, events ->
+            ConsoleConnection(scope, open = {
+                when (profile.kind) {
+                    ConsoleKind.TELNET -> openTelnet(profile.host, profile.port)
+                    ConsoleKind.SERIAL -> usb.open(requireNotNull(port), profile.serial)
+                }
+            }, onText = events.onText, onConnected = events.onConnected, onEnd = events.onEnd)
+        }
+    }
+
+    fun serialBreak(id: String) {
+        if (_state.value.sessions.none { it.id == id && it.consoleKind == ConsoleKind.SERIAL && it.connected }) return
+        if ((connections[id] as? ConsoleConnection)?.sendBreak() != true) _state.update { it.copy(error = true) }
+    }
     fun connect(profile: SshProfile) { startConnection(profile, null) }
-    private fun startConnection(profile: SshProfile, replacement: String?) {
+    private fun startConnection(profile: SshProfile, replacement: String?) = access.protect {
+        if (replacement == null || _state.value.data.profiles.any { it.id == profile.id }) startAuthorizedConnection(profile, replacement)
+        else _state.update { it.copy(profileUnavailable = true) }
+    }
+    private fun startAuthorizedConnection(profile: SshProfile, replacement: String?) {
         if (profileImporter.active || !profile.valid() || !_state.value.loaded ||
             _state.value.sessions.count { !it.ended && it.id != replacement } >= 4 ||
             replacement != null && _state.value.sessions.none { it.id == replacement }) {
             _state.update { it.copy(error = true) }; return
         }
-        if (profile.needsKeySelection(_state.value.data)) {
-            _state.update { it.copy(keySelectionRequired = profile) }
+        val chain = resolveSshJumpChain(_state.value.data.profiles, profile)
+        if (chain !is SshJumpResolution.Chain) {
+            _state.update { it.copy(error = true, failure = SshFailure.JUMP_CHAIN) }; return
+        }
+        val hops = chain.hops
+        (hops + profile).firstOrNull { it.needsKeySelection(_state.value.data) }?.let { missing ->
+            _state.update { it.copy(keySelectionRequired = missing) }
             return // No session, buffer, attempt, transport or DNS is created.
         }
         _state.update { it.copy(keySelectionRequired = null, profileUnavailable = false) }
+        openTab(profile.name, profile.host, profile.id, null, replacement) { id, attempt, events ->
+            sessionProfiles[id] = profile
+            JschConnection(profile, store, secrets, sshInteraction(profile, id, attempt), scope,
+                onText = events.onText, onConnected = events.onConnected, onEnd = events.onEnd,
+                onFailure = events.onFailure, jumps = hops, onForwards = { forwards ->
+                    attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map {
+                        if (it.id == id) it.copy(forwards = forwards) else it }) } }
+                })
+        }
+    }
+
+    private fun sshInteraction(profile: SshProfile, id: String, attempt: Long) = object : SshInteraction {
+        override suspend fun confirmHost(offered: TrustedHostKey, previous: TrustedHostKey?): Boolean = prompts.withLock {
+            if (!attempts.isCurrent(id, attempt)) throw CancellationException()
+            val requestId = UUID.randomUUID().toString()
+            val answer = hostReplies.open(requestId)
+            try {
+                val rejected = store.read().rejectedHostKeys.find { it.endpoint == offered.endpoint }
+                if (!attempts.publish(id, attempt) { _state.update { it.copy(hostChallenge = HostChallenge(requestId, id, offered, previous, distinctRejectedHostKey(offered, rejected))) } }) throw CancellationException()
+                answer.await()
+            } finally {
+                withContext(NonCancellable) { hostReplies.close(requestId) }
+                _state.update { if (it.hostChallenge?.requestId == requestId) it.copy(hostChallenge = null) else it }
+            }
+        }
+        override suspend fun authenticate(name: String, instruction: String, prompts: List<String>, echo: List<Boolean>): List<String>? =
+            authenticateHop(profile, name, instruction, prompts, echo)
+        override suspend fun authenticateHop(hop: SshProfile, name: String, instruction: String, prompts: List<String>, echo: List<Boolean>): List<String>? = this@SshViewModel.prompts.withLock {
+            if (!attempts.isCurrent(id, attempt)) throw CancellationException()
+            val requestId = UUID.randomUUID().toString()
+            val answer = authReplies.open(requestId)
+            try {
+                // A jump hop names itself, so a password is never typed for the wrong server.
+                val identity = "${hop.name} · ${hop.username}@${hop.endpoint}" + if (hop.id != profile.id) " → ${profile.name}" else ""
+                if (!attempts.publish(id, attempt) { _state.update { it.copy(authChallenge = AuthChallenge(requestId, id, identity, name, instruction, prompts, echo)) } }) throw CancellationException()
+                answer.await()
+            } finally {
+                withContext(NonCancellable) { authReplies.close(requestId) }
+                _state.update { if (it.authChallenge?.requestId == requestId) it.copy(authChallenge = null) else it }
+            }
+        }
+    }
+
+    private class TerminalEvents(val onText: (String) -> Unit, val onConnected: () -> Unit,
+        val onEnd: (Boolean) -> Unit, val onFailure: (SshFailure) -> Unit)
+
+    private fun openTab(name: String, host: String, profileId: String, kind: ConsoleKind?, replacement: String?,
+        create: (String, Long, TerminalEvents) -> TerminalConnection) {
         // A replacement reuses its existing tab; keep its previous output until onConnected.
         if (replacement == null) while (_state.value.sessions.size >= 4) {
             val ended = _state.value.sessions.firstOrNull { it.ended } ?: break
@@ -268,41 +478,16 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         connections.remove(id)?.close()
         val terminal = buffers.getOrPut(id) { TerminalSessionBuffers() }
         val buffer = synchronized(terminal) { terminal.beginConnection() }
-        sessionProfiles[id] = profile
         sessionNetworks.remove(id)
-        connectivity.activeNetwork?.let { sessionNetworks[id] = it }
+        if (kind != ConsoleKind.SERIAL) connectivity.activeNetwork?.let { sessionNetworks[id] = it }
+        val notificationName = sessionNotificationName(name, host)
         _state.update { state -> state.copy(sessions = if (replacement == null)
-            state.sessions + SshSessionState(id, profile.name, buffer.snapshot())
-            else state.sessions.map { if (it.id == id) it.copy(connected = false, ended = false, failed = false, failure = null, networkLost = false) else it },
+            state.sessions + SshSessionState(id, name, buffer.snapshot(), profileId = profileId, consoleKind = kind, notificationName = notificationName)
+            else state.sessions.map { if (it.id == id) it.copy(name = name, notificationName = notificationName, connected = false, ended = false, failed = false, failure = null, networkLost = false, forwards = emptyList()) else it },
             selectedSession = id) }
-        val replyTransport = AtomicReference<JschConnection?>()
-        val connection = JschConnection(profile, store, secrets, object : SshInteraction {
-            override suspend fun confirmHost(offered: TrustedHostKey, previous: TrustedHostKey?): Boolean = prompts.withLock {
-                if (!attempts.isCurrent(id, attempt)) throw CancellationException()
-                val requestId = UUID.randomUUID().toString()
-                val answer = hostReplies.open(requestId)
-                try {
-                    val rejected = store.read().rejectedHostKeys.find { it.endpoint == offered.endpoint }
-                    if (!attempts.publish(id, attempt) { _state.update { it.copy(hostChallenge = HostChallenge(requestId, id, offered, previous, distinctRejectedHostKey(offered, rejected))) } }) throw CancellationException()
-                    answer.await()
-                } finally {
-                    withContext(NonCancellable) { hostReplies.close(requestId) }
-                    _state.update { if (it.hostChallenge?.requestId == requestId) it.copy(hostChallenge = null) else it }
-                }
-            }
-            override suspend fun authenticate(name: String, instruction: String, prompts: List<String>, echo: List<Boolean>): List<String>? = this@SshViewModel.prompts.withLock {
-                if (!attempts.isCurrent(id, attempt)) throw CancellationException()
-                val requestId = UUID.randomUUID().toString()
-                val answer = authReplies.open(requestId)
-                try {
-                    if (!attempts.publish(id, attempt) { _state.update { it.copy(authChallenge = AuthChallenge(requestId, id, "${profile.name} · ${profile.username}@${profile.endpoint}", name, instruction, prompts, echo)) } }) throw CancellationException()
-                    answer.await()
-                } finally {
-                    withContext(NonCancellable) { authReplies.close(requestId) }
-                    _state.update { if (it.authChallenge?.requestId == requestId) it.copy(authChallenge = null) else it }
-                }
-            }
-        }, scope, onText = { text ->
+        val replyTransport = AtomicReference<TerminalConnection?>()
+        val events = TerminalEvents(onText = { text ->
+            if (attempts.isCurrent(id, attempt)) logs[id]?.append(text)
             var reply = ""
             attempts.publish(id, attempt) {
                 synchronized(terminal) {
@@ -323,6 +508,12 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
             }
         }, onConnected = {
             attempts.publish(id, attempt) {
+                val key = if (kind == null) "ssh:$profileId" else "console:$profileId"
+                scope.launch {
+                    try { store.update { it.profileUsed(key) } }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { _state.update { it.copy(error = true, failure = SshFailure.STORAGE) } }
+                }
                 synchronized(terminal) {
                     terminal.connected(buffer)
                     _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(terminal = buffer.snapshot(), connected = true) else it }) }
@@ -332,8 +523,11 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
             attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(failure = failure) else it }) } }
         }, onEnd = { failed ->
             synchronized(terminal) { terminal.ended(buffer) }
-            attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(connected = false, ended = true, failed = it.failed || failed) else it }) } }
+            if (attempts.isCurrent(id, attempt)) logs[id]?.stop(SshLogStop.SESSION_ENDED)
+            attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(connected = false, ended = true, failed = it.failed || failed, forwards = emptyList()) else it }) } }
+            if (attempts.isCurrent(id, attempt)) scope.launch { closeSftpOf(id) }
         })
+        val connection = create(id, attempt, events)
         replyTransport.set(connection)
         connections[id] = connection
         // Initialize PTY before start; same-tab reconnect does not retrigger the Compose size effect.
@@ -364,13 +558,24 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         attempts.invalidate(id)
         _state.value.hostChallenge?.takeIf { it.sessionId == id }?.let { confirmHost(it.requestId, false) }
         _state.value.authChallenge?.takeIf { it.sessionId == id }?.let { answerAuthentication(it.requestId, null) }
+        logs[id]?.stop(SshLogStop.USER)
+        closeSftpOf(id)
         connections.remove(id)?.close(); buffers.remove(id); sessionProfiles.remove(id); sessionNetworks.remove(id)
         _state.update { state -> val list = state.sessions.filterNot { it.id == id }; state.copy(sessions = list, selectedSession = if (state.selectedSession == id) list.lastOrNull()?.id else state.selectedSession) }
     }
-    fun cancelActive() {
+    fun cancelActive() = cancelConnections(connections.values)
+
+    private fun cancelConnections(active: Collection<TerminalConnection>) {
         _state.value.hostChallenge?.let { confirmHost(it.requestId, false) }
         _state.value.authChallenge?.let { answerAuthentication(it.requestId, null) }
-        connections.values.forEach { it.close() }
+        active.forEach { it.close() }
     }
-    override fun onCleared() { if (observingNetwork) connectivity.unregisterNetworkCallback(networkCallback); cancelActive(); scope.cancel(); storeScope.cancel(); super.onCleared() }
+    override fun onCleared() {
+        access.close()
+        if (observingNetwork) connectivity.unregisterNetworkCallback(networkCallback)
+        closeSftp(); cancelActive()
+        // Connections live in this ViewModel: without it nothing is live, so the service stops.
+        keeper.detach(disconnectAll); keeper.update(SshLiveSessions())
+        scope.cancel(); super.onCleared()
+    }
 }

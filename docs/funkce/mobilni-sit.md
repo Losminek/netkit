@@ -50,8 +50,9 @@ Celkový stav `CellularState`: `airplaneMode`, `noSim` (žádná aktivní SIM a 
   nebo `READ_BASIC_PHONE_STATE` (API 33+), jinak `null`. Bez nich se použije
   `TelephonyDisplayInfo.getNetworkType()` (API 31+ bez oprávnění). Každé volání chrání
   `SecurityException` (i `UnsupportedOperationException` a chybu binderu) → neznámá hodnota.
-- `requestCellInfoUpdate()` ani `getAllCellInfo()` se nepoužívají: signál je jen ze
-  `SignalStrength.getCellSignalStrengths()`.
+- Monitor karty signál bere jen ze `SignalStrength.getCellSignalStrengths()`. Dřívější „seznam
+  buněk se nepoužívá“ zrušilo rozhodnutí **D31** ([plan.md](../plan.md)): `requestCellInfoUpdate()`
+  volá jen rozbalený „Detail buňky“ (§8); `getAllCellInfo()` se nepoužívá dál.
 
 ## 3. Standard (RAT)
 
@@ -146,3 +147,40 @@ Kód: `androidApp/.../overview/OverviewCards.kt` (karty), `wifi/live/SignalScree
 - **Rychlost.** Test na mobilních datech uloží do kontextu operátora, standard a signál datové SIM
   na začátku (`SpeedCellularContext`), viz [speedtest.md](speedtest.md).
 
+## 8. Detail buňky (zadání 53, D31, 2026-12-01)
+
+Pod každou SIM (kompaktní karta i hlavní mobilní karta) je řádek „Detail buňky ›“; po rozbalení:
+
+- **Obsluhující buňky** (`ServingCell`): hlavní (registrovaná / `CONNECTION_PRIMARY_SERVING`, v NSA
+  kotva LTE) a sekundární (`CONNECTION_SECONDARY_SERVING`: NR noha NSA, agregace LTE). Nadpis
+  „LTE · B3 · 1815 MHz“ / „5G NR · n78 · 3549,99 MHz“ a štítek Hlavní/Sekundární; řádky EARFCN /
+  NR-ARFCN, PCI, ID buňky (ECI s rozpadem „eNB · lokální ID“, NCI bez rozpadu, protože délka gNB ID
+  je proměnná), TAC, šířka kanálu (jen LTE `CellIdentityLte.getBandwidth`; NR šířku `CellInfoNr`
+  nemá a `PhysicalChannelConfig` vyžaduje privilegované oprávnění), timing advance (jen když je:
+  LTE 0..1282, NR surový index T_A 0..3846 od API 34), RSRP / RSRQ / SINR (NR SS s CSI zálohou
+  jako měřidlo).
+- **Sousední buňky** (`NeighborCell`): technologie, pásmo, PCI, ARFCN a RSRP; seřazené od
+  nejsilnější, bez RSRP na konci, duplicity (tech, ARFCN, PCI) sloučené, nejvýš 16. Soused bez PCI
+  i ARFCN se vynechá.
+- 2G/3G obsluhující buňka: jen věta „Připojeno přes 3G – detail je jen pro LTE a 5G“ (plus případní
+  LTE/NR sousedé).
+- **Pásmo:** hlášené modemem (`getBands`, API 30+) má přednost; jinak odvozené z ARFCN
+  (`lteBandForEarfcn`, `nrBandsForArfcn`, tabulky a zdroje v [zavislosti.md](../zavislosti.md)).
+  U NR se pásma překrývají (n78 ⊂ n77, n1 ⊂ n65/n66, n20/n28/n14); bere se první podle preference
+  a UI ho označí „(odhad)“. Frekvence: LTE F_DL podle 36.101, NR globální rastr 38.104.
+- **Oprávnění:** jen s již udělenou `ACCESS_FINE_LOCATION` i `READ_PHONE_STATE`. Bez nich rozbalený
+  detail vysvětlí proč a nabídne tlačítka stávajících toků („Povolit polohu“ = dialog jako u Wi-Fi,
+  „Povolit telefon“ = dialog „Zobrazit obě SIM“; po trvalém odmítnutí „Nastavení aplikace“).
+  Oprávnění se znovu přečtou po každém návratu do popředí.
+- **Obnova:** `CellDetailViewModel.show/hide` z `LifecycleResumeEffect` rozbaleného detailu, takže
+  jen při viditelném detailu a aplikaci v popředí; `cellDetailSchedule` dovolí každé SIM nejvýš
+  jeden `requestCellInfoUpdate` za 5 s (i při rychlém sbalení a rozbalení), požadavek má limit 4 s
+  a je zrušitelný. Selhání nechá poslední odpověď na obrazovce. Prázdná odpověď (typicky vypnutá
+  služba polohy) = text „Systém nevrátil žádné buňky“.
+- **Jen lokálně:** údaje drží jen `CellDetailViewModel` v paměti; sbalení / odscrollování / pauza je
+  zahodí. Nic se neukládá, neexportuje, nesdílí ani neposílá a diagnostický report (zadání 47) je
+  neobsahuje ([bezpečnost § Detail buňky](../bezpecnost.md#detail-buňky-zadání-53-d31-2026-12-01)).
+- **Testy:** `shared/.../cellular/CellDetailTest.kt` (krajní hodnoty EARFCN a NR-ARFCN, frekvence,
+  preference a víceznačnost NR, validace všech polí včetně `UNAVAILABLE`/`UNAVAILABLE_LONG`, NSA,
+  řazení a limit sousedů, plánovač 5 s). Emulátor: fáze `cell-detail` (`tools/run_m1_checks.py`),
+  snímky CS/EN a stav bez oprávnění. Fyzický checklist: [testování](../testovani.md) (§19, M53-*).

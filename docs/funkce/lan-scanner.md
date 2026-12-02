@@ -4,6 +4,12 @@
 testy a runtime důkazy eviduje interní pracovní záznam; tento popis není přijetí M1.
 Fyzický checklist provádí správce, nikoli agent.
 
+Při dokončení pingu TalkBack přečte počet odpovědí ze všech pokusů a průměr dostupných RTT.
+U delší relace uvede také délku okna pro průměr. Traceroute hlásí počet testovaných
+a odpovídajících skoků, sken portů otevřené a otestované porty, DNS počet vrácených adres.
+Sken zařízení počítá protějšky potvrzené v aktuálním běhu. Telefon a dříve nalezené
+položky označené „nedávno“ se do hlasového souhrnu nezapočítají.
+
 ## 1. Implementované funkce
 
 - **Discovery IPv4 hostů:** výchozí rozsah obsahuje adresu telefonu a má prefix
@@ -12,22 +18,37 @@ Fyzický checklist provádí správce, nikoli agent.
   Úspěšné sondy zobrazí IP, dostupné reverzní DNS jméno, odezvu a metodu ICMP/TCP;
   TCP odmítnutí značí živý endpoint metodou TCP-RST.
   mDNS je samostatný nástroj; jeho výsledky se automaticky neslučují do discovery seznamu.
-- **Ping:** průběžné měření do zastavení nebo odchodu do pozadí. Odesláno/přijato/ztráta
+- **Podsítě:** offline kalkulačka přijímá IPv4/prefix a tečkovou masku nebo wildcard za mezerou či lomítkem.
+  U `0.0.0.0` a `255.255.255.255` ukáže použitý výklad a prefix. Výchozí masku lze přepnout na wildcard.
+  Rozsah se určuje z celé podsítě. Částečný překryv se zvláštním blokem se zobrazí jako „Smíšený rozsah“.
+  Třída A–E se vztahuje k zadané adrese. Rozsah `/31` má dva použitelné hosty, `/32` jednoho.
+  Výpis rozdělení má strop 256 podsítí. Klepnutí nebo dlouhý stisk na řádku zkopíruje jeho hodnotu.
+  Před prvním vlastním vstupem se použije adresa a prefix Wi-Fi.
+- **Ping:** výchozí měření běží po sekundě do zastavení nebo odchodu do pozadí. V pokročilých
+  volbách lze zadat 1–1000 sond, interval 0,2–10 s a payload 0–1472 B (výchozí 16 B).
+  Interval je minimální odstup mezi začátky sond. Při ztrátě se čeká na timeout předchozí sondy.
+  S vypnutým DF socket dovoluje fragmentaci. Případná chyba EMSGSIZE se započítá jako ztráta jedné sondy.
+  Volba DF a měření MTU se zobrazí po úspěšném nastavení socketové volby. Na potvrzené trase se nejprve
+  ověří 548 B, pak se binárně hledá největší průchozí payload do 1472 B. Každá sonda bez odpovědi se jednou zopakuje.
+  EMSGSIZE s DF potvrdí horní mez. Určí-li ji opakovaný timeout nad potvrzeným payloadem, výsledek upozorní
+  na možnou PMTUD black hole. Bez odpovědi už na výchozích 548 B zůstane výsledek neprůkazný. IPv4 paket má o 28 B více.
+  Nastavení pingu, vstup kalkulačky a porty zůstávají v samostatném DataStore nástrojů. Odesláno/přijato/ztráta
   platí pro celou relaci; min/průměr/max/jitter a export pro posledních 600 vzorků,
   graf a seznam pro posledních 120. Číslo vzorku a čas od startu (monotónní hodiny)
   se po odříznutí starých vzorků nenulují; export je dostupný i za běhu jako snímek. Jitter je průměr absolutních rozdílů sousedních úspěšných
   odpovědí; přes timeout se rozdíl nepočítá.
 - **Traceroute:** `/system/bin/ping` s TTL 1–30. Zobrazuje pouze údaje skutečně získané
-  z výstupu. Po pěti úvodních hopech bez adresy skončí s vysvětlením neúplné trasy;
+  z výstupu. Po pěti úvodních hopech bez adresy počká na „Pokračovat“ a pak naváže od TTL 6 na stejném cíli a síti;
   chybějící hopy ani jejich RTT nevymýšlí. Ověření výstupu HyperOS zůstává otevřené.
-- **TCP port scan:** preset 105 běžných portů, seznam nebo vzestupné rozsahy
+- **TCP port scan:** preset běžných portů včetně NETCONF a správy RouterOS, seznam nebo vzestupné rozsahy
   (např. `22,80,8000-8100`), názvy známých služeb a volitelný pasivní banner.
   Karty portů uvádějí úspěšná TCP spojení; souhrn rozlišuje otevřené, odmítnuté,
   timeoutované a chybové sondy. Timeout není důkaz uzavřeného portu. TCP se zde nepoužívá
   k přihlašování ani k posílání aplikačních požadavků.
 - **DNS:** A/AAAA přes Android resolver na vybrané Wi-Fi, bez Wi-Fi na aktivní síti (M4);
   IPv4 PTR přes binární IN/PTR DNS dotaz na témže `Network`. Samotné ICMP/TCP sondy jsou
-  pouze IPv4.
+  pouze IPv4. UI rozlišuje NXDOMAIN, prázdnou odpověď NOERROR, jiný RCODE,
+  chybu systémového resolveru a vypršení limitu.
 - **mDNS / Bonjour:** ručně zvolený typ služby, výchozí `_http._tcp.`, hledání po dobu
   12 sekund, nejvýše 128 služeb, název/typ/adresa/port. V této implementaci vyžaduje
   Android 14 / API 34; na API 29–33 UI výslovně uvede nepodporu.
@@ -242,7 +263,7 @@ neplatný FD explicitní nedostupnost ICMP. `Network.bindSocket` stále předch�
 `connect`; oprava nemění výběr sítě ani nevytváří fallback.
 
 Čistá `matchesIcmpEchoReply` kontroluje délku, typ Echo Reply, kód0, sekvenci a
-celý nonce payload. Nekontroluje shodu identifikátoru/checksum s původním bufferem,
+celý dostupný nonce payload. Pouze při výslovně zvolené délce 0 B stačí na připojeném socketu shoda náhodné sekvence. Nekontroluje shodu identifikátoru/checksum s původním bufferem,
 protože je nastavuje kernel ping socketu. `IcmpEchoTest` ověřuje správnou a cizí
 odpověď, každý změněný bajt sekvence/nonce, chybný typ/kód, zkrácení, překročení
 bufferu a požadavek bez nonce; nepoužívá Android/JVM importy.
@@ -342,7 +363,7 @@ zařízení ukáže IP, jména, živý ping se ztrátou a jedním klepnutím ryc
   stávající `LanBackend.ping` bez TTL, 1× za sekundu, 10 vzorků → ztráta %, min/průměr/max
   (`pingStatistics`). Odpověď aktualizuje RTT a `lastSeen` v seznamu. `closeDevice()` ping
   zastaví; opětovné `openDevice` jej spustí znovu. Pro tento telefon se ping nespouští.
-- `scanPorts(address)`: přednastavených 105 portů (`commonPorts`), existující `tcpProbe`,
+- `scanPorts(address)`: přednastavený seznam portů (`commonPorts`), existující `tcpProbe`,
   timeout 1000 ms, souběžnost 16, bez banneru. Otevřené porty se průběžně zapisují do
   zařízení; `portsScannedElapsedMs` jen po dokončení. Zavření detailu sken portů nezastaví,
   `cancel()` ano.
@@ -437,3 +458,155 @@ TCP sondy), identifikace do seznamu nepřidává — to by vyžadovalo novou met
 | SSDP, pravidlo LOCATION, HTTP odpověď, XML čtečka, presentationURL | `UpnpIdentityTest` (commonTest) |
 | Model: služby, UPnP, zachování po novém hledání, priorita jmen | `LanDeviceIdentityTest` (commonTest) |
 | Sockety (legacy unicast, MULTICAST_IF, TTL), HTTP fetch, UI panel | NOT RUN — bez emulátoru; fyzický checklist M2-30 až M2-39 ([testovani.md §11](../testovani.md)) |
+
+## 7. Rozšíření LAN (zadání 39, 2026-12-01)
+
+### Seznam zařízení po řádcích
+
+`DeviceList` v `DevicesScreen.kt` už nemá jednu položku `LazyColumn` s `forEachIndexed`, ale
+jednu položku na zařízení (`deviceRows`, klíč `device:<adresa>`, `contentType = "device"`).
+Komponují se jen viditelné řádky; pořadí (brána, pak IPv4), testTagy `devices_row_<ip>` /
+`device_source_<ip>` a kotva posunu (první viditelný klíč) při průběžném doplňování zůstávají.
+Vzhled jednoho panelu drží `PanelSegment` (první/poslední řez se zaoblením, stín jako `Panel`),
+mezery mezi ostatními bloky dává každý blok sám. Měření prvního snímku (254 syntetických
+zařízení, starý panel vs. lazy) je ve fázi `lan-list` a v reportu 43.
+
+### Info o síti
+
+Karta „Info o síti“ v Zařízení (nad seznamem, sbalená, rozbalená ukáže vše): rozhraní,
+IPv4/prefix, brány (IPv4 i IPv6 výchozí trasy), DNS servery, doména hledání, DHCP server
+(`LinkProperties.getDhcpServerAddress`, API 30+; na API 29 „nedostupné“, bez DHCP „žádné“),
+MTU (`getMtu`, 0 = „neznámé“) a IPv6 adresy po rozsazích (globální, ULA, link-local; kanonicky
+s prefixem). Jen `LinkProperties` při načtení Wi-Fi, žádný síťový provoz; formátování a
+filtrování nedůvěryhodných hodnot v `commonMain` (`lanNetworkInfoRows`).
+
+### IPv6 v nástrojích (jeden cíl)
+
+- Vstup: IPv6 literál (`::`, zóna `%wlan0`, hranaté závorky, IPv4-mapped → bere se IPv4) nebo
+  hostname. Hostname: nejdřív A, jinak AAAA. Parser a klasifikace v `commonMain`
+  (`Ipv6Address`, `Ipv6Prefix`, `lanNumericAddress`, `validLanTarget`), bez `java.net`.
+- **Ping** přes ICMPv6 datagram socket (`Os.socket(AF_INET6, SOCK_DGRAM, IPPROTO_ICMPV6)`,
+  `WifiIcmp6`), vázaný na síť trasy, echo 128/129 s kontrolou sekvence a nonce
+  (`matchesIcmpv6EchoReply`). Payload ≤ 1452 B, volba DF se u IPv6 neuplatní, hledání MTU a
+  traceroute k IPv6 cíli nástroj odmítne vlastní hláškou.
+- **Kontrola portů TCP** stejná jako u IPv4 (`probeTcpSocket`), adresa bez DNS
+  (`toolInetAddress`); link-local dostane scope rozhraní trasy (`Os.if_nametoindex`),
+  protože Android váže sockety značkou sítě, ne zařízením. Zóna jiného rozhraní → chyba.
+- **DNS**: lookup se ptá typově na A i AAAA (`DnsResolver.query(..., TYPE_A/TYPE_AAAA, ...)`,
+  API 29); dřívější netypový dotaz se na síti bez IPv6 na AAAA vůbec neptal. Řádky výsledku
+  mají metodu `A` / `AAAA`; PTR jen pro IPv4.
+- Volba sítě: `chooseToolRoute` (IPv6 link-local/ULA jsou místní), „v podsíti Wi-Fi“ pro
+  IPv6 = link-local nebo on-link prefix Wi-Fi (`LanBackend.ipv6Prefixes`).
+- Potvrzení: `ipv6TargetConfirmationReasons` (viz [bezpecnost.md](../bezpecnost.md)).
+- **IPv6 discovery podsítě neexistuje** (mimo rozsah; /64 nejde prohledat a není to cíl).
+
+### Identifikovat služby (UDP)
+
+Nová sekce „Služby (UDP)“ v detailu zařízení (ne pro telefon): pole komunity SNMP (maskované,
+nepovinné) a tlačítko „Identifikovat služby“. Tři sondy souběžně, každá nejvýš 2 pokusy po
+1,5 s, socket vázaný na Wi-Fi a připojený na cíl (`DatagramUdpExchange`):
+
+| Sonda | Dotaz | Zobrazí |
+|---|---|---|
+| SNMP v2c (UDP 161) | GetRequest `sysDescr.0` + `sysName.0`, komunita od uživatele; prázdná = přeskočit | sysName, sysDescr; error-status jako chyba; špatná komunita = „neodpovídá“ |
+| NTP (UDP 123) | 48 B, mode 3, VN 4, náhodný transmit timestamp | stratum, reference ID (kód u stratum 0/1, IPv4 upstreamu u 2–15), nesynchronizováno |
+| DNS (UDP 53) | `version.bind` CH TXT, jen pro DNS server Wi-Fi nebo host s otevřeným TCP 53 | verze, nebo „odpovídá, verzi neuvádí (RCODE)“ |
+
+ICMP port unreachable se ukáže jako „port zavřený“. Kodeky (`SnmpBer.kt`, `NtpPacket.kt`,
+`VersionBind.kt`) a orchestrace (`probeUdpServices`) jsou v `commonMain` s testy nad
+syntetickými pakety; integrační test `UdpServicesFixtureTest` (JVM) a emulátorová fáze
+`lan-udp` běží proti loopback fixture `tools/testsrv/udp_services.py` (stdlib, jen
+`127.0.0.1`, syntetické hodnoty).
+
+| Ověření (zadání 39) | Kde |
+|---|---|
+| IPv6 parser, klasifikace, prefixy, potvrzení | `Ipv6Test` (commonTest) |
+| ICMPv6 echo matcher | `Icmpv6EchoTest` (commonTest) |
+| Info o síti: formátování, stavy, nedůvěryhodné hodnoty | `LanNetworkInfoTest` (commonTest) |
+| BER/NTP/DNS: platné, zkrácené, příliš dlouhé, hluboké vnoření; orchestrace | `UdpServicesCodecTest` (commonTest) |
+| A/AAAA sloučení, výběr cíle, potvrzení, odmítnutí trace/MTU | `LanIpv6ToolsTest` (JVM) |
+| UDP sondy proti loopback fixture | `UdpServicesFixtureTest` (JVM), fáze `lan-udp` |
+| Seznam, Info o síti, IPv6 ping/TCP/AAAA na emulátoru | fáze `lan-list`, `lan-v39` |
+| Fyzický telefon | checklist L39-01 až L39-10 ([testovani.md §20](../testovani.md)) |
+
+## 8. Export seznamu zařízení (zadání 47, 2026-12-02)
+
+Ikona stažení v hlavičce „Síť“ (aktivní s neprázdným seznamem mimo běh skenu) otevře dialog
+s varováním a volbou TXT/CSV/JSON; soubor se uloží přes SAF (`netkit-devices.*`), text je snímek
+v okamžiku otevření výběru. Sloupce: adresa, zobrazované jméno a zdroj, NetBIOS/mDNS/PTR, skupina,
+MAC z NetBIOS, brána/telefon, metoda, RTT, stale, „naposledy před s“, porty, služby mDNS, UPnP.
+Sanitizace jako LAN export, ochrana CSV vzorců; SSID se neexportuje (JSON `network` = rozsah).
+Kód: `shared/.../lan/LanDeviceExport.kt`, `androidApp/.../lan/DevicesExport.kt`; testy `LanDeviceExportTest`.
+
+## Diagnostika v Nástrojích (Android)
+
+- **DNS záznamy** pošlou jeden IN dotaz systémovému resolveru aktivní sítě. Lze zvolit
+  A, AAAA, CNAME, MX, NS, TXT, SOA, PTR, SRV a CAA. PTR přijímá i číselnou IPv4/IPv6.
+  Výstup obsahuje RCODE, AA/TC/RD/RA, jména, typy, TTL v sekundách a hodnoty ze všech sekcí.
+  Neznámé RDATA se zobrazí hexadecimálně. Výsledek lze uložit stávajícím LAN exportem.
+  Tlačítko porovnání se nabídne při aktivní VPN a dostupné samostatné Wi-Fi síti. Každé
+  porovnání vyžaduje nové klepnutí, které povolí odeslat tentýž dotaz také mimo VPN.
+- **Web/TLS** změří zadanou HTTP(S) URL. Zachová každý status a Location, včetně pokusu HEAD,
+  na nějž server vrátí 405/501. GET zkusí jen do první změny schématu, hostu nebo portu.
+  Sleduje nejvýše pět přesměrování na stejný port nebo na 80/443. Trasu přes fake-IP proxy
+  je třeba potvrdit před prvním spojením. Pokud jiné jméno v přesměrování vrátí pouze fake-IP
+  adresy, sonda vyžádá nový souhlas a pokračuje od zobrazeného cíle. Přesměrování z veřejné
+  adresy na místní zůstává blokované. Blokovaný cíl lze předvyplnit pro nový běh.
+  Časy jsou v ms. TCP končí začátkem TLS, TTFB měří čekání po odeslání hlaviček.
+  Pomlčka značí fázi, která neproběhla, například DNS při opětovném použití spojení.
+  U HTTPS ukáže systémem ověřený řetězec, algoritmus a platnost certifikátů. Po chybě
+  handshake zobrazí důvod a další spojení se slabší validací neotevírá.
+- **RDAP** přijímá veřejnou IP nebo číslo AS (s předponou AS i bez ní). V nabídce karty
+  veřejné IP lze vybrat zjištěnou adresu nebo ASN. Tato akce pouze předvyplní formulář.
+  Spuštění kontaktuje rdap.org a příslušný registr. Platí nastavení online dotazů z karty
+  veřejné IP. U registrů bez rozšíření cidr0 se přesné CIDR dopočítají z obou mezí rozsahu.
+  Chybějící údaje mají pomlčku. Výsledky diagnostiky se drží v paměti.
+
+## 9. Cíle nástrojů, TCP ping a MAC → výrobce (zadání 48, 2026-12-02)
+
+### Historie a oblíbené cíle
+
+- Jeden sdílený seznam pro Ping, TCP ping, Traceroute, Porty, DNS, DNS záznamy, Web/TLS a RDAP.
+  Ikona hodin u pole cíle otevře nabídku: nejdřív **oblíbené** (hvězdička, vlastní popisek),
+  pak **naposledy použité**. Každý nástroj nabízí jen položky, které přijme
+  (`targetFits` v `shared/.../lan/ToolTargets.kt`): host/IP pro Ping, TCP ping, Traceroute,
+  Porty a DNS; jméno nebo IP pro DNS záznamy; jen `http(s)://` URL pro Web/TLS; veřejná IP
+  nebo ASN pro RDAP. Text `AS…` se jako hostname nenabízí.
+- Historie: posledních **10** cílů (MRU), zapisuje se při spuštění s platným vstupem (i když
+  uživatel pak potvrzení cíle zruší). Hostname a IP se porovnávají bez ohledu na velikost
+  písmen. U URL se do automatické historie **neukládá query ani fragment** (mohou nést tokeny);
+  oblíbená URL se uloží přesně tak, jak ji uživatel výslovně označil.
+- Oblíbené: nejvýše **30**, popisek nejvýše 40 znaků (řídicí a formátovací znaky se nahradí).
+  Přejmenování existující oblíbené jde i na limitu; 31. cíl se odmítne hláškou.
+- „Vymazat historii“ v nabídce maže jen naposledy použité, oblíbené zůstávají. Pro obrazovku
+  Nastavení (zadání 46) je připravené `LanToolStore.clearTargetHistory(context)`; ViewModel
+  nástrojů sleduje DataStore, takže se změna projeví hned.
+- Úložiště: `files/datastore/lan-tools.json` (pole `targets` v `LanToolPreferences`), jen
+  v telefonu, `allowBackup=false`. Při čtení se data znovu normalizují (limity, duplicity,
+  nebezpečné znaky), poškozený soubor nahradí výchozí hodnoty jako dosud.
+
+### TCP ping
+
+- Nový nástroj „TCP ping“: opakovaný TCP connect na host:port (výchozí **443**), **1 s** mezi
+  začátky pokusů, počet 1–1000 nebo prázdné = do zastavení, časový limit z pole „Časový limit“.
+- Odpověď = dokončený handshake (čas connect); **RST (odmítnuto), vypršení a chyba = ztráta**.
+  Statistika min/avg/max/jitter/ztráta je `pingStatistics` jako u pingu, graf a řádky vzorků
+  sdílí UI pingu; počty open/refused/timeout/error jsou pod stavem.
+- Vždy **nejvýše 1 spojení naráz**: další pokus začne až po uzavření předchozího socketu.
+- Cíl prochází stejnou cestou jako Ping: překlad jména, volba sítě (`chooseToolRoute`),
+  připnutí adresy, stejné potvrzení cíle mimo vlastní síť (počítá se 1 port), zrušitelné
+  tlačítkem Zastavit nebo změnou sítě. IPv6 funguje jako u kontroly portů.
+- Export (TEXT/CSV/JSON) obsahuje u ztraceného vzorku stav `REFUSED`/`TIMEOUT`/`ERROR`.
+
+### MAC → výrobce
+
+- Nástroj „MAC → výrobce“: jedna MAC nebo vložený výpis `show mac address-table` (Cisco),
+  `display mac-address` (Huawei), `/interface bridge host print` (MikroTik).
+- Tvary `xxxx.xxxx.xxxx`, `xxxx-xxxx-xxxx`, `xx:xx:xx:xx:xx:xx`, `xx-xx-xx-xx-xx-xx`.
+  Kandidát přilepený k další hex číslici nebo oddělovači (delší adresa, IPv6, hexdump) se
+  nebere. Holých 12 hex číslic se záměrně nebere (ve výpisech jde častěji o něco jiného).
+- Limit vstupu **64 KiB (UTF-8) a 2000 řádků**; nad limitem se nic neparsuje a zobrazí se hláška.
+- Tabulka: MAC (kanonicky `AA:BB:…`), výrobce z přibaleného IEEE OUI (MA-L/MA-M/MA-S, nejdelší
+  prefix), příznaky **lokální** (U/L bit) a **multicast** (I/G bit), počet výskytů. Lokálně
+  spravovaná a skupinová adresa výrobce nemá. Vše offline; tabulku lze exportovat stávajícím
+  LAN exportem (sloupec detail: `locally-administered`, `multicast`, `count=N`).

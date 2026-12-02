@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live age of the network status widget (zadání 37 §2.3): a RemoteViews Chronometer keeps counting on the
+     home screen without any redraw of the widget (updatePeriodMillis = 0). Colour follows day/night. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/netstatus_age"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:singleLine="true"
+    android:textColor="@color/netstatus_widget_muted"
+    android:textSize="11sp" />

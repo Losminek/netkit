@@ -34,12 +34,13 @@
     <string name="speed_phase_download">Download</string>
     <string name="speed_phase_upload">Upload</string>
     <string name="speed_phase_done">Done · download</string>
+    <string name="speed_phase_done_upload">Done · upload</string>
     <string name="speed_phase_failed">Error</string>
     <string name="speed_phase_cancelled">Stopped</string>
     <string name="speed_dial_description">Speed %1$s Mbit/s</string>
     <string name="speed_cancelled_note">The test was stopped; the result is not saved.</string>
     <string name="speed_error_network_lost">The connection dropped or changed during the test. The result is incomplete.</string>
-    <string name="speed_error_dns">The server name could not be resolved via the Wi-Fi network\'s DNS.</string>
+    <string name="speed_error_dns">The server name could not be resolved using DNS on the active network.</string>
     <string name="speed_error_connect">The server does not respond or the connection dropped.</string>
     <string name="speed_error_tls">Secure connection (TLS) failed: invalid or untrusted server certificate.</string>
     <string name="speed_error_timeout">The server did not answer in time.</string>
@@ -73,6 +74,8 @@
     <string name="speed_bufferbloat">Bufferbloat %1$s</string>
 
     <string name="speed_server_view">Server view (M-Lab)</string>
+    <string name="iperf_server_view">Server view (iperf3)</string>
+    <string name="iperf_retransmits">TCP retransmits (all streams)</string>
     <string name="speed_server_app_download">Download (application)</string>
     <string name="speed_server_tcp_download">Download (TCP)</string>
     <string name="speed_server_retrans">Retransmissions</string>
@@ -98,7 +101,7 @@
     <string name="speed_context_time">Time</string>
 
     <string name="speed_note_summary">How it is measured and what limits the result</string>
-    <string name="speed_note_detail">This measures phone-to-server speed over the active connection: Wi-Fi, mobile data, ethernet or VPN. On a metered network (mobile data) a data estimate is shown before the test. The ceiling is the PHY link rate (in practice about 60–70 %), channel load, the router, the ISP line and the server uplink (rychlost.zelina.eu is a colleague\'s server on Proxmox, M-Lab is shared infrastructure). One test transfers hundreds of MB up to a few GB.\n\nLibreSpeed: 6 parallel HTTPS downloads and 3 uploads of random data, 10 s per direction, the first 2–4 s of ramp-up are excluded. Latency is an HTTP request to empty.php over a kept-alive connection (median; jitter = mean difference of consecutive samples); it includes server processing and is not an ICMP ping.\n\nNDT7: one WebSocket connection, the server ends the test within 10 s, the app after 15 s at most. It has no ping of its own; latency comes from the server\'s TCP_INFO (MinRTT and RTT during download). The server measures the whole test including ramp-up, the client excludes the first seconds, so a difference is expected; the server\'s upload figure is more accurate. Run both engines to compare.\n\nHistory keeps the last 20 results on the phone only, excluded from backup. No IP address is stored.</string>
+    <string name="speed_note_detail">This measures phone-to-server speed over the active connection: Wi-Fi, mobile data, ethernet or VPN. On a metered network, you must confirm the data usage warning to start the test. The ceiling is the PHY link rate (in practice about 60–70 %), channel load, the router, the ISP line and the server uplink (rychlost.zelina.eu is a colleague\'s server on Proxmox, M-Lab is shared infrastructure). One test transfers hundreds of MB up to a few GB.\n\nLibreSpeed: 6 parallel HTTPS downloads and 3 uploads of random data, 10 s per direction, the first 2–4 s of ramp-up are excluded. Latency is an HTTP request to empty.php over a kept-alive connection (median; jitter = mean difference of consecutive samples); it includes server processing and is not an ICMP ping.\n\nNDT7: one WebSocket connection, the server ends the test within 10 s, the app after 15 s at most. It has no ping of its own; latency comes from the server\'s TCP_INFO (MinRTT and RTT during download). The server measures the whole test including ramp-up, the client excludes the first seconds, so a difference is expected; the server\'s upload figure is more accurate. Run both engines to compare.\n\nHistory keeps the last 20 results on the phone only, excluded from backup. For iperf3 the entered server and port are stored.</string>
 
     <string name="speed_consent_title">M-Lab publishes results</string>
     <string name="speed_consent_text">The NDT7 test runs on Measurement Lab servers. M-Lab stores every test including the public IP address it came from and publishes it as open data (internet research). Anyone reading M-Lab data can see that IP address. If that is fine, continue; the app remembers your consent. Otherwise use LibreSpeed.</string>
@@ -120,10 +123,27 @@
     <string name="speed_context_signal">Signal at start</string>
     <string name="speed_context_network">Network</string>
     <string name="speed_metered_title">Test on a metered network</string>
-    <string name="speed_metered_cellular">The test will use about %1$s MB of mobile data.</string>
-    <string name="speed_metered_other">The network is marked as metered. The test will use about %1$s MB of data.</string>
+    <string name="speed_metered_cellular">The test will use about %1$s\u00a0MB of mobile data.</string>
+    <string name="speed_metered_other">The network is marked as metered. The test will use about %1$s\u00a0MB of data.</string>
     <string name="speed_metered_from_history">Estimated from the last result on this network type. It is always the full test.</string>
     <string name="speed_metered_default">No result on this network type yet, so the estimate is conservative. It is always the full test.</string>
     <string name="speed_metered_accept">Start test</string>
     <string name="speed_metered_decline">Back</string>
+    <string name="iperf_title">iperf3 (own server)</string>
+    <string name="iperf_host">Host or IP address</string>
+    <string name="iperf_port">TCP port (1–65535)</string>
+    <string name="iperf_streams">TCP streams (1–8)</string>
+    <string name="iperf_seconds">Duration (3–30 s)</string>
+    <string name="iperf_rate">Limit per stream (Mbit/s, optional)</string>
+    <string name="iperf_rate_range">0.01 to 1,000,000 Mbit/s. Leave blank or enter 0 for no limit.</string>
+    <string name="iperf_forward">Direction: upload ↑</string>
+    <string name="iperf_reverse">Direction: download ↓</string>
+    <string name="iperf_load">The test can saturate the link. Only test your own server or one you have permission to use.</string>
+    <string name="iperf_confirm">The destination %1$s could not be verified as part of the local subnet. Do you have permission to load this path and server?</string>
+    <string name="iperf_denied">The iperf3 server refused the test. Another measurement may be running.</string>
+    <string name="iperf_terminated">The iperf3 server terminated the test early.</string>
+    <string name="iperf_server_error">The iperf3 server reported a test error.</string>
+    <string name="iperf_limit_exceeded">The server sent more data than the configured limit allows. The test was stopped.</string>
+    <string name="iperf_metered_limit">The test payload limit is %1$s\u00a0MB. Network overhead is additional.</string>
+    <string name="iperf_metered_unlimited">An unlimited test can transfer several GB of data.</string>
 </resources>

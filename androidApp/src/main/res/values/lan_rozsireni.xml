@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 39: info o síti, IPv6 v nástrojích, UDP sondy, WoL SecureOn. -->
+<resources>
+    <string name="lan39_info_title">Info o síti</string>
+    <string name="lan39_info_expand">Zobrazit</string>
+    <string name="lan39_info_collapse">Skrýt</string>
+    <string name="lan39_info_interface">Rozhraní</string>
+    <string name="lan39_info_ipv4">IPv4</string>
+    <string name="lan39_info_gateway">Brána</string>
+    <string name="lan39_info_dns">DNS servery</string>
+    <string name="lan39_info_domains">Doména hledání</string>
+    <string name="lan39_info_dhcp">DHCP server</string>
+    <string name="lan39_info_mtu">MTU rozhraní</string>
+    <string name="lan39_info_ipv6_global">IPv6 globální</string>
+    <string name="lan39_info_ipv6_ula">IPv6 ULA</string>
+    <string name="lan39_info_ipv6_link_local">IPv6 link-local</string>
+    <string name="lan39_info_none">žádné</string>
+    <string name="lan39_info_unknown">neznámé</string>
+    <string name="lan39_info_dhcp_unavailable">nedostupné (Android 11+)</string>
+    <string name="lan39_ipv6_trace_unsupported">Traceroute zatím umí jen IPv4. Pro IPv6 cíl použijte ping nebo kontrolu portů.</string>
+    <string name="lan39_ipv6_mtu_unsupported">Hledání MTU (DF) existuje jen pro IPv4; IPv6 se po cestě nefragmentuje.</string>
+    <string name="lan39_ipv6_zone_mismatch">Zóna IPv6 adresy (rozhraní za znakem procenta) neodpovídá síti, přes kterou se měří. Zónu vynechte nebo zadejte rozhraní Wi-Fi.</string>
+    <string name="lan39_services_title">Služby (UDP)</string>
+    <string name="lan39_services_hint">Jen tento host: SNMP v2c (sysName, sysDescr), NTP a verze DNS serveru. Každá sonda nejvýš 2 pokusy po 1,5 s. Komunitu SNMP zadejte jen pro vlastní zařízení; neukládá se a prázdné pole SNMP přeskočí.</string>
+    <string name="lan39_snmp_community">Komunita SNMP (nepovinné)</string>
+    <string name="lan39_services_identify">Identifikovat služby</string>
+    <string name="lan39_services_running">Ptám se na SNMP, NTP a DNS…</string>
+    <string name="lan39_services_cancelled">Zrušeno.</string>
+    <string name="lan39_snmp">SNMP</string>
+    <string name="lan39_snmp_name">SNMP sysName</string>
+    <string name="lan39_snmp_descr">SNMP sysDescr</string>
+    <string name="lan39_snmp_skipped">přeskočeno (bez komunity)</string>
+    <string name="lan39_snmp_error">chyba agenta (error-status %1$d)</string>
+    <string name="lan39_ntp">NTP</string>
+    <string name="lan39_ntp_value">stratum %1$d · %2$s</string>
+    <string name="lan39_ntp_kiss">kiss-o’-death %1$s</string>
+    <string name="lan39_ntp_unsynchronized">nesynchronizováno</string>
+    <string name="lan39_dns_version">Verze DNS (version.bind)</string>
+    <string name="lan39_dns_hidden">odpovídá, verzi neuvádí (RCODE %1$d)</string>
+    <string name="lan39_dns_skipped">přeskočeno (host není DNS serverem sítě a TCP 53 nebyl nalezen)</string>
+    <string name="lan39_probe_no_reply">neodpovídá</string>
+    <string name="lan39_probe_closed">port zavřený</string>
+    <string name="lan39_probe_invalid">neplatná odpověď</string>
+    <string name="lan39_value_missing">—</string>
+</resources>

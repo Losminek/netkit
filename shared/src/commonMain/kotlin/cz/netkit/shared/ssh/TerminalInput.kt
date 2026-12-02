@@ -47,3 +47,19 @@ fun terminalTextSequence(text: String, control: Boolean = false, alt: Boolean = 
     } else text
     return (if (alt) "\u001b" else "") + transformed
 }
+
+/**
+ * Text sent as one paste. Control characters (including ESC and newlines) are already replaced by
+ * [safeTerminalPaste], so the payload cannot contain the end marker; with DECSET 2004 active it is wrapped
+ * in ESC[200~ … ESC[201~ and a shell inserts it literally instead of interpreting it as typed keys.
+ */
+fun terminalPastePayload(text: String, bracketed: Boolean): String {
+    val safe = safeTerminalPaste(text)
+    return if (bracketed && safe.isNotEmpty()) "\u001b[200~$safe\u001b[201~" else safe
+}
+
+fun terminalFallbackPayload(text: String, control: Boolean, alt: Boolean, bracketed: Boolean): String {
+    if (text.isEmpty()) return ""
+    return if (control || alt) terminalTextSequence(safeTerminalPaste(text), control, alt)
+    else terminalPastePayload(text, bracketed)
+}

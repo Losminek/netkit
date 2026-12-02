@@ -9,10 +9,12 @@ v jedné aplikaci. Kotlin a Jetpack Compose, české a anglické rozhraní, bez 
 
 - Přehled aktivní sítě, Wi-Fi signálu a mobilního připojení (dual SIM).
 - Wi-Fi spektrum, kanály, zabezpečení a živé grafy signálu.
-- Vyhledání zařízení v LAN, ping, DNS, TCP porty a traceroute.
-- SSH profily s ověřením klíče serveru a terminál (omezená podpora VT/ANSI, ne plný xterm).
-- Wake-on-LAN s importem a exportem v JSON/CSV.
-- Měření rychlosti přes LibreSpeed nebo M-Lab NDT7 s historií.
+- Vyhledání zařízení v LAN, ping, DNS záznamy, TCP porty, traceroute, kalkulačka podsítí, Web/TLS a RDAP.
+- Společný terminál pro SSH s ověřením klíče serveru, nešifrovaný Telnet a sériovou konzoli přes USB. Podporované převodníky zahrnují FTDI, CP210x, CH34x, PL2303 a CDC-ACM.
+- SSH relace na pozadí, SFTP, snippety, lokální a SOCKS5 přesměrování, ProxyJump a volitelný zámek.
+- Wake-on-LAN s importem a exportem v JSON/CSV, widgety na ploše, zkratky a dlaždice rychlého nastavení.
+- Měření rychlosti přes LibreSpeed, M-Lab NDT7 nebo vlastní server iperf3 s historií.
+- Záloha konfigurace do jednoho souboru, ve výchozím stavu šifrovaná heslem.
 - Volitelné zjištění veřejné IP a poskytovatele (Cloudflare, Team Cymru).
 
 **Skenujte jen vlastní nebo výslovně povolené sítě.** Externí služby vidí vaši veřejnou IP adresu;

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 42: relace na pozadí (foreground service) a SFTP prohlížeč; od 44 jedna sada oznámení pro SSH, Telnet i USB. -->
+<resources>
+    <string name="ssh_notification_channel">Relace terminálu</string>
+    <string name="ssh_notification_channel_description">Trvalé oznámení, dokud běží aspoň jedna relace terminálu. Drží relace naživu na pozadí.</string>
+    <plurals name="ssh_notification_title">
+        <item quantity="one">%d aktivní relace terminálu</item>
+        <item quantity="few">%d aktivní relace terminálu</item>
+        <item quantity="many">%d aktivní relace terminálu</item>
+        <item quantity="other">%d aktivních relací terminálu</item>
+    </plurals>
+    <string name="ssh_notification_session">Relace %1$d</string>
+    <string name="ssh_device_by_octet">Zařízení %1$s</string>
+    <string name="ssh_notification_text">Klepnutím otevřete terminál</string>
+    <string name="ssh_notification_public">NetKit: relace terminálu běží</string>
+    <string name="ssh_notification_disconnect_all">Odpojit vše</string>
+    <string name="ssh_background_limited">Bez oznámení zůstane relace na pozadí nejvýše 5 minut.</string>
+    <string name="ssh_background_enable">Povolit oznámení</string>
+
+    <string name="sftp_open">Soubory (SFTP)</string>
+    <string name="sftp_title">Soubory</string>
+    <string name="sftp_up">O úroveň výš</string>
+    <string name="sftp_refresh">Obnovit</string>
+    <string name="sftp_upload">Nahrát</string>
+    <string name="sftp_new_folder">Nová složka</string>
+    <string name="sftp_download">Stáhnout</string>
+    <string name="sftp_rename">Přejmenovat</string>
+    <string name="sftp_delete">Smazat</string>
+    <string name="sftp_entry_actions">Akce se souborem</string>
+    <string name="sftp_name">Název</string>
+    <string name="sftp_save">Uložit</string>
+    <string name="sftp_create">Vytvořit</string>
+    <string name="sftp_cancel">Zrušit</string>
+    <string name="sftp_empty">Složka je prázdná.</string>
+    <string name="sftp_link">Odkaz</string>
+    <string name="sftp_directory">Složka</string>
+    <string name="sftp_other">Speciální soubor</string>
+    <plurals name="sftp_truncated">
+        <item quantity="one">Zobrazena první %d položka.</item>
+        <item quantity="few">Zobrazeny první %d položky.</item>
+        <item quantity="many">Zobrazeno prvních %d položky.</item>
+        <item quantity="other">Zobrazeno prvních %d položek.</item>
+    </plurals>
+    <plurals name="sftp_hidden">
+        <item quantity="one">%d položka s neplatným názvem skryta.</item>
+        <item quantity="few">%d položky s neplatným názvem skryty.</item>
+        <item quantity="many">%d položky s neplatným názvem skryto.</item>
+        <item quantity="other">%d položek s neplatným názvem skryto.</item>
+    </plurals>
+    <string name="sftp_delete_file_confirm">Smazat „%s“ na serveru? Nelze vrátit.</string>
+    <string name="sftp_delete_dir_confirm">Smazat prázdnou složku „%s“ na serveru?</string>
+    <string name="sftp_delete_link_confirm">Smazat odkaz „%s“? Cíl odkazu zůstane.</string>
+    <string name="sftp_downloading">Stahování „%s“</string>
+    <string name="sftp_uploading">Nahrávání „%s“</string>
+    <string name="sftp_progress">%1$s z %2$s</string>
+    <string name="sftp_progress_unknown">%s přeneseno</string>
+    <string name="sftp_limit_note">Limit souboru 2 GiB. Nahrání nikdy nepřepíše existující soubor. Přenos pokračuje i na pozadí, dokud běží relace.</string>
+    <string name="sftp_notice_downloaded">Soubor uložen.</string>
+    <string name="sftp_notice_uploaded">Soubor nahrán.</string>
+    <string name="sftp_notice_renamed">Přejmenováno.</string>
+    <string name="sftp_notice_deleted">Smazáno.</string>
+    <string name="sftp_notice_created">Složka vytvořena.</string>
+    <string name="sftp_error_not_found">Soubor nebo složka na serveru neexistuje.</string>
+    <string name="sftp_error_permission">Server odmítl přístup.</string>
+    <string name="sftp_error_exists">Položka s tímto názvem už existuje; nic se nepřepsalo.</string>
+    <string name="sftp_error_failure">Server operaci odmítl (např. složka není prázdná).</string>
+    <string name="sftp_error_too_large">Soubor je větší než 2 GiB.</string>
+    <string name="sftp_error_invalid_name">Neplatný název: bez lomítka, „.“ a „..“, nejvýše 255 znaků.</string>
+    <string name="sftp_error_connection">SFTP spojení selhalo. Zkuste Obnovit; relace terminálu běží dál.</string>
+    <string name="sftp_error_unsupported">Tuto položku nelze otevřít (odkaz nevede na složku nebo server operaci nepodporuje).</string>
+    <string name="sftp_error_cancelled">Přenos zrušen; nedokončený soubor byl odstraněn.</string>
+</resources>

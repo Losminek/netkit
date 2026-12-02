@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Network status widget (zadání 37). -->
+    <string name="netstatus_widget_label">Stav sítě</string>
+    <string name="netstatus_widget_description">Poslední změřený signál Wi-Fi a rychlost se stářím měření</string>
+    <string name="netstatus_title">Wi-Fi</string>
+    <string name="netstatus_no_data">Zatím bez měření</string>
+    <string name="netstatus_open_app">Otevři NetKit pro měření</string>
+    <string name="netstatus_no_wifi">Bez Wi-Fi</string>
+    <string name="netstatus_no_signal">Signál zatím neměřen</string>
+    <string name="netstatus_rssi">%1$d dBm</string>
+    <string name="netstatus_channel">kanál %1$d</string>
+    <string name="netstatus_channel_short">k. %1$d</string>
+    <string name="netstatus_band_24">2,4 GHz</string>
+    <string name="netstatus_band_5">5 GHz</string>
+    <string name="netstatus_band_6">6 GHz</string>
+    <string name="netstatus_width">%1$d MHz</string>
+    <string name="netstatus_link">Link ↓%1$s ↑%2$s Mb/s</string>
+    <string name="netstatus_gateway">brána %1$s ms</string>
+    <string name="netstatus_speed">Speedtest ↓%1$s ↑%2$s Mb/s</string>
+    <string name="netstatus_ms">%1$s ms</string>
+    <string name="netstatus_public_ip">Veřejná IP %1$s</string>
+    <string name="netstatus_with_time">%1$s (%2$s)</string>
+    <string name="netstatus_last">naposledy %1$s</string>
+    <string name="netstatus_measured_at">Měřeno %1$s</string>
+    <!-- Chronometer formats: %s = elapsed time as m:ss or h:mm:ss. -->
+    <string name="netstatus_age_format">před %s</string>
+    <string name="netstatus_signal_age_format">Signál před %s</string>
+    <string name="netstatus_refreshed_age_format">Obnoveno před %s</string>
+    <string name="netstatus_refresh">Obnovit signál</string>
+    <string name="netstatus_config_title">Widget Stav sítě</string>
+    <string name="netstatus_config_subtitle">Co smí widget ukazovat. Platí pro všechny widgety stavu sítě.</string>
+    <string name="netstatus_config_ssid">Zobrazit název sítě (SSID)</string>
+    <string name="netstatus_config_ssid_detail">Ukládá se jen SSID z měření v aplikaci, na zamčené obrazovce se nezobrazuje. Vypnutí volby nebo odebrání oprávnění k poloze uložené SSID smaže.</string>
+    <string name="netstatus_config_ssid_no_location">Aplikace nemá oprávnění k přesné poloze, SSID se ukládat nebude.</string>
+    <string name="netstatus_config_ip">Zobrazit veřejnou IP</string>
+    <string name="netstatus_config_ip_detail">Jen poslední hodnota zjištěná v Přehledu; widget sám nic nezjišťuje ani neposílá.</string>
+    <string name="netstatus_config_ip_lookup_off">Zjišťování veřejné IP je v Přehledu vypnuté, nic se ukládat nebude.</string>
+    <string name="netstatus_config_info">Widget ukazuje poslední měření z Přehledu a rychlostního testu. Ikona obnovení přečte aktuální signál bez polohy a bez síťového provozu. Klepnutí na widget otevře Přehled.</string>
+    <string name="netstatus_config_save">Uložit</string>
+    <string name="netstatus_config_failed">Nastavení se nepodařilo uložit.</string>
+</resources>

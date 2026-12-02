@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 43: OSC 0/2 titulek ze serveru, jen zobrazení vedle názvu profilu. -->
+    <string name="ssh_terminal_title">%1$s · „%2$s“</string>
+</resources>

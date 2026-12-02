@@ -13,7 +13,7 @@ sealed interface SshProfileImportError {
     enum class Operation : SshProfileImportError { BLOCKED, IO, TIMEOUT, KEY_UNAVAILABLE }
 }
 
-data class PendingSshProfileImport(val incoming: SshProfileImport, val plan: SshImportPlan)
+typealias PendingSshProfileImport = cz.netkit.shared.ssh.PendingSshProfileImport
 data class SshProfileImportState(
     val pendingProfileImport: PendingSshProfileImport? = null,
     val busy: Boolean = false,
@@ -51,9 +51,9 @@ internal class SshProfileImportController(
                     if (blocked()) { fail(SshProfileImportError.Operation.BLOCKED); return@withLock }
                     val incoming = withContext(worker) { decodeSshProfileImport(readBytes()) }
                     val data = read()
-                    val plan = withContext(worker) { planSshProfileImport(data, incoming, null, generateId) }
+                    val pending = withContext(worker) { PendingSshProfileImport.prepare(data, incoming, generateId) }
                     if (blocked()) fail(SshProfileImportError.Operation.BLOCKED)
-                    else mutableState.value = SshProfileImportState(pendingProfileImport = PendingSshProfileImport(incoming, plan))
+                    else mutableState.value = SshProfileImportState(pendingProfileImport = pending)
                 }
             } catch (error: Exception) { handle(error) }
             finally { mutableState.value = mutableState.value.copy(busy = false) }
@@ -74,11 +74,8 @@ internal class SshProfileImportController(
                     withContext(worker) {
                         update { current ->
                             if (blocked()) throw ImportBlockedException()
-                            applySshImportPlan(current, pending.plan) // Check preview freshness and capacity inside the transaction.
                             if (keyRef != null && current.keys.none { it.id == keyRef }) throw ImportKeyUnavailableException()
-                            val ids = pending.plan.newProfiles.map { it.after.id }.iterator()
-                            val selected = planSshProfileImport(current, pending.incoming, keyRef) { ids.next() }
-                            applySshImportPlan(current, selected)
+                            pending.apply(current, keyRef)
                         }
                         for (ref in pending.plan.detachedSecretRefs) {
                             try { deleteSecret(ref) }

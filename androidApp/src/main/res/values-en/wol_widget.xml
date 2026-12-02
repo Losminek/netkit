@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wol_widget_label">Wake (WoL)</string>
+    <string name="wol_widget_description">Wakes the selected device with one tap</string>
+    <string name="wol_widget_choose">Choose a device</string>
+    <string name="wol_widget_unconfigured">Tap to choose</string>
+    <string name="wol_widget_ready">Ready</string>
+    <string name="wol_widget_sending">Sending…</string>
+    <string name="wol_widget_sent_at">Sent %1$s</string>
+    <string name="wol_widget_no_wifi">No Wi-Fi</string>
+    <string name="wol_widget_no_broadcast">Cannot determine broadcast</string>
+    <string name="wol_widget_failed">Sending failed</string>
+    <string name="wol_widget_deleted">Device deleted, tap to choose</string>
+    <string name="wol_widget_wake">Wake</string>
+    <string name="wol_widget_config_title">WoL widget</string>
+    <string name="wol_widget_config_subtitle">Choose the device this widget wakes</string>
+    <string name="wol_widget_config_empty">No devices yet. Add one on the WoL tab.</string>
+    <string name="wol_widget_config_failed">The device list could not be loaded.</string>
+</resources>

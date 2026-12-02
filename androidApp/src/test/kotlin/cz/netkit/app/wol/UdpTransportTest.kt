@@ -67,6 +67,33 @@ class UdpTransportTest {
         assertEquals(address, fake.sentTarget)
     }
 
+    @Test fun guardDecidesAfterDnsAndBindRightBeforeTheWrite() = runTest {
+        // Revize kolo 3–4: DNS, open and bind happen first; the guard alone decides the write.
+        val fake = FakePlatform()
+        var eventsAtGuard: List<String>? = null
+        val sent = BoundPacketSender(fake, StandardTestDispatcher(testScheduler))
+            .sendUdp(Wifi, "host.example", 9009, payload) { _ -> eventsAtGuard = fake.events.toList(); false }
+        assertFalse(sent)
+        assertEquals(1, fake.dnsCount)
+        assertEquals(listOf("wifi", "open", "wifi", "broadcast", "bind"), eventsAtGuard)
+        assertNull(fake.sentPayload)
+        assertTrue("close" in fake.events, "socket closed after a refused write")
+        val allowed = FakePlatform()
+        assertTrue(BoundPacketSender(allowed, StandardTestDispatcher(testScheduler)).sendUdp(Wifi, "host.example", 9009, payload) { write -> write(); true })
+        assertContentEquals(payload, allowed.sentPayload)
+    }
+
+    @Test fun bindingChangedDuringBindWritesNothing() = runTest {
+        // The widget's device changes while the socket binds: the guard (run after bind) refuses.
+        var reservationHeld = true
+        val fake = FakePlatform().apply { onBind = { reservationHeld = false } }
+        val sent = BoundPacketSender(fake, StandardTestDispatcher(testScheduler))
+            .sendUdp(Wifi, "192.0.2.9", 9009, payload) { write -> if (reservationHeld) { write(); true } else false }
+        assertFalse(sent)
+        assertNull(fake.sentPayload)
+        assertFalse("send" in fake.events)
+    }
+
     @Test fun hostnameResolvesOnOriginalHandleAndDnsFailureNeverOpensSocket() = runTest {
         val fake = FakePlatform()
         BoundPacketSender(fake, StandardTestDispatcher(testScheduler)).sendUdp(Wifi, "host.example", 9009, payload)
@@ -158,6 +185,7 @@ class UdpTransportTest {
         var sentPayload: ByteArray? = null
         var sentTarget: InetAddress? = null
         var sentPort = 0
+        var onBind: () -> Unit = {}
         private var checks = 0
         override fun isWifi(network: WifiNetworkHandle): Boolean {
             events += "wifi"
@@ -173,7 +201,7 @@ class UdpTransportTest {
             events += "open"
             return object : UdpSocket {
                 override fun enableBroadcast() { events += "broadcast" }
-                override fun bind(network: WifiNetworkHandle) { bound = network; events += "bind" }
+                override fun bind(network: WifiNetworkHandle) { bound = network; events += "bind"; onBind() }
                 override fun send(target: InetAddress, port: Int, payload: ByteArray) {
                     sentTarget = target
                     if (socketFailure) throw IOException("socket failed")

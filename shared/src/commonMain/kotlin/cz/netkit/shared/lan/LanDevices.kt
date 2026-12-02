@@ -44,6 +44,8 @@ data class LanDevice(
     val mdnsServices: List<String> = emptyList(),
     /** SSDP reply and, if fetched, the UPnP device description; null = no SSDP reply seen. */
     val upnp: LanUpnpInfo? = null,
+    /** MAC from the NetBIOS node status UNIT_ID (unicast, non-zero); only a suggestion for "Add to WoL". */
+    val netBiosMac: String? = null,
 ) {
     init { require(ipv4Number(address) != null) }
     /** Display text and its source; source null means the IPv4 address itself. */
@@ -106,11 +108,13 @@ fun upsertLanDevice(
 }
 
 /** Merge late-arriving names (PTR, NetBIOS, mDNS). Unknown address: unchanged. */
-fun updateLanDeviceNames(devices: List<LanDevice>, address: String, names: List<LanDeviceName>, netBiosGroup: String? = null): List<LanDevice> =
+fun updateLanDeviceNames(devices: List<LanDevice>, address: String, names: List<LanDeviceName>, netBiosGroup: String? = null,
+    netBiosMac: String? = null): List<LanDevice> =
     devices.map { device ->
         if (device.address != address) device
         else device.copy(names = mergeLanDeviceNames(device.names, names),
-            netBiosGroup = netBiosGroup?.let { sanitizeLanText(it, LAN_DEVICE_NAME_MAX).trim().ifEmpty { null } } ?: device.netBiosGroup)
+            netBiosGroup = netBiosGroup?.let { sanitizeLanText(it, LAN_DEVICE_NAME_MAX).trim().ifEmpty { null } } ?: device.netBiosGroup,
+            netBiosMac = netBiosMac?.let { cz.netkit.shared.wol.parseMac(it)?.toString() } ?: device.netBiosMac)
     }
 
 /** A reply from live ping in the detail: refresh RTT and lastSeen without a full scan. */

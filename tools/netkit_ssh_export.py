@@ -37,6 +37,7 @@ MAX_HOST = 253
 MAX_USERNAME = 128
 MAX_INCLUDE_DEPTH = 16  # READCONF_MAX_DEPTH v OpenSSH
 MAX_PUBKEY_BYTES = 16 * 1024
+MAX_JUMP_HOPS = 3  # SSH_MAX_JUMP_HOPS v aplikaci
 SSH_G_TIMEOUT = 5.0
 COPY_ID_TIMEOUT = 120.0
 
@@ -90,7 +91,7 @@ def valid_alias(value: str) -> bool:
 
 
 def valid_group(value: str) -> bool:
-    return 1 <= utf16_len(value) <= MAX_GROUP and value.strip() != "" and not _has_control(value)
+    return 1 <= utf16_len(value) <= MAX_GROUP and valid_alias(value)
 
 
 def valid_host(value: str) -> bool:
@@ -389,12 +390,15 @@ class Profile:
     host: str
     port: int
     username: str
+    proxy_jump: str | None = None
 
     def to_json(self) -> dict[str, object]:
         item: dict[str, object] = {"alias": self.alias}
         if self.group is not None:
             item["group"] = self.group
         item.update({"host": self.host, "port": self.port, "username": self.username})
+        if self.proxy_jump is not None:
+            item["proxyJump"] = self.proxy_jump
         return item
 
 
@@ -419,9 +423,15 @@ def _not_none(value: str | None) -> str | None:
     return None if value is None or value.lower() == "none" or value == "" else value
 
 
+def plain_jump_alias(value: str) -> bool:
+    """ProxyJump, který aplikace umí: jediný alias bez user@, :port a řetězu (a,b)."""
+    return valid_alias(value) and not any(ch in value for ch in ",@:") and not _has_space(value)
+
+
 def build_profile(alias: str, group: str | None, resolved: Resolved, default_user: str | None,
-                  warnings: list[str]) -> Profile | Skipped:
-    if _not_none(resolved.proxyjump) is not None:
+                  warnings: list[str], map_jump: bool = False) -> Profile | Skipped:
+    jump = _not_none(resolved.proxyjump)
+    if jump is not None and (not map_jump or not plain_jump_alias(jump) or jump == alias):
         return Skipped(alias, REASON_PROXY_JUMP)
     if _not_none(resolved.proxycommand) is not None:
         return Skipped(alias, REASON_PROXY_COMMAND)
@@ -445,11 +455,37 @@ def build_profile(alias: str, group: str | None, resolved: Resolved, default_use
     if not valid_username(username):
         warnings.append(f"{alias}: neplatné uživatelské jméno (1–{MAX_USERNAME} znaků bez mezer).")
         return Skipped(alias, REASON_UNSUPPORTED)
-    return Profile(alias, group, host, port, username)
+    return Profile(alias, group, host, port, username, jump)
+
+
+def resolve_jumps(result: Collection) -> None:
+    """Profil s ProxyJump zůstane, jen když jump je exportovaný profil a řetěz je bez cyklu a nejvýše 3 skoky."""
+    while True:
+        by_alias = {p.alias: p for p in result.profiles}
+        broken: list[Profile] = []
+        for profile in result.profiles:
+            seen = {profile.alias}
+            hops = 0
+            current = profile.proxy_jump
+            while current is not None:
+                hop = by_alias.get(current)
+                if hop is None or current in seen or hops == MAX_JUMP_HOPS:
+                    broken.append(profile)
+                    break
+                seen.add(current)
+                hops += 1
+                current = hop.proxy_jump
+        if not broken:
+            return
+        for profile in broken:
+            result.profiles.remove(profile)
+            result.skipped.append(Skipped(profile.alias, REASON_PROXY_JUMP))
+            result.warnings.append(f"{profile.alias}: ProxyJump {profile.proxy_jump} není exportovaný profil, "
+                                   f"tvoří cyklus nebo řetěz delší než {MAX_JUMP_HOPS} skoky; přeskočeno.")
 
 
 def collect(parsed: ParsedConfig, resolver: Resolver, default_user: str | None,
-            only: set[str] | None, fallback: bool) -> Collection:
+            only: set[str] | None, fallback: bool, map_jump: bool = False) -> Collection:
     result = Collection(warnings=list(parsed.warnings))
     seen: set[str] = set()
     for entry in parsed.hosts:
@@ -473,11 +509,13 @@ def collect(parsed: ParsedConfig, resolver: Resolver, default_user: str | None,
         if isinstance(resolved, str):
             result.skipped.append(Skipped(alias, resolved))
             continue
-        item = build_profile(alias, entry.group, resolved, default_user, result.warnings)
+        item = build_profile(alias, entry.group, resolved, default_user, result.warnings, map_jump)
         if isinstance(item, Profile):
             result.profiles.append(item)
         else:
             result.skipped.append(item)
+    if map_jump:
+        resolve_jumps(result)
     if only is not None:
         result.unknown_only = sorted(only - seen)
     return result
@@ -674,7 +712,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _discover(args: argparse.Namespace, env: Environment) -> tuple[Path, Collection]:
+def _discover(args: argparse.Namespace, env: Environment, map_jump: bool = False) -> tuple[Path, Collection]:
     explicit: Path | None = args.config
     config = explicit if explicit is not None else env.ssh_dir / "config"
     parsed = parse_config(config, env.home, env.ssh_dir)
@@ -685,7 +723,7 @@ def _discover(args: argparse.Namespace, env: Environment) -> tuple[Path, Collect
         resolver = fallback_resolver(parsed, warnings)
     else:
         resolver = ssh_g_resolver(env.ssh_runner, explicit, warnings)
-    collection = collect(parsed, resolver, args.default_user, args.only, env.ssh_runner is None)
+    collection = collect(parsed, resolver, args.default_user, args.only, env.ssh_runner is None, map_jump)
     collection.warnings.extend(warnings)
     return config, collection
 
@@ -698,7 +736,8 @@ def _print_warnings(collection: Collection, env: Environment) -> None:
 
 
 def run_export(args: argparse.Namespace, env: Environment) -> int:
-    config, collection = _discover(args, env)
+    # Export mapuje ProxyJump na odkaz na profil (aplikace od zadání 41); install-pubkey ho dál přeskakuje.
+    config, collection = _discover(args, env, map_jump=True)
     source = default_source(args.source if args.source is not None else env.hostname)
     document = build_document(collection, source)
     data = encode_document(document)

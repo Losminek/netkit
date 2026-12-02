@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 41: snippety, log relace, -L/-D, ProxyJump -->
+    <string name="ssh_snippets">Snippety</string>
+    <string name="ssh_snippets_card_empty">Uložené příkazy pro panel nad klávesnicí terminálu</string>
+    <plurals name="ssh_snippets_card_count">
+        <item quantity="one">%1$d snippet</item>
+        <item quantity="few">%1$d snippety</item>
+        <item quantity="many">%1$d snippetu</item>
+        <item quantity="other">%1$d snippetů</item>
+    </plurals>
+    <string name="ssh_snippet_add">Přidat snippet</string>
+    <string name="ssh_snippet_name">Název</string>
+    <string name="ssh_snippet_text">Příkaz</string>
+    <string name="ssh_snippet_send_enter">Odeslat Enter</string>
+    <string name="ssh_snippet_scope_all">Všechny profily</string>
+    <string name="ssh_snippet_scope_profile">Jen profil %1$s</string>
+    <string name="ssh_snippet_scope_label">Kde se zobrazí</string>
+    <string name="ssh_snippet_hint">Jeden řádek, bez řídicích znaků. Snippety nejsou tajemství: ukládají se nešifrovaně a jsou součástí exportu profilů.</string>
+    <string name="ssh_snippet_secret_title">Vypadá jako heslo</string>
+    <string name="ssh_snippet_secret_warning">Text obsahuje slovo typu password, secret nebo community. Snippet se ukládá nešifrovaně, je vidět v panelu a exportuje se. Heslo raději ukládejte v profilu (Keystore).</string>
+    <string name="ssh_snippet_save_anyway">Uložit přesto</string>
+    <string name="ssh_snippet_delete">Smazat snippet „%1$s“?</string>
+    <string name="ssh_snippet_empty">Zatím žádné snippety.</string>
+    <string name="ssh_snippet_send">Odeslat snippet %1$s</string>
+    <string name="ssh_snippet_invalid">Název 1–60 znaků, příkaz 1–4096 znaků na jednom řádku.</string>
+    <string name="ssh_snippet_limit">Nejvýše 100 snippetů.</string>
+
+    <string name="ssh_log_start">Zaznamenávat do souboru</string>
+    <string name="ssh_log_stop">Zastavit záznam</string>
+    <string name="ssh_log_title">Záznam relace</string>
+    <string name="ssh_log_warning">Do souboru se uloží čistý text výstupu této relace (bez barev a řídicích sekvencí) od teď do zastavení, konce relace nebo 50 MiB. Log může obsahovat citlivé údaje (konfigurace, hesla vypsaná serverem). Soubor si zvolíte v dalším kroku.</string>
+    <string name="ssh_log_choose">Vybrat soubor</string>
+    <string name="ssh_log_active">Zaznamenává se do souboru</string>
+    <string name="ssh_log_stopped_limit">Záznam zastaven: dosažen limit 50 MiB.</string>
+    <string name="ssh_log_stopped_failed">Záznam zastaven: do souboru nejde zapisovat.</string>
+    <string name="ssh_log_stopped_overflow">Záznam zastaven: výstup byl rychlejší než zápis do souboru.</string>
+    <string name="ssh_log_stopped">Záznam uložen.</string>
+
+    <string name="ssh_jump_host">Jump host (ProxyJump)</string>
+    <string name="ssh_jump_none">Přímé spojení</string>
+    <string name="ssh_jump_via">Přes %1$s</string>
+    <string name="ssh_jump_hint">Spojení vede přes vybraný profil (nejvýše 3 skoky). Klíč serveru se ověřuje pro každý skok zvlášť; host cíle překládá jump host.</string>
+    <string name="ssh_jump_missing">Jump host profilu už neexistuje nebo tvoří cyklus. Vyberte jiný.</string>
+    <string name="ssh_error_jump_chain">Řetěz jump hostů je neplatný (chybí profil, cyklus nebo víc než 3 skoky). Upravte profil.</string>
+    <string name="ssh_delete_profile_jump_warning">Profil je jump host pro: %1$s. Ty se pak budou připojovat přímo.</string>
+
+    <string name="ssh_forwards">Přesměrování portů</string>
+    <string name="ssh_forward_hint">-L naslouchá jen na 127.0.0.1 tohoto telefonu a jen během relace. Cílový host překládá SSH server. Porty 1024–65535.</string>
+    <string name="ssh_forward_local_port">Místní port</string>
+    <string name="ssh_forward_host">Cílový host</string>
+    <string name="ssh_forward_port">Cílový port</string>
+    <string name="ssh_forward_add">Přidat -L</string>
+    <string name="ssh_forward_remove">Odebrat %1$s</string>
+    <string name="ssh_forward_dynamic">SOCKS5 proxy (-D)</string>
+    <string name="ssh_forward_dynamic_port">Port SOCKS5</string>
+    <string name="ssh_forward_dynamic_hint">Jen CONNECT na 127.0.0.1. Ve výchozím stavu vyžaduje přihlášení (uživatel a náhodné heslo platné jen pro relaci, zobrazí se u relace).</string>
+    <string name="ssh_forward_active">aktivní</string>
+    <string name="ssh_forward_port_in_use">port obsazený</string>
+    <string name="ssh_forward_failed">chyba</string>
+    <string name="ssh_forward_copy">Kopírovat %1$s</string>
+    <string name="ssh_forward_socks">SOCKS5 %1$s</string>
+    <string name="ssh_forward_invalid">Neplatné pravidlo nebo port už je použitý.</string>
+    <string name="ssh_import_snippets">Snippety: nové %1$d · změněné %2$d</string>
+    <string name="ssh_snippet_duplicate">Snippet s tímto názvem už pro stejný rozsah existuje. Zvolte jiný název — jinak by export profilů selhal.</string>
+    <string name="ssh_import_snippets_enter">Nové a změněné snippety se uloží bez „Odeslat Enter“. Enter zapnete ručně v Snippetech po kontrole příkazu.</string>
+    <string name="ssh_import_snippet_before">před: %1$s</string>
+    <string name="ssh_import_snippet_after">po: %1$s</string>
+    <string name="ssh_import_snippet_new">nový: %1$s</string>
+    <string name="ssh_import_snippets_changed_warning">Soubor mění příkaz existujícího snippetu. Pod známým názvem by se pak poslal jiný příkaz.</string>
+    <string name="ssh_import_snippets_ack">Zkontroloval(a) jsem změněné příkazy</string>
+    <string name="ssh_forward_socks_login">přihlášení: %1$s / %2$s (jen pro tuto relaci)</string>
+    <string name="ssh_forward_socks_copy_password">Kopírovat heslo SOCKS</string>
+    <string name="ssh_forward_socks_open_warning">SOCKS5 bez přihlášení: kterákoli aplikace v telefonu může během relace použít tunel do vzdálené sítě.</string>
+    <string name="ssh_forward_dynamic_no_auth">Bez přihlášení (nedoporučeno)</string>
+    <string name="ssh_forward_local_warning">Port -L je během relace dostupný všem aplikacím v telefonu (127.0.0.1 nelze omezit na jednu aplikaci). Po zavření relace se zavře.</string>
+    <!-- Review of 41: collapsible tunnel summary above the terminal. -->
+    <plurals name="ssh_forwards_summary">
+        <item quantity="one">%d tunel</item>
+        <item quantity="few">%d tunely</item>
+        <item quantity="many">%d tunelu</item>
+        <item quantity="other">%d tunelů</item>
+    </plurals>
+    <plurals name="ssh_forwards_problems">
+        <item quantity="one">%d chyba</item>
+        <item quantity="few">%d chyby</item>
+        <item quantity="many">%d chyby</item>
+        <item quantity="other">%d chyb</item>
+    </plurals>
+    <string name="ssh_forwards_socks_open_tag">SOCKS bez přihlášení</string>
+    <string name="ssh_forwards_expand">Zobrazit tunely</string>
+    <string name="ssh_forwards_collapse">Skrýt tunely</string>
+</resources>

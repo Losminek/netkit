@@ -1,5 +1,7 @@
 package cz.netkit.shared.ssh
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -8,9 +10,9 @@ enum class SshAuthentication { PASSWORD, KEY, INTERACTIVE }
 /** Only references, never credentials, are serialised or exported. */
 @Serializable
 data class SshProfile(
-    val id: String,
-    val name: String,
-    val host: String,
+    override val id: String,
+    override val name: String,
+    override val host: String,
     val port: Int = 22,
     val username: String,
     val authentication: SshAuthentication = SshAuthentication.PASSWORD,
@@ -18,14 +20,26 @@ data class SshProfile(
     val keyRef: String? = null,
     val startupCommand: String = "",
     val keepaliveSeconds: Int = 30,
-) {
-    fun valid(): Boolean = validReference(id) && name.isNotBlank() && name.length <= 100 &&
+    /** ProxyJump: another profile used as the jump host (chain resolved by [resolveSshJumpChain]). */
+    val jumpProfileId: String? = null,
+    /** `-L`: listens only on 127.0.0.1 while the session is open. */
+    val localForwards: List<SshLocalForward> = emptyList(),
+    /** `-D`: local SOCKS5 (CONNECT only) on 127.0.0.1:port while the session is open. */
+    val dynamicForwardPort: Int? = null,
+    /** Explicit opt-out of the per-session SOCKS5 username/password (any local app could then use the tunnel). */
+    val dynamicForwardNoAuth: Boolean = false,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    override val group: String? = null,
+) : TerminalProfile {
+    fun valid(): Boolean = validReference(id) && validProfileGroup(group) && name.isNotBlank() && name.length <= 100 &&
         host.isNotBlank() && host.length <= 253 && host.none { it.isWhitespace() || it.code < 32 || it.code == 127 } &&
         host.none { it in "/\\@?#[]" } && port in 1..65535 && username.isNotBlank() &&
         username.length <= 128 && username.none { it.isWhitespace() || it.code < 32 } &&
         (secretRef == null || validReference(secretRef)) && (keyRef == null || validReference(keyRef)) &&
         startupCommand.length <= 4096 && startupCommand.none { it.code < 32 || it.code == 127 } &&
-        keepaliveSeconds in 0..300
+        keepaliveSeconds in 0..300 && (jumpProfileId == null || validReference(jumpProfileId) && jumpProfileId != id) &&
+        validSshForwards(localForwards, dynamicForwardPort)
     val endpoint: String get() = "[${host.lowercase()}]:$port"
 }
 
@@ -40,8 +54,21 @@ data class SshKeyInfo(val id: String, val name: String, val publicKey: String)
 @Serializable
 data class SshData(val schema: Int = 1, val profiles: List<SshProfile> = emptyList(),
     val hostKeys: List<TrustedHostKey> = emptyList(), val keys: List<SshKeyInfo> = emptyList(),
-    val rejectedHostKeys: List<TrustedHostKey> = emptyList()) {
-    fun valid(): Boolean = schema == 1 && profiles.size <= 200 && keys.size <= 100 && hostKeys.size <= 500 &&
+    val rejectedHostKeys: List<TrustedHostKey> = emptyList(),
+    val snippets: List<SshSnippet> = emptyList(),
+    // Keep the existing on-disk and legacy export shape for an SSH-only installation.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val consoles: List<ConsoleProfile> = emptyList(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val profileOrder: List<String> = emptyList(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val recentProfiles: List<String> = emptyList()) {
+    fun valid(): Boolean = schema == 1 && validProfileKeys(profileOrder) && validProfileKeys(recentProfiles) && profiles.size <= 200 && consoles.size <= 200 && consoles.all { it.valid() } &&
+        consoles.map { it.id }.distinct().size == consoles.size && keys.size <= 100 && hostKeys.size <= 500 &&
+        snippets.size <= SSH_MAX_SNIPPETS && snippets.all { it.valid() } && snippets.map { it.id }.distinct().size == snippets.size &&
         profiles.all { it.valid() } && profiles.map { it.id }.distinct().size == profiles.size &&
         keys.all { validReference(it.id) && it.name.length in 1..100 && it.publicKey.length <= 16384 } &&
         keys.map { it.id }.distinct().size == keys.size &&
@@ -54,7 +81,7 @@ data class SshData(val schema: Int = 1, val profiles: List<SshProfile> = emptyLi
 
 /** Legacy export sanitizer retained for compatibility tests. Application files use encodeSshProfileExport (v2). */
 fun exportSshProfiles(data: SshData): SshData = SshData(
-    profiles = data.profiles.map { it.copy(secretRef = null, keyRef = null) },
+    profiles = data.profiles.map { it.copy(secretRef = null, keyRef = null, group = null) },
 )
 
 enum class HostKeyDecision { TRUSTED, UNKNOWN, CHANGED }
@@ -101,4 +128,6 @@ interface SshSession {
 enum class SshFailure {
     HOST_KEY_CHANGED, HOST_KEY_REJECTED, AUTHENTICATION, ALGORITHMS, DNS, TIMEOUT, CONNECTION,
     IMPORT_RSA_SMALL, IMPORT_DSA, IMPORT_PASSPHRASE, IMPORT_FORMAT, SECRET_UNAVAILABLE, STORAGE, UNKNOWN,
+    /** ProxyJump chain is missing a profile, cyclic or longer than [SSH_MAX_JUMP_HOPS]; nothing was connected. */
+    JUMP_CHAIN,
 }

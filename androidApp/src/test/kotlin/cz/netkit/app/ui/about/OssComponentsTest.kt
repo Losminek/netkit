@@ -41,6 +41,7 @@ class OssComponentsTest {
                 component.license == "Apache-2.0" -> "Apache-2.0.txt"
                 component.license == "MPL-2.0" -> "MPL-2.0.txt"
                 component.license == "OFL-1.1" -> "OFL.txt"
+                component.license == "Unicode-3.0" -> "unicode-LICENSE.txt"
                 else -> null
             } ?: continue
             assertTrue(component.texts.any { it.endsWith(expected) }, "${component.id} carries $expected")
@@ -81,10 +82,15 @@ class OssComponentsTest {
     @Test fun copiedTextsAreIdenticalToTheirSources() {
         assertEquals(File(root, "NOTICE").readText(), File(assets, "NOTICE.txt").readText())
         assertEquals(File(root, "LICENSE").readText(), File(assets, "Apache-2.0.txt").readText())
-        for ((asset, source) in listOf("jsch-LICENSE.txt" to "jsch-META-INF_LICENSE.txt", "jzlib-LICENSE.txt" to "jsch-META-INF_LICENSE.JZlib.txt",
-            "jbcrypt-LICENSE.txt" to "jsch-META-INF_LICENSE.jBCrypt.txt")) {
+        for ((asset, source) in listOf("usb-serial-for-android-LICENSE.txt" to "usb-serial-for-android-LICENSE.txt",
+            "jsch-LICENSE.txt" to "jsch-META-INF_LICENSE.txt", "jzlib-LICENSE.txt" to "jsch-META-INF_LICENSE.JZlib.txt",
+            "jbcrypt-LICENSE.txt" to "jsch-META-INF_LICENSE.jBCrypt.txt", "protobuf-LICENSE.txt" to "protobuf-LICENSE.txt")) {
             assertEquals(File(root, "docs/licenses/$source").readText(), File(assets, asset).readText(), asset)
         }
+        // Unicode License V3 (D32): the asset is a short provenance note followed by the unchanged upstream text.
+        val unicode = File(root, "docs/licenses/unicode-LICENSE.txt").readText()
+        assertTrue(unicode.startsWith("UNICODE LICENSE V3"), "docs/licenses/unicode-LICENSE.txt is the upstream text")
+        assertTrue(File(assets, "unicode-LICENSE.txt").readText().endsWith("\n\n" + unicode), "unicode-LICENSE.txt carries the full licence")
         // The Bouncy Castle licence is HTML upstream; the asset is the same words without markup.
         val html = File(root, "docs/licenses/bouncycastle-LICENSE.html").readText().replace(Regex("<[^>]+>"), " ")
         assertEquals(words(html), words(File(assets, "bouncycastle-LICENSE.txt").readText()))

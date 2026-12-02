@@ -121,14 +121,47 @@ fun parseDnsMessage(packet: ByteArray, length: Int = packet.size, maxRecords: In
     return try { reader.message(maxRecords.coerceIn(0, DNS_MAX_RECORDS)) } catch (_: MalformedDns) { null }
 }
 
-private class MalformedDns : Exception()
+internal class MalformedDns : Exception()
 
-private class DnsReader(private val packet: ByteArray, private val length: Int) {
-    private fun fail(): Nothing = throw MalformedDns()
-    private fun u8(index: Int): Int { if (index !in 0 until length) fail(); return packet[index].toInt() and 255 }
-    private fun u16(index: Int): Int = (u8(index) shl 8) or u8(index + 1)
-    private fun u32(index: Int): Long = (u16(index).toLong() shl 16) or u16(index + 2).toLong()
+internal open class DnsWireReader(protected val packet: ByteArray, protected val length: Int) {
+    protected fun fail(): Nothing = throw MalformedDns()
+    protected fun u8(index: Int): Int { if (index !in 0 until length) fail(); return packet[index].toInt() and 255 }
+    protected fun u16(index: Int): Int = (u8(index) shl 8) or u8(index + 1)
+    protected fun u32(index: Int): Long = (u16(index).toLong() shl 16) or u16(index + 2).toLong()
 
+    /** Returns the name and the offset just after its in-place encoding. */
+    fun name(start: Int): Pair<DnsName, Int> {
+        val labels = ArrayList<String>()
+        var cursor = start
+        var next = -1
+        var hops = 0
+        var wire = 1
+        while (true) {
+            val size = u8(cursor)
+            when {
+                size == 0 -> { if (next < 0) next = cursor + 1; break }
+                size and 0xC0 == 0xC0 -> {
+                    val target = ((size and 0x3F) shl 8) or u8(cursor + 1)
+                    // Strictly backward: every hop moves to a smaller offset, so no cycle can exist.
+                    if (target >= cursor || ++hops > DNS_MAX_POINTER_HOPS) fail()
+                    if (next < 0) next = cursor + 2
+                    cursor = target
+                }
+                size and 0xC0 != 0 -> fail() // 0x40 / 0x80: extended / reserved label types
+                else -> {
+                    if (cursor + 1 + size > length) fail()
+                    wire += 1 + size
+                    if (wire > DNS_MAX_NAME_BYTES) fail()
+                    labels += packet.decodeToString(cursor + 1, cursor + 1 + size)
+                    cursor += 1 + size
+                }
+            }
+        }
+        return DnsName(labels) to next
+    }
+}
+
+private class DnsReader(packet: ByteArray, length: Int) : DnsWireReader(packet, length) {
     fun message(maxRecords: Int): DnsMessage {
         val id = u16(0)
         val flags = u16(2)
@@ -189,37 +222,6 @@ private class DnsReader(private val packet: ByteArray, private val length: Int) 
             DnsRecordData.Txt(entries)
         }
         else -> DnsRecordData.Other(end - start)
-    }
-
-    /** Returns the name and the offset just after its in-place encoding. */
-    fun name(start: Int): Pair<DnsName, Int> {
-        val labels = ArrayList<String>()
-        var cursor = start
-        var next = -1
-        var hops = 0
-        var wire = 1
-        while (true) {
-            val size = u8(cursor)
-            when {
-                size == 0 -> { if (next < 0) next = cursor + 1; break }
-                size and 0xC0 == 0xC0 -> {
-                    val target = ((size and 0x3F) shl 8) or u8(cursor + 1)
-                    // Strictly backward: every hop moves to a smaller offset, so no cycle can exist.
-                    if (target >= cursor || ++hops > DNS_MAX_POINTER_HOPS) fail()
-                    if (next < 0) next = cursor + 2
-                    cursor = target
-                }
-                size and 0xC0 != 0 -> fail() // 0x40 / 0x80: extended / reserved label types
-                else -> {
-                    if (cursor + 1 + size > length) fail()
-                    wire += 1 + size
-                    if (wire > DNS_MAX_NAME_BYTES) fail()
-                    labels += packet.decodeToString(cursor + 1, cursor + 1 + size)
-                    cursor += 1 + size
-                }
-            }
-        }
-        return DnsName(labels) to next
     }
 }
 

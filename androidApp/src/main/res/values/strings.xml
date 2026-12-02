@@ -1,9 +1,9 @@
 <resources>
     <string name="app_name" translatable="false">NetKit</string>
-    <string name="tab_ssh">SSH</string>
+    <string name="tab_ssh">Terminál</string>
     <string name="tab_wol">WoL</string>
     <string name="lan_title">LAN skener</string>
-    <string name="ssh_title">SSH</string>
+    <string name="ssh_title">SSH a konzole</string>
     <string name="wol_title">Wake-on-LAN</string>
     <string name="retry">Zkusit znovu</string>
     <string name="add_device">Přidat zařízení</string>

@@ -1,5 +1,6 @@
 package cz.netkit.app.wol
 
+import cz.netkit.app.backup.ConfigFile
 import android.content.Context
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
@@ -89,7 +90,7 @@ class AndroidDeviceStore(
         Unit
     },
 ) : WolDeviceStore {
-    constructor(context: Context) : this(context, context.filesDir.resolve("datastore/wol-devices.json"))
+    constructor(context: Context) : this(context, ConfigFile.WOL.resolve(context))
     constructor(context: Context, file: File) : this(file, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 
     private val mutex = Mutex()

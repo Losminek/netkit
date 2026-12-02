@@ -12,8 +12,38 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedContent
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import android.content.res.Configuration
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.graphics.vector.ImageVector
+import cz.netkit.shared.nav.navigationPlacement
+import cz.netkit.shared.nav.NavigationPlacement
+import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.lifecycleScope
+import cz.netkit.app.wol.NetKitApplication
+import cz.netkit.app.cellular.CellDetailViewModel
+import cz.netkit.shared.nav.APP_TARGET_ACTION
+import cz.netkit.shared.nav.APP_TARGET_EXTRA
+import cz.netkit.shared.nav.AppTarget
+import cz.netkit.shared.nav.parseAppTarget
+import cz.netkit.shared.nav.resolveAppTarget
+import cz.netkit.shared.wol.wolDeviceByKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
@@ -54,6 +84,7 @@ import cz.netkit.app.wifi.live.WifiLiveViewModel
 import cz.netkit.app.lan.DevicesScreen
 import cz.netkit.app.lan.LanDevicesViewModel
 import cz.netkit.app.lan.LanTool
+import cz.netkit.app.lan.LanWolBridge
 import cz.netkit.app.ui.SegmentedTabs
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.testTag
@@ -68,8 +99,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import cz.netkit.app.ui.theme.NetKitTheme
+import androidx.activity.compose.BackHandler
+import cz.netkit.app.settings.SettingsHost
+import cz.netkit.app.settings.SettingsScreen
+import cz.netkit.app.settings.SettingsViewModel
+import cz.netkit.shared.settings.tabBackTarget
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val wol by lazy { ViewModelProvider(this)[WolViewModel::class.java] }
 
     private val lan by lazy { ViewModelProvider(this)[LanViewModel::class.java] }
@@ -77,9 +113,11 @@ class MainActivity : ComponentActivity() {
     private val live by lazy { ViewModelProvider(this)[WifiLiveViewModel::class.java] }
     private val devices by lazy { ViewModelProvider(this)[LanDevicesViewModel::class.java] }
     private val speed by lazy { ViewModelProvider(this)[SpeedTestViewModel::class.java] }
+    private val cellDetail by lazy { ViewModelProvider(this)[CellDetailViewModel::class.java] }
 
     private val ssh by lazy { ViewModelProvider(this)[SshViewModel::class.java] }
     private val update by lazy { ViewModelProvider(this)[UpdateViewModel::class.java] }
+    private val settings by lazy { ViewModelProvider(this)[SettingsViewModel::class.java] }
 
     override fun onStop() {
         wifi.setScreenActive(false)
@@ -109,12 +147,61 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** Pending external navigation (zadání 36 §2.1); consumed by [NetKitApp] once applied. */
+    private val navRequest = mutableStateOf<NavRequest?>(null)
+    private var navSequence = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { NetKitTheme { NetKitApp(wol, lan, wifi, live, devices, ssh, speed, update) } }
+        // A recreated activity (rotation, restored process) keeps its saved tab instead of replaying the intent.
+        if (savedInstanceState == null) handleNavigation(intent)
+        setContent { SettingsHost(settings, this) { NetKitApp(wol, lan, wifi, live, devices, ssh, speed, update,
+            navRequest = navRequest.value, onNavigationConsumed = { navRequest.value = null }, settings = settings,
+            cellDetail = cellDetail) } }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNavigation(intent)
+    }
+
+    /**
+     * MainActivity is exported: any app may send [APP_TARGET_ACTION]. Only whitelisted targets are
+     * accepted, record IDs must exist locally, and nothing runs without a further tap by the user.
+     * Anything else (unknown target, missing record) opens the default tab.
+     */
+    private fun handleNavigation(intent: Intent?) {
+        if (intent?.action != APP_TARGET_ACTION) return
+        val raw = try { intent.getStringExtra(APP_TARGET_EXTRA) } catch (_: RuntimeException) { null } // malformed extras
+        val target = parseAppTarget(raw)
+        val sequence = ++navSequence
+        lifecycleScope.launch {
+            val app = application as NetKitApplication
+            var wolDeviceId: String? = null
+            val resolved = when (target) {
+                is AppTarget.SshProfile -> resolveAppTarget(target, recordIds { app.sshStore.read().profiles.map { it.id } }, null)
+                // The target carries the opaque device key; the local ID never leaves the app.
+                // An ambiguous key (two devices) opens nothing specific: default tab.
+                is AppTarget.WolDevice -> recordIds { listOfNotNull(wolDeviceByKey(app.devices.load(), target.key)?.id) }
+                    ?.singleOrNull()?.let { id -> wolDeviceId = id; target }
+                else -> target
+            }
+            if (sequence == navSequence) navRequest.value = NavRequest(resolved, sequence, wolDeviceId)
+        }
+    }
+
+    /** Unreadable store (corrupt, I/O) counts as "no such record". */
+    private suspend fun recordIds(read: suspend () -> List<String>): List<String>? =
+        try { read() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 }
+
+/**
+ * One external navigation request; null [target] means the default tab. [sequence] makes repeats distinct.
+ * [wolDeviceId] is the local ID resolved from the opaque key of a WoL target.
+ */
+data class NavRequest(val target: AppTarget?, val sequence: Long, val wolDeviceId: String? = null)
 
 /** Test tags keep the M1 names: Spektrum is the former Wi-Fi tab, Zařízení the former LAN tab. */
 private enum class Destination(@param:StringRes val label: Int, val tag: String) {
@@ -125,17 +212,53 @@ private enum class Destination(@param:StringRes val label: Int, val tag: String)
     WOL(R.string.tab_wol, "tab_wol"),
 }
 
+private val Destination.icon: ImageVector get() = when (this) {
+    Destination.SIGNAL -> NetKitIcons.Signal
+    Destination.SPECTRUM -> NetKitIcons.Spectrum
+    Destination.DEVICES -> NetKitIcons.Devices
+    Destination.SSH -> NetKitIcons.Terminal
+    Destination.WOL -> NetKitIcons.Power
+}
+
+@Composable
+private fun SideNavigation(destination: Destination, onOpen: (Destination) -> Unit) {
+    val colors = NetKitTheme.colors
+    // Scaffold already applied system bar insets. Keep all destinations reachable on short windows.
+    NavigationRail(modifier = Modifier.testTag("nav_rail"), containerColor = colors.navBackground,
+        windowInsets = WindowInsets(0, 0, 0, 0)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Destination.entries.forEach { item ->
+                NavigationRailItem(selected = destination == item, onClick = { onOpen(item) },
+                    modifier = Modifier.testTag(item.tag), icon = { Icon(item.icon, null) },
+                    label = { NavLabel(stringResource(item.label)) },
+                    colors = NavigationRailItemDefaults.colors(selectedIconColor = colors.accent,
+                        selectedTextColor = colors.text, indicatorColor = colors.accentSoft,
+                        unselectedIconColor = colors.dim, unselectedTextColor = colors.dim))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: WifiLiveViewModel,
-    devices: LanDevicesViewModel, ssh: SshViewModel, speed: SpeedTestViewModel, update: UpdateViewModel) {
+    devices: LanDevicesViewModel, ssh: SshViewModel, speed: SpeedTestViewModel, update: UpdateViewModel,
+    navRequest: NavRequest? = null, onNavigationConsumed: () -> Unit = {}, settings: SettingsViewModel? = null,
+    cellDetail: CellDetailViewModel? = null) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var lanSegment by rememberSaveable { mutableIntStateOf(0) }
     var sshPrefillHost by rememberSaveable { mutableStateOf<String?>(null) }
+    // From a pinned shortcut: the profile whose connect confirmation is shown (never connects by itself).
+    var sshConnectId by rememberSaveable { mutableStateOf<String?>(null) }
+    // From a pinned shortcut or the widget: the WoL device to highlight with its "Wake" button.
+    var wolHighlightId by rememberSaveable { mutableStateOf<String?>(null) }
     // About is a subscreen of Přehled (zadání 21): any tab tap, Přehled included, closes it.
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     // Open-source licences, a subscreen of About; closed together with About.
     var licensesOpen by rememberSaveable { mutableStateOf(false) }
+    // Settings (zadání 46), a subscreen of Přehled like About; back returns to where it was opened from.
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val updateState by update.state.collectAsStateWithLifecycle()
     updateState.dialog?.let { info ->
         UpdateDialog(info, onClose = update::closeDialog, onDismissVersion = { update.dismiss(info) })
@@ -143,13 +266,42 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
     val destination = Destination.entries[selectedTab]
     val savedTabs = rememberSaveableStateHolder()
     val sshState by ssh.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val wolState by wol.controller.state.collectAsStateWithLifecycle()
     val divider = NetKitTheme.colors.divider
     fun open(target: Destination) {
         if (selectedTab != target.ordinal) { lan.cancelActive(); wifi.cancelActive() }
         selectedTab = target.ordinal
         aboutOpen = false
         licensesOpen = false
+        backupOpen = false
+        settingsOpen = false
+        if (target != Destination.WOL) wolHighlightId = null
     }
+    LaunchedEffect(navRequest) {
+        val request = navRequest ?: return@LaunchedEffect
+        when (val target = request.target) {
+            null, AppTarget.Signal -> open(Destination.SIGNAL)
+            AppTarget.Spectrum -> open(Destination.SPECTRUM)
+            // SSH session notification (zadání 42): the tab only, never a session action.
+            AppTarget.Ssh -> open(Destination.SSH)
+            is AppTarget.LanTools -> {
+                open(Destination.DEVICES)
+                lan.tool(LanTool.valueOf(target.tool.name))
+                lanSegment = 1
+            }
+            is AppTarget.SshProfile -> { ssh.access.leave(); open(Destination.SSH); sshConnectId = target.id }
+            is AppTarget.WolDevice -> { open(Destination.WOL); wolHighlightId = request.wolDeviceId }
+        }
+        onNavigationConsumed()
+    }
+    // Predictive back (zadání 46 §2): another tab goes back to Přehled. Registered before the screens,
+    // so their own handlers (subscreens, editors, details, dialogs) take precedence.
+    BackHandler(enabled = tabBackTarget(selectedTab) != null) { tabBackTarget(selectedTab)?.let { open(Destination.entries[it]) } }
+    var terminalVisible by remember { mutableStateOf(false) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val windowWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+    val placement = navigationPlacement(windowWidthDp, landscape, destination == Destination.SSH && terminalVisible)
     Scaffold(
         modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG },
         containerColor = NetKitTheme.colors.background,
@@ -164,9 +316,9 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
             }
         },
         bottomBar = {
-            NavigationBar(
+            if (placement == NavigationPlacement.BOTTOM) NavigationBar(
                 // A hairline instead of elevation keeps the flat M3 layers (docs/design.md §5).
-                Modifier.drawBehind { drawLine(divider, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
+                Modifier.testTag("nav_bottom").drawBehind { drawLine(divider, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
                 containerColor = NetKitTheme.colors.navBackground, tonalElevation = 0.dp,
             ) {
                 Destination.entries.forEach { item ->
@@ -174,51 +326,72 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
                         modifier = Modifier.testTag(item.tag),
                         selected = destination == item,
                         onClick = { open(item) },
-                        icon = { Icon(when(item) {
-                            Destination.SIGNAL -> NetKitIcons.Signal
-                            Destination.SPECTRUM -> NetKitIcons.Spectrum
-                            Destination.DEVICES -> NetKitIcons.Devices
-                            Destination.SSH -> NetKitIcons.Terminal
-                            Destination.WOL -> NetKitIcons.Power
-                        }, contentDescription = null) },
+                        icon = { Icon(item.icon, contentDescription = null) },
                         label = { NavLabel(stringResource(item.label)) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = NetKitTheme.colors.accent, selectedTextColor = NetKitTheme.colors.text,
                             indicatorColor = NetKitTheme.colors.accentSoft,
-                            unselectedIconColor = NetKitTheme.colors.dim, unselectedTextColor = NetKitTheme.colors.dim,
+                            unselectedIconColor = NetKitTheme.colors.dim, unselectedTextColor = NetKitTheme.colors.muted,
                         ),
                     )
                 }
             }
         },
     ) { padding ->
-        val screen = Modifier.padding(padding).consumeWindowInsets(padding)
-        val enter = rememberNetKitEnter(); val exit = rememberNetKitExit()
-        AnimatedContent(destination, transitionSpec = { enter togetherWith exit }, label = "tab") { shown ->
-        savedTabs.SaveableStateProvider(shown.name) {
-            when (shown) {
-                Destination.SIGNAL -> if (aboutOpen && licensesOpen) OssLicensesScreen(onBack = { licensesOpen = false }, screen)
-                    else if (aboutOpen) AboutScreen(update, onBack = { aboutOpen = false }, onOpenLicenses = { licensesOpen = true }, screen)
-                    else SignalHost(live, speed, screen,
-                        updateCard = updateState.card?.let { info -> { UpdateCard(info, onDismiss = { update.dismiss(info) }) } },
-                        onOpenAbout = { aboutOpen = true })
-                Destination.SPECTRUM -> WifiScreen(wifi, screen)
-                Destination.DEVICES -> Column(screen) {
-                    SegmentedTabs(listOf(stringResource(R.string.lan_segment_devices), stringResource(R.string.lan_segment_tools)),
-                        // Leaving Tools stops its run, as leaving the tab does, so the two scanners never overlap.
-                        lanSegment, { if (it != lanSegment && lanSegment == 1) lan.cancelActive(); lanSegment = it },
-                        Modifier.padding(horizontal = Spacing.normal, vertical = Spacing.small),
-                        testTags = listOf("lan_segment_devices", "lan_segment_tools"))
-                    if (lanSegment == 0) DevicesScreen(devices,
-                        onTrace = { address -> lan.host(address); lan.tool(LanTool.TRACE); lanSegment = 1 },
-                        onSsh = { address -> sshPrefillHost = address; open(Destination.SSH) },
-                        modifier = Modifier.weight(1f))
-                    else LanScreen(lan, Modifier.weight(1f))
+        Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            if (placement == NavigationPlacement.RAIL) SideNavigation(destination, ::open)
+            val screen = Modifier.fillMaxSize()
+            val enter = rememberNetKitEnter(); val exit = rememberNetKitExit()
+            AnimatedContent(destination, transitionSpec = { enter togetherWith exit }, label = "tab") { shown ->
+                savedTabs.SaveableStateProvider(shown.name) {
+                    when (shown) {
+                        Destination.SIGNAL -> if (settingsOpen && backupOpen)
+                            cz.netkit.app.backup.BackupScreen(ssh, canClose = {
+                                ssh.canCloseForRestore() && !speed.state.value.running && !devices.state.value.scan.running &&
+                                    !lan.state.value.busy && live.state.value.walk.status != cz.netkit.shared.wifi.WalkStatus.RECORDING &&
+                                    with(wol.controller.state.value) { !saving && sendingDeviceId == null && draft == null }
+                            }, onBack = { backupOpen = false }, screen)
+                            else if (settingsOpen && settings != null)
+                                SettingsScreen(settings, update, live, speed, devices, lan, onBack = { settingsOpen = false }, screen, onBackup = { backupOpen = true })
+                            else if (aboutOpen && licensesOpen) OssLicensesScreen(onBack = { licensesOpen = false }, screen)
+                            else if (aboutOpen) AboutScreen(update, onBack = { aboutOpen = false }, onOpenLicenses = { licensesOpen = true },
+                                onOpenSettings = { settingsOpen = true }, screen)
+                            else SignalHost(live, speed, screen,
+                                updateCard = updateState.card?.let { info -> { UpdateCard(info, onDismiss = { update.dismiss(info) }) } },
+                                onOpenAbout = { aboutOpen = true }, onOpenSettings = { settingsOpen = true }.takeIf { settings != null },
+                                cellDetail = cellDetail, onRdap = { target ->
+                                    if (lan.state.value.busy) {
+                                        Toast.makeText(context, R.string.diag_rdap_busy, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        open(Destination.DEVICES)
+                                        lanSegment = 1
+                                        lan.tool(LanTool.RDAP)
+                                        lan.diagnosticInput(target)
+                                    }
+                                })
+                        Destination.SPECTRUM -> WifiScreen(wifi, screen)
+                        Destination.DEVICES -> Column(screen) {
+                            SegmentedTabs(listOf(stringResource(R.string.lan_segment_devices), stringResource(R.string.lan_segment_tools)),
+                                // Leaving Tools stops its run, as leaving the tab does, so the two scanners never overlap.
+                                lanSegment, { if (it != lanSegment && lanSegment == 1) lan.cancelActive(); lanSegment = it },
+                                Modifier.padding(horizontal = Spacing.normal, vertical = Spacing.small),
+                                testTags = listOf("lan_segment_devices", "lan_segment_tools"))
+                            if (lanSegment == 0) DevicesScreen(devices,
+                                onTrace = { address -> lan.host(address); lan.tool(LanTool.TRACE); lanSegment = 1 },
+                                onSsh = { address -> sshPrefillHost = address; open(Destination.SSH) },
+                                modifier = Modifier.weight(1f),
+                                // WoL from the device detail (zadání 36 §2.7): wake a saved device or open a prefilled form.
+                                wol = LanWolBridge(wolState, onWake = wol.controller::wake,
+                                    onAdd = { draft -> wol.add(draft); if (wol.controller.state.value.draft != null) open(Destination.WOL) }))
+                            else LanScreen(lan, Modifier.weight(1f))
+                        }
+                        Destination.SSH -> SshScreen(ssh, screen, prefillHost = sshPrefillHost, onPrefillConsumed = { sshPrefillHost = null },
+                            connectProfileId = sshConnectId, onConnectRequestConsumed = { sshConnectId = null },
+                            landscape = landscape, onTerminalVisible = { terminalVisible = it })
+                        Destination.WOL -> WolScreen(wol, screen, highlightId = wolHighlightId)
+                    }
                 }
-                Destination.SSH -> SshScreen(ssh, screen, prefillHost = sshPrefillHost, onPrefillConsumed = { sshPrefillHost = null })
-                Destination.WOL -> WolScreen(wol, screen)
             }
-        }
         }
     }
 }

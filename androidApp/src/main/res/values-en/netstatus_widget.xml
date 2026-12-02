@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Network status widget (zadání 37). -->
+    <string name="netstatus_widget_label">Network status</string>
+    <string name="netstatus_widget_description">Last measured Wi-Fi signal and speed with the age of the measurement</string>
+    <string name="netstatus_title">Wi-Fi</string>
+    <string name="netstatus_no_data">No measurement yet</string>
+    <string name="netstatus_open_app">Open NetKit to measure</string>
+    <string name="netstatus_no_wifi">No Wi-Fi</string>
+    <string name="netstatus_no_signal">Signal not measured yet</string>
+    <string name="netstatus_rssi">%1$d dBm</string>
+    <string name="netstatus_channel">channel %1$d</string>
+    <string name="netstatus_channel_short">ch %1$d</string>
+    <string name="netstatus_band_24">2.4 GHz</string>
+    <string name="netstatus_band_5">5 GHz</string>
+    <string name="netstatus_band_6">6 GHz</string>
+    <string name="netstatus_width">%1$d MHz</string>
+    <string name="netstatus_link">Link ↓%1$s ↑%2$s Mb/s</string>
+    <string name="netstatus_gateway">gateway %1$s ms</string>
+    <string name="netstatus_speed">Speed test ↓%1$s ↑%2$s Mb/s</string>
+    <string name="netstatus_ms">%1$s ms</string>
+    <string name="netstatus_public_ip">Public IP %1$s</string>
+    <string name="netstatus_with_time">%1$s (%2$s)</string>
+    <string name="netstatus_last">last measured %1$s</string>
+    <string name="netstatus_measured_at">Measured %1$s</string>
+    <!-- Chronometer formats: %s = elapsed time as m:ss or h:mm:ss. -->
+    <string name="netstatus_age_format">%s ago</string>
+    <string name="netstatus_signal_age_format">Signal %s ago</string>
+    <string name="netstatus_refreshed_age_format">Refreshed %s ago</string>
+    <string name="netstatus_refresh">Refresh signal</string>
+    <string name="netstatus_config_title">Network status widget</string>
+    <string name="netstatus_config_subtitle">What the widget may show. Applies to every network status widget.</string>
+    <string name="netstatus_config_ssid">Show the network name (SSID)</string>
+    <string name="netstatus_config_ssid_detail">Only the SSID from measurements in the app is stored, never shown on the lock screen. Turning this off or revoking the location permission deletes the stored SSID.</string>
+    <string name="netstatus_config_ssid_no_location">The app has no precise location permission; no SSID will be stored.</string>
+    <string name="netstatus_config_ip">Show the public IP</string>
+    <string name="netstatus_config_ip_detail">Only the last value found in Overview; the widget never looks anything up or sends anything.</string>
+    <string name="netstatus_config_ip_lookup_off">The public IP lookup is off in Overview; nothing will be stored.</string>
+    <string name="netstatus_config_info">The widget shows the last measurement from Overview and the speed test. The refresh icon reads the current signal without location and without network traffic. Tapping the widget opens Overview.</string>
+    <string name="netstatus_config_save">Save</string>
+    <string name="netstatus_config_failed">The settings could not be saved.</string>
+</resources>

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_snippets">Snippets</string>
+    <string name="ssh_snippets_card_empty">Saved commands for the bar above the terminal keyboard</string>
+    <plurals name="ssh_snippets_card_count">
+        <item quantity="one">%1$d snippet</item>
+        <item quantity="other">%1$d snippets</item>
+    </plurals>
+    <string name="ssh_snippet_add">Add snippet</string>
+    <string name="ssh_snippet_name">Name</string>
+    <string name="ssh_snippet_text">Command</string>
+    <string name="ssh_snippet_send_enter">Send Enter</string>
+    <string name="ssh_snippet_scope_all">All profiles</string>
+    <string name="ssh_snippet_scope_profile">Only profile %1$s</string>
+    <string name="ssh_snippet_scope_label">Shown in</string>
+    <string name="ssh_snippet_hint">One line, no control characters. Snippets are not secrets: they are stored unencrypted and included in the profile export.</string>
+    <string name="ssh_snippet_secret_title">Looks like a password</string>
+    <string name="ssh_snippet_secret_warning">The text contains a word such as password, secret or community. Snippets are stored unencrypted, shown in the bar and exported. Keep passwords in the profile (Keystore) instead.</string>
+    <string name="ssh_snippet_save_anyway">Save anyway</string>
+    <string name="ssh_snippet_delete">Delete snippet “%1$s”?</string>
+    <string name="ssh_snippet_empty">No snippets yet.</string>
+    <string name="ssh_snippet_send">Send snippet %1$s</string>
+    <string name="ssh_snippet_invalid">Name 1–60 characters, command 1–4096 characters on one line.</string>
+    <string name="ssh_snippet_limit">At most 100 snippets.</string>
+
+    <string name="ssh_log_start">Record to file</string>
+    <string name="ssh_log_stop">Stop recording</string>
+    <string name="ssh_log_title">Session log</string>
+    <string name="ssh_log_warning">The file receives plain text output of this session (no colours or control sequences) from now until you stop, the session ends or 50 MiB. The log may contain sensitive data (configurations, passwords printed by the server). You choose the file in the next step.</string>
+    <string name="ssh_log_choose">Choose file</string>
+    <string name="ssh_log_active">Recording to file</string>
+    <string name="ssh_log_stopped_limit">Recording stopped: 50 MiB limit reached.</string>
+    <string name="ssh_log_stopped_failed">Recording stopped: the file cannot be written.</string>
+    <string name="ssh_log_stopped_overflow">Recording stopped: output was faster than the file write.</string>
+    <string name="ssh_log_stopped">Log saved.</string>
+
+    <string name="ssh_jump_host">Jump host (ProxyJump)</string>
+    <string name="ssh_jump_none">Direct connection</string>
+    <string name="ssh_jump_via">Via %1$s</string>
+    <string name="ssh_jump_hint">The connection goes through the selected profile (at most 3 hops). The server key is verified for each hop separately; the jump host resolves the target host.</string>
+    <string name="ssh_jump_missing">The jump host profile no longer exists or forms a cycle. Choose another.</string>
+    <string name="ssh_error_jump_chain">The jump host chain is invalid (missing profile, cycle or more than 3 hops). Edit the profile.</string>
+    <string name="ssh_delete_profile_jump_warning">This profile is the jump host for: %1$s. They will then connect directly.</string>
+
+    <string name="ssh_forwards">Port forwarding</string>
+    <string name="ssh_forward_hint">-L listens only on 127.0.0.1 of this phone and only during the session. The SSH server resolves the target host. Ports 1024–65535.</string>
+    <string name="ssh_forward_local_port">Local port</string>
+    <string name="ssh_forward_host">Target host</string>
+    <string name="ssh_forward_port">Target port</string>
+    <string name="ssh_forward_add">Add -L</string>
+    <string name="ssh_forward_remove">Remove %1$s</string>
+    <string name="ssh_forward_dynamic">SOCKS5 proxy (-D)</string>
+    <string name="ssh_forward_dynamic_port">SOCKS5 port</string>
+    <string name="ssh_forward_dynamic_hint">CONNECT only, on 127.0.0.1. By default it requires a login (user and a random password valid for this session only, shown with the session).</string>
+    <string name="ssh_forward_active">active</string>
+    <string name="ssh_forward_port_in_use">port in use</string>
+    <string name="ssh_forward_failed">error</string>
+    <string name="ssh_forward_copy">Copy %1$s</string>
+    <string name="ssh_forward_socks">SOCKS5 %1$s</string>
+    <string name="ssh_forward_invalid">Invalid rule or the port is already used.</string>
+    <string name="ssh_import_snippets">Snippets: new %1$d · changed %2$d</string>
+    <string name="ssh_snippet_duplicate">A snippet with this name already exists for the same scope. Choose another name — otherwise the profile export would fail.</string>
+    <string name="ssh_import_snippets_enter">New and changed snippets are saved without “Send Enter”. Enable Enter manually in Snippets after checking the command.</string>
+    <string name="ssh_import_snippet_before">before: %1$s</string>
+    <string name="ssh_import_snippet_after">after: %1$s</string>
+    <string name="ssh_import_snippet_new">new: %1$s</string>
+    <string name="ssh_import_snippets_changed_warning">The file changes the command of an existing snippet. A familiar name would then send a different command.</string>
+    <string name="ssh_import_snippets_ack">I have checked the changed commands</string>
+    <string name="ssh_forward_socks_login">login: %1$s / %2$s (this session only)</string>
+    <string name="ssh_forward_socks_copy_password">Copy SOCKS password</string>
+    <string name="ssh_forward_socks_open_warning">SOCKS5 without login: any app on the phone can use the tunnel into the remote network during the session.</string>
+    <string name="ssh_forward_dynamic_no_auth">No login (not recommended)</string>
+    <string name="ssh_forward_local_warning">The -L port is reachable by every app on the phone during the session (127.0.0.1 cannot be limited to one app). It closes with the session.</string>
+    <!-- Review of 41: collapsible tunnel summary above the terminal. -->
+    <plurals name="ssh_forwards_summary">
+        <item quantity="one">%d tunnel</item>
+        <item quantity="other">%d tunnels</item>
+    </plurals>
+    <plurals name="ssh_forwards_problems">
+        <item quantity="one">%d error</item>
+        <item quantity="other">%d errors</item>
+    </plurals>
+    <string name="ssh_forwards_socks_open_tag">SOCKS without login</string>
+    <string name="ssh_forwards_expand">Show tunnels</string>
+    <string name="ssh_forwards_collapse">Hide tunnels</string>
+</resources>

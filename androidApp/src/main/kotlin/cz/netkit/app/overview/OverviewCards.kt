@@ -79,7 +79,7 @@ private val CELL_SIDE_BY_SIDE_MIN = 320.dp
  */
 @Composable
 internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDetail: String?, onRefresh: () -> Unit,
-    onLookupChange: (Boolean) -> Unit) {
+    onLookupChange: (Boolean) -> Unit, onRdap: ((String) -> Unit)? = null) {
     val network = state.network
     val publicIp = state.publicIp
     val info = publicIp.info
@@ -93,12 +93,12 @@ internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDeta
         ProviderNodeState.READY, ProviderNodeState.CARRIER_NAT -> listOfNotNull(
             info?.v4?.let { PathLine(it.address, mono = true) },
             info?.v6?.let { PathLine(it.address, mono = true) },
-            info?.asn?.let { PathLine(stringResource(R.string.overview_asn, it), mono = false, dim = true) },
+            info?.asn?.let { PathLine(stringResource(R.string.overview_asn, it), mono = false) },
         )
-        ProviderNodeState.LOADING -> listOf(PathLine(stringResource(R.string.overview_provider_loading), mono = false, dim = true))
-        ProviderNodeState.UNAVAILABLE -> listOf(PathLine(stringResource(R.string.overview_provider_unavailable), mono = false, dim = true))
-        ProviderNodeState.DISABLED -> listOf(PathLine(stringResource(R.string.overview_provider_disabled), mono = false, dim = true))
-        ProviderNodeState.NO_NETWORK -> listOf(PathLine(stringResource(R.string.net_kind_none), mono = false, dim = true))
+        ProviderNodeState.LOADING -> listOf(PathLine(stringResource(R.string.overview_provider_loading), mono = false))
+        ProviderNodeState.UNAVAILABLE -> listOf(PathLine(stringResource(R.string.overview_provider_unavailable), mono = false))
+        ProviderNodeState.DISABLED -> listOf(PathLine(stringResource(R.string.overview_provider_disabled), mono = false))
+        ProviderNodeState.NO_NETWORK -> listOf(PathLine(stringResource(R.string.net_kind_none), mono = false))
     }
     val nodes = buildList {
         add(PathNode(
@@ -108,26 +108,33 @@ internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDeta
             providerLines,
             tag = if (provider == ProviderNodeState.CARRIER_NAT) stringResource(R.string.overview_carrier_nat) to Tone.INFO else null,
             testTag = "overview_node_provider",
+            copyValue = if (provider == ProviderNodeState.READY || provider == ProviderNodeState.CARRIER_NAT)
+                (info?.v4 ?: info?.v6)?.address else null,
+            copySensitive = true,
         ))
         if (mode == OverviewMode.WIFI) add(PathNode(
             NetKitIcons.Router, stringResource(R.string.wifi_signal_access_point),
             listOfNotNull(apDetail?.let { PathLine(it, mono = false) }), testTag = "overview_node_ap",
+            copyValue = state.link?.channel?.toString(),
         ))
         val local = network?.localIpv4 ?: network?.localIpv6
         add(PathNode(
             NetKitIcons.Phone, stringResource(R.string.overview_this_phone),
-            listOf(if (local != null) PathLine(local, mono = true) else PathLine(stringResource(R.string.overview_no_address), mono = false, dim = true)),
+            listOf(if (local != null) PathLine(local, mono = true) else PathLine(stringResource(R.string.overview_no_address), mono = false)),
             tag = if (network?.kind == NetKind.VPN) stringResource(R.string.net_kind_vpn) to Tone.NEUTRAL else null,
             testTag = "overview_node_phone",
+            copyValue = local,
         ))
     }
     var menu by remember { mutableStateOf(false) }
     SectionCard(stringResource(R.string.overview_path_title), trailing = {
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp).testTag("overview_path_menu")) {
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp).testTag("overview_path_menu")) {
                 Icon(NetKitIcons.More, stringResource(R.string.overview_menu), tint = NetKitTheme.colors.muted)
             }
-            PathMenu(expanded = menu, onDismiss = { menu = false }, enabled = publicIp.enabled,
+            PathMenu(expanded = menu, onDismiss = { menu = false }, enabled = publicIp.enabled, settingLoaded = publicIp.settingLoaded,
+                rdapTargets = if (publicIp.enabled && onRdap != null) listOfNotNull(info?.v4?.address, info?.v6?.address, info?.asn?.let { "AS$it" }) else emptyList(),
+                onTarget = { menu = false; onRdap?.invoke(it) },
                 canRefresh = publicIp.enabled && network != null,
                 onRefresh = { menu = false; onRefresh() }, onLookupChange = { menu = false; onLookupChange(it) })
         }
@@ -141,8 +148,8 @@ internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDeta
 }
 
 @Composable
-private fun PathMenu(expanded: Boolean, onDismiss: () -> Unit, enabled: Boolean, canRefresh: Boolean, onRefresh: () -> Unit,
-    onLookupChange: (Boolean) -> Unit) {
+private fun PathMenu(expanded: Boolean, onDismiss: () -> Unit, enabled: Boolean, settingLoaded: Boolean, canRefresh: Boolean, onRefresh: () -> Unit,
+    onLookupChange: (Boolean) -> Unit, rdapTargets: List<String>, onTarget: (String) -> Unit) {
     val colors = NetKitTheme.colors
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = NetKitShape.nested,
         containerColor = colors.surface2, tonalElevation = 0.dp,
@@ -153,9 +160,12 @@ private fun PathMenu(expanded: Boolean, onDismiss: () -> Unit, enabled: Boolean,
             leadingIcon = { Icon(NetKitIcons.Refresh, null, Modifier.size(18.dp), tint = if (canRefresh) colors.muted else colors.dim) },
             modifier = Modifier.testTag("overview_public_ip_refresh"),
         )
+        rdapTargets.forEach { target ->
+            DropdownMenuItem(text = { Text(stringResource(R.string.diag_rdap_target, target)) }, onClick = { onTarget(target) })
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.overview_lookup_toggle), style = NetKitType.body, color = colors.text) },
-            onClick = { onLookupChange(!enabled) },
+            onClick = { onLookupChange(!enabled) }, enabled = settingLoaded,
             trailingIcon = {
                 Checkbox(checked = enabled, onCheckedChange = null, colors = CheckboxDefaults.colors(
                     checkedColor = colors.accent, checkmarkColor = colors.accentInk, uncheckedColor = colors.muted))
@@ -170,9 +180,11 @@ private fun PathMenu(expanded: Boolean, onDismiss: () -> Unit, enabled: Boolean,
 /**
  * Main mobile card (no Wi-Fi): RSRP gauge on the −140…−44 dBm scale, SIM, operator and tags
  * beside it, RSRQ / SINR / IPv4 tiles, other SIMs as rows and the "both SIMs" permission block.
+ * Each SIM has an expandable "Detail buňky" ([CellDetailToggle], zadání 53) when [cellDetail] is set.
  */
 @Composable
-internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, onRequestPhonePermission: () -> Unit) {
+internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, onRequestPhonePermission: () -> Unit,
+    cellDetail: CellDetailHost? = null) {
     val dash = stringResource(R.string.wifi_signal_no_value)
     val cellular = state.cellular
     val sims = sortedSims(cellular?.sims.orEmpty())
@@ -210,9 +222,13 @@ internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, 
             StatTile(stringResource(R.string.cellular_sinr), signal?.sinrDb?.let(::signed) ?: dash, unit = db.takeIf { signal?.sinrDb != null }),
             StatTile(stringResource(R.string.wifi_signal_ipv4), ipv4 ?: dash, weight = 1.45f, monospace = ipv4 != null),
         ))
+        primary?.takeIf { cellular?.airplaneMode != true }?.let { CellDetailToggle(it, cellDetail) }
         val others = sims.filter { it !== primary }
         if (others.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
-            others.forEachIndexed { index, sim -> SimRow(sim, showDivider = index > 0) }
+            others.forEachIndexed { index, sim ->
+                SimRow(sim, showDivider = index > 0)
+                if (cellular?.airplaneMode != true) CellDetailToggle(sim, cellDetail)
+            }
         }
         PermissionBlock(state.cellularPermissionNeeded, permissionDenied, onRequestPhonePermission)
     }
@@ -220,10 +236,12 @@ internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, 
 
 /**
  * Compact "Mobilní síť" card under the Wi-Fi card: one row per SIM (SIM n, operator, standard,
- * dBm and quality, tag "Data"), or the airplane / no SIM state, plus the permission block.
+ * dBm and quality, tag "Data"), or the airplane / no SIM state, plus the permission block; under
+ * each SIM the expandable "Detail buňky" ([CellDetailToggle], zadání 53).
  */
 @Composable
-internal fun CellularCompactCard(state: WifiLiveState, permissionDenied: Boolean, onRequestPhonePermission: () -> Unit) {
+internal fun CellularCompactCard(state: WifiLiveState, permissionDenied: Boolean, onRequestPhonePermission: () -> Unit,
+    cellDetail: CellDetailHost? = null) {
     val colors = NetKitTheme.colors
     val cellular = state.cellular
     val sims = sortedSims(cellular?.sims.orEmpty())
@@ -234,7 +252,10 @@ internal fun CellularCompactCard(state: WifiLiveState, permissionDenied: Boolean
                 cellular.airplaneMode -> Text(stringResource(R.string.cellular_airplane), style = NetKitType.body, color = colors.muted)
                 sims.isEmpty() -> Text(stringResource(if (cellular.noSim) R.string.cellular_no_sim else R.string.cellular_no_service),
                     style = NetKitType.body, color = colors.muted)
-                else -> sims.forEachIndexed { index, sim -> SimRow(sim, showDivider = index > 0, dataTag = true) }
+                else -> sims.forEachIndexed { index, sim ->
+                    SimRow(sim, showDivider = index > 0, dataTag = true)
+                    CellDetailToggle(sim, cellDetail)
+                }
             }
         }
         PermissionBlock(state.cellularPermissionNeeded, permissionDenied, onRequestPhonePermission)

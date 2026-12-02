@@ -157,3 +157,80 @@ class FixtureServerTests(unittest.TestCase):
             if process is not None and process.poll() is None:
                 process.terminate(); process.wait(timeout=5)
             shutil.rmtree(directory)
+
+    def test_direct_tcpip_echo_policy_and_proxy_jump_to_second_server(self):
+        """Zadání 41: -L/-D target (echo), denied destinations and a nested SSH session through a jump."""
+        info = fixture.create_fixture(None, False)
+        directory = Path(info['fixtureDir'])
+        process = None
+        clients = []
+        try:
+            config = json.loads(Path(info['configPath']).read_text())
+            self.assertEqual(config['server']['tcpEchoPort'], fixture.TCP_ECHO_PORT)
+            self.assertNotEqual(config['server']['jumpTargetHostKeyFingerprint'], config['server']['hostKeyFingerprint'])
+            with tempfile.TemporaryFile() as log:
+                process = subprocess.Popen([sys.executable, '-I', str(Path(fixture.__file__)),
+                    'serve', '--fixture-dir', str(directory), '--host-key', 'primary', '--duration', '30'],
+                    stdout=log, stderr=log)
+                def output():
+                    log.seek(0); return log.read().decode(errors='replace')
+                deadline = time.monotonic() + 8
+                while '"event": "started"' not in output() and time.monotonic() < deadline:
+                    self.assertIsNone(process.poll(), 'fixture exited before listening')
+                    time.sleep(.05)
+                with socket.create_connection(('127.0.0.1', fixture.TCP_ECHO_PORT), timeout=2) as echo:
+                    echo.sendall(b'ping'); self.assertEqual(echo.recv(16), b'ping')
+                user, password = config['server']['username'], config['client']['password']
+                jump = fixture.paramiko.Transport(socket.create_connection(('127.0.0.1', fixture.SSH_PORT), timeout=2))
+                clients.append(jump)
+                jump.start_client(timeout=5); jump.auth_password(user, password)
+                tunnel = jump.open_channel('direct-tcpip', ('127.0.0.1', fixture.TCP_ECHO_PORT), ('127.0.0.1', 0), timeout=5)
+                tunnel.settimeout(3); tunnel.sendall(b'through-ssh')
+                received = b''
+                while len(received) < 11:
+                    received += tunnel.recv(64)
+                self.assertEqual(received, b'through-ssh')
+                tunnel.close()
+                half = jump.open_channel('direct-tcpip', ('127.0.0.1', fixture.TCP_ECHO_PORT), ('127.0.0.1', 0), timeout=5)
+                half.settimeout(3); half.sendall(b'half-close'); half.shutdown_write()
+                received = b''
+                while True:
+                    chunk = half.recv(64)
+                    if not chunk:
+                        break
+                    received += chunk
+                self.assertEqual(received, b'half-close', 'reply after client EOF must still arrive, then EOF')
+                half.close()
+                for denied in (('127.0.0.1', 22), ('192.0.2.1', fixture.TCP_ECHO_PORT), ('127.0.0.1', fixture.TCP_BANNER_PORT)):
+                    with self.assertRaises(fixture.paramiko.ChannelException):
+                        jump.open_channel('direct-tcpip', denied, ('127.0.0.1', 0), timeout=5)
+                hop = jump.open_channel('direct-tcpip', ('127.0.0.1', fixture.SSH_JUMP_TARGET_PORT), ('127.0.0.1', 0), timeout=5)
+                target = fixture.paramiko.Transport(hop)
+                clients.append(target)
+                target.start_client(timeout=5)
+                self.assertEqual(target.get_remote_server_key().get_base64(), config['server']['jumpTargetHostKeyPublicKey'])
+                target.auth_password(user, password)
+                shell = target.open_session(timeout=5); shell.get_pty(); shell.invoke_shell(); shell.settimeout(3)
+                data = b''
+                deadline = time.monotonic() + 3
+                while b'NETKIT_FIXTURE_READY' not in data and time.monotonic() < deadline:
+                    data += shell.recv(4096)
+                self.assertIn(b'NETKIT_FIXTURE_READY', data)
+                shell.sendall(b'netkit-check\r')
+                deadline = time.monotonic() + 3
+                while b'NETKIT_TEST_OK' not in data and time.monotonic() < deadline:
+                    data += shell.recv(4096)
+                self.assertIn(b'NETKIT_TEST_OK', data)
+                shell.close(); target.close(); jump.close(); clients.clear()
+                process.terminate(); process.wait(timeout=5)
+                text = output()
+                for marker in (f'SSH_DIRECT_TCPIP:{fixture.TCP_ECHO_PORT}', f'SSH_DIRECT_TCPIP:{fixture.SSH_JUMP_TARGET_PORT}',
+                               'SSH_DIRECT_TCPIP_DENIED', 'TCP_ECHO_BYTES:', 'SSH_COMMAND_OK'):
+                    self.assertIn(marker, text)
+                self.assertNotIn(password, text)
+        finally:
+            for client in clients:
+                client.close()
+            if process is not None and process.poll() is None:
+                process.terminate(); process.wait(timeout=5)
+            shutil.rmtree(directory)

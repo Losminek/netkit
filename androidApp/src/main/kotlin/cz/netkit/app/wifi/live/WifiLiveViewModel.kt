@@ -57,6 +57,15 @@ import cz.netkit.shared.wifi.usableBssid
 import cz.netkit.shared.wifi.validLiveDnsName
 import cz.netkit.shared.wifi.validLiveInternetTarget
 import cz.netkit.shared.wifi.validRssiDbm
+import cz.netkit.shared.wifi.WalkMarkResult
+import cz.netkit.shared.wifi.WalkRecorder
+import cz.netkit.shared.wifi.WalkStatus
+import cz.netkit.shared.wifi.WalkStopReason
+import cz.netkit.shared.wifi.WifiExportFormat
+import cz.netkit.shared.wifi.walkExportText
+import cz.netkit.app.wifi.ExportSession
+import cz.netkit.app.wifi.writeExportDocument
+import android.net.Uri
 import java.net.InetAddress
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
@@ -123,6 +132,8 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
     private val cellularMonitor = CellularMonitor(application)
     private val publicIpRepository = PublicIpRepository(application)
     private val hasTelephony = application.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    /** Network status widget snapshot (zadání 37): foreground values only, throttled by the service. */
+    private val netStatus = (application as? cz.netkit.app.wol.NetKitApplication)?.netStatus
     private val direct = Executor { it.run() }
 
     private val _state = MutableStateFlow(WifiLiveState())
@@ -184,6 +195,12 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
     /** Bumped by every lookup request; only the newest one may change the public IP state. */
     private var publicIpGeneration = 0
 
+    /** Zadání 38 §2.4: walk log, fed by [applyLink] and the gateway [latencyLoop]; memory only. */
+    private val walk = WalkRecorder()
+    private var walkUi = WalkUiState()
+    private var walkUiRevision = -1L
+    private val walkExport = ExportSession<Uri> { uri, text -> writeExportDocument(app, uri, text) }
+
     init {
         viewModelScope.launch {
             publicIpEnabled = withContext(Dispatchers.IO) { publicIpRepository.isLookupEnabled() }
@@ -199,6 +216,8 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
      */
     fun setActive(active: Boolean) {
         if (!active) {
+            // No background sampling: leaving the screen or the app ends a running walk log.
+            walk.stop(SystemClock.elapsedRealtime(), WalkStopReason.PAUSED)
             session?.cancel()
             session = null
             cellularJob?.cancel()
@@ -208,6 +227,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             publicIpGeneration++
             publicIpLoading = false
             snapshot = null
+            link = link?.copy(mlo = null)
             linkKnown = false
             activeKnown = false
             publish()
@@ -289,10 +309,19 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
 
     /** Switches the public IP lookup on or off (stored); off stops a running lookup and forgets the result. */
     fun setPublicIpLookup(enabled: Boolean) {
-        if (enabled == publicIpEnabled && publicIpSettingLoaded) return
+        if (!publicIpSettingLoaded || enabled == publicIpEnabled) return
         publicIpEnabled = enabled
-        publicIpSettingLoaded = true
-        viewModelScope.launch(Dispatchers.IO) { publicIpRepository.setLookupEnabled(enabled) }
+        // The preferences have loaded. apply() publishes to readers (including RDAP) now
+        // and queues persistence; rapid menu toggles retain their UI order.
+        publicIpRepository.setLookupEnabled(enabled)
+        // Zadání 37, revize kolo 1: the widget copy is deleted only after the setting is stored, so a
+        // snapshot write that checks privacy afterwards (under the same write lock) sees "off" too.
+        val status = netStatus
+        if (!enabled && status != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                try { status.clearPublicIp() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            }
+        }
         if (!enabled) {
             publicIpJob?.cancel()
             publicIpJob = null
@@ -300,6 +329,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             publicIpLoading = false
             publicIpInfo = null
             publicIpKey = null
+            // The widget keeps no copy once the lookup is off (zadání 37 §2.5): deleted above, after the setting.
         } else {
             requestPublicIp(force = false, settle = false)
         }
@@ -308,6 +338,9 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
 
     /** "Obnovit": looks the public IP up again on the current network, ignoring the cache. */
     fun refreshPublicIp() = requestPublicIp(force = true, settle = false)
+
+    /** Zadání 47: the active network as last reported, for the diagnostic report (main thread). */
+    internal fun activeNetworkForReport(): ActiveNetworkInfo? = activeNetwork
 
     /** Cache key of the current active network (type + SSID / data subscription, else the network handle). */
     private fun currentNetworkKey(): String? {
@@ -331,6 +364,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             if (info == null) { publicIpLoading = false; publish(); return@launch }
             if (!force) publicIpRepository.cached(key)?.let { cached ->
                 publicIpInfo = cached
+                offerWidgetPublicIp(cached)
                 publicIpLoading = false
                 publish()
                 return@launch
@@ -346,6 +380,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             }
             if (generation == publicIpGeneration) {
                 publicIpInfo = result
+                result?.let(::offerWidgetPublicIp)
                 publicIpLoading = false
                 publish()
             }
@@ -385,6 +420,58 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         return true
     }
 
+    // --- Walk log (zadání 38 §2.4) ------------------------------------------------------------
+
+    /** Starts a new walk log (discarding a previous one); only while sampling runs. */
+    fun startWalk() {
+        if (session?.isActive != true) return
+        walkExport.clear()
+        walk.start(SystemClock.elapsedRealtime(), System.currentTimeMillis())
+        publish()
+    }
+
+    fun stopWalk() {
+        walk.stop(SystemClock.elapsedRealtime(), WalkStopReason.USER)
+        publish()
+    }
+
+    /** Adds a place mark to the running walk log. */
+    fun markWalk(text: String): WalkMarkResult = walk.mark(SystemClock.elapsedRealtime(), text).also { publish() }
+
+    fun discardWalk() {
+        walk.clear()
+        walkExport.clear()
+        publish()
+    }
+
+    /** Serializes the finished walk log ([walkExportText]); false while recording or without data. */
+    fun prepareWalkExport(format: WifiExportFormat): Boolean =
+        walkExport.prepare(walkExportText(walk.snapshot(SystemClock.elapsedRealtime()), format)).also { publish() }
+
+    fun walkExportLaunchFailed() {
+        walkExport.launchFailed()
+        publish()
+    }
+
+    /** SAF result for the walk export; null = picker cancelled. */
+    fun saveWalkExport(uri: Uri?) {
+        viewModelScope.launch {
+            walkExport.save(uri)
+            publish()
+        }
+    }
+
+    private fun walkState(): WalkUiState {
+        val now = SystemClock.elapsedRealtime()
+        // The running summary's duration moves with time; recompute while recording, else on change only.
+        if (walk.revision != walkUiRevision || walk.status == WalkStatus.RECORDING || walkUi.exportNotice != walkExport.notice.value) {
+            walkUiRevision = walk.revision
+            val log = walk.snapshot(now)
+            walkUi = WalkUiState(log.status, log.startedElapsedMs, log.summary, walkExport.notice.value)
+        }
+        return walkUi
+    }
+
     /** Empties all series, statistics, roaming and chart events; sampling state and targets stay. */
     fun clear() {
         listOf(signal, rxLink, txLink, deviceRx, deviceTx, gateway, internet, dnsSeries, cellSignal).forEach { it.clear() }
@@ -409,12 +496,14 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
     // --- Loops (run on the main dispatcher; blocking work hops to IO) ---------------------------
 
     private suspend fun linkLoop() {
+        val mloReader = MloReader(wifiManager)
         while (true) {
             val started = SystemClock.elapsedRealtime()
             val current = snapshot
             val generation = clearGeneration
-            val reading = withContext(Dispatchers.IO) { readLink(current, started) }
+            val reading = withContext(Dispatchers.IO) { readLink(current, started, mloReader) }
             if (generation == clearGeneration) applyLink(started, reading)
+            offerWidgetLink(current, reading)
             publish()
             delay(liveTickDelayMs(started, SystemClock.elapsedRealtime()))
         }
@@ -458,6 +547,11 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
                     series.add(started, value)
                 }
                 if (gatewayProbe) gatewayStatus = status else internetStatus = status
+                if (gatewayProbe && status == LiveProbeStatus.OK && value != null)
+                    netStatus?.offerGateway(System.currentTimeMillis(), value)
+                if (gatewayProbe && (status == LiveProbeStatus.OK || status == LiveProbeStatus.LOST))
+                    // Completion time, not the probe start: a timeout is known only ~1 s later.
+                    walk.observeGateway(SystemClock.elapsedRealtime(), value, lost = status == LiveProbeStatus.LOST)
                 events.observeProbe(probe, started, target, lost = status == LiveProbeStatus.LOST)
                 publish()
             }
@@ -493,20 +587,20 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
     )
 
     /** Blocking: binder calls to WifiManager/LocationManager and TrafficStats. */
-    private fun readLink(current: WifiLinkSnapshot?, elapsedMs: Long): LinkReading {
+    private fun readLink(current: WifiLinkSnapshot?, elapsedMs: Long, mloReader: MloReader): LinkReading {
         val permissionMissing = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) !=
             PackageManager.PERMISSION_GRANTED
-        val locationDisabled = try {
-            !app.getSystemService(LocationManager::class.java).isLocationEnabled
-        } catch (_: Exception) { false }
+        val locationEnabled = try {
+            app.getSystemService(LocationManager::class.java).isLocationEnabled
+        } catch (_: Exception) { null }
         val link = current?.let { snap ->
-            try { liveLink(snap, elapsedMs) } catch (_: Exception) { null }
+            try { liveLink(snap, elapsedMs, mloReader, !permissionMissing && locationEnabled == true) } catch (_: Exception) { null }
         }
-        return LinkReading(link, TrafficStats.getTotalRxBytes(), TrafficStats.getTotalTxBytes(), permissionMissing, locationDisabled)
+        return LinkReading(link, TrafficStats.getTotalRxBytes(), TrafficStats.getTotalTxBytes(), permissionMissing, locationEnabled == false)
     }
 
     @Suppress("DEPRECATION") // connectionInfo: only source below API 31, fresher radio values above (see selectLiveRadioSource).
-    private fun liveLink(snap: WifiLinkSnapshot, elapsedMs: Long): LiveLink {
+    private fun liveLink(snap: WifiLinkSnapshot, elapsedMs: Long, mloReader: MloReader, locationAllowed: Boolean): LiveLink {
         val callbackInfo = snap.info
         val legacy: WifiInfo? = try { wifiManager.connectionInfo } catch (_: Exception) { null }
         val radio = when (selectLiveRadioSource(Build.VERSION.SDK_INT, callbackInfo != null, callbackInfo?.bssid,
@@ -532,6 +626,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             gatewayIpv4 = snap.gatewayIpv4,
             wifiStandard = (radio ?: identity)?.let(::liveWifiStandard),
             security = (radio ?: identity)?.let(::liveSecurity),
+            mlo = readLiveMlo(radio, callbackInfo) { info -> mloReader.read(info, locationAllowed, elapsedMs) },
         )
     }
 
@@ -577,6 +672,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         val roam = if (reading.link != null) roaming.observe(started, reading.link.bssid, reading.link.frequencyMhz)
         else roaming.observe(started, null, null)
         events.observeLink(started, reading.link?.bssid, reading.link?.channel, roam)
+        reading.link.let { l -> walk.sample(started, l?.rssiDbm, l?.bssid, l?.channel, l?.rxLinkMbps, l?.txLinkMbps, roam) }
         // The mobile gauge's SIM, sampled on the same 1 Hz timeline (the modem reports every few seconds).
         val sims = cellular?.sims.orEmpty()
         cellSignal.add(started, primaryDbm(primarySim(sims)?.signal)?.toDouble())
@@ -588,6 +684,25 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         val primed = meter.hasBaseline
         val rate = meter.next(started, bytes)
         if (primed || rate != null) series.add(started, rate)
+    }
+
+    /** Zadání 37: the link of this tick for the widget; no Wi-Fi network = "Bez Wi-Fi". SSID only if readable. */
+    private fun offerWidgetLink(current: WifiLinkSnapshot?, reading: LinkReading) {
+        val status = netStatus ?: return
+        val now = System.currentTimeMillis()
+        val link = reading.link
+        when {
+            link != null -> status.offerLink(now, link.frequencyMhz, link.rssiDbm, link.rxLinkMbps, link.txLinkMbps, link.ssid)
+            current == null && linkKnown && !monitorFailed -> status.offerNoWifi(now)
+        }
+    }
+
+    /** Zadání 37 §2.5: the public IP shown here (lookup enabled), timed when it was looked up. */
+    private fun offerWidgetPublicIp(info: PublicIpInfo) {
+        val address = info.v4?.address ?: info.v6?.address ?: return
+        if (!publicIpEnabled) return
+        val at = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - info.fetchedAtMs).coerceAtLeast(0)
+        netStatus?.offerPublicIp(at, address)
     }
 
     private class EchoResult(val status: LiveProbeStatus, val milliseconds: Double?)
@@ -693,6 +808,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
                 enabled = publicIpEnabled, settingLoaded = publicIpSettingLoaded, loading = publicIpLoading,
                 info = publicIpInfo.takeIf { publicIpKey != null && publicIpKey == currentNetworkKey() },
             ),
+            walk = walkState(),
         )
     }
 

@@ -1,5 +1,6 @@
 package cz.netkit.app.ssh
 
+import cz.netkit.app.backup.ConfigFile
 import android.content.Context
 import android.content.pm.PackageManager
 import android.security.keystore.KeyGenParameterSpec
@@ -61,7 +62,7 @@ fun InputStream.readBytesBounded(limit: Int): ByteArray {
 }
 
 class SshStore(private val file: File, private val ownerScope: CoroutineScope) {
-    constructor(context: Context, scope: CoroutineScope, file: File = context.filesDir.resolve("datastore/ssh.json")) : this(file, scope)
+    constructor(context: Context, scope: CoroutineScope, file: File = ConfigFile.SSH.resolve(context)) : this(file, scope)
     private val mutex = Mutex()
     private var job: Job? = null
     private var store: androidx.datastore.core.DataStore<SshData>? = null

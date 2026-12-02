@@ -127,7 +127,8 @@ class IosSshDomain {
     }
 
     fun planImport(current: SshData, imported: SshProfileImport, keyRef: String?, generateId: () -> String): IosSshPlanResult = try {
-        IosSshPlanResult(planSshProfileImport(current, imported, keyRef, generateId), null)
+        // The iOS transport connects only to the target: ProxyJump rows are skipped, never connected directly.
+        IosSshPlanResult(planSshProfileImport(current, imported, keyRef, supportsProxyJump = false, generateId = generateId), null)
     } catch (error: SshProfileImportException) { IosSshPlanResult(null, importFailure(error.reason)) }
 
     /** Stable categories only: never expose parser messages or document values to Swift UI. */

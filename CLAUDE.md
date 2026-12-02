@@ -14,7 +14,9 @@ Rozcestník, struktura a sestavení: [README.md](README.md).
 - UI texty patří do CS a EN resources; stav přes ViewModel a StateFlow.
 - Nové závislosti vyžadují ověření oficiální licence a zápis do
   `docs/zavislosti.md`; povoleny Apache-2.0, MIT a BSD.
-  Existující výjimky: ISC pouze pro jBCrypt přibalený v JSch a OFL-1.1 pro fonty.
+  Existující výjimky: ISC pouze pro jBCrypt přibalený v JSch, OFL-1.1 pro fonty a Unicode
+  License V3 pouze pro tabulku šířek znaků odvozenou z Unicode Character Database (D32;
+  atribuce v NOTICE, plné znění licence v Android assets a v iOS seznamu licencí).
 - Nová oprávnění zdůvodnit v `docs/bezpecnost.md`.
 - Ověřovat kontroly odpovídající změně; výsledek PASS/FAIL/NOT RUN
   vždy spojit se skutečným během. Emulátor nenahrazuje fyzický test.

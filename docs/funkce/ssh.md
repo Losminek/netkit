@@ -21,8 +21,12 @@ i UX; implementuje se poslední.
 
 - Port forwarding (local/remote/dynamic), SFTP/SCP, jump host/ProxyJump, agent forwarding,
   X11, mosh, Telnet, sériová konzole. Zapsat do roadmapy po M1.
+  *Doplněno zadáním 41 (2026-12-01):* local `-L`, dynamic `-D` (SOCKS5) a ProxyJump jsou
+  implementované (§10); `-R`, agent forwarding a X11 zůstávají mimo rozsah.
 - Foreground service je mimo M1. Podle rozhodnutí správce D-7 (2026-10-26) relace
   na pozadí přežívá nejvýše **5 minut**, pak se zavře; systém může proces ukončit dříve.
+  *Doplněno zadáním 42 (2026-12-02, D30):* s povolenými oznámeními drží relace služba na
+  popředí bez limitu; bez oznámení platí 5 minut (§11). SFTP prohlížeč je implementován; SCP ne.
 
 ## 3. Bezpečnostní požadavky
 
@@ -38,7 +42,7 @@ i UX; implementuje se poslední.
   automaticky bez Enter (ochrana před paste-jackingem — vícerádkové vložení potvrdit).
 - `FLAG_SECURE` v SSH je přepínatelný; podle D-3 výchozí release zapnuto, debug vypnuto.
   Na API 33+ se při stejné volbě vypne i náhled v přehledu aplikací.
-- Odemčení klíče biometrikou je M2.
+- Volitelný zámek SSH vyžaduje ověření uživatele při přístupu k chráněným funkcím (zadání 50, viz níže).
 
 ## 4. Technické volby (rozhodne implementátor po rešerši, zápis do `zavislosti.md`)
 
@@ -77,10 +81,10 @@ ani na správcově telefonu.
 | Klíče | Generování Ed25519, ECDSA P-256 a RSA 3072; import OpenSSH/PEM s passphrase; veřejný klíč lze zobrazit/kopírovat | Import RSA je konzervativně omezen také na nejméně 3072 bitů; privátní export není v UI |
 | Host key | SHA256 fingerprint, explicitní TOFU, atomické vložení nového klíče, přesné připnutí veřejného klíče pro `[host]:port` | Změněný klíč nelze přijmout v připojovacím dialogu. Po nezávislém ověření lze starý záznam explicitně zapomenout; tím se zavřou relace |
 | Autentizace | JSch password, publickey, keyboard-interactive; dialog identifikuje lokální profil a `uživatel@endpoint` odděleně od textu serveru | Interoperabilita vendorů a skutečného MFA zůstává fyzickému testu |
-| Terminál | Vlastní VT subset: kurzor, mazání, vkládání/mazání znaků a řádků, scroll region, alternativní obrazovka, základní SGR/256/truecolor; PTY resize s debounce, nastavení písma, max. 5000 řádků a 8 MiB kompaktní historie | **Není úplný xterm emulátor:** široké znaky, kombinující Unicode, DEC kreslicí znaková sada a nevyjmenované režimy nejsou implementované. `nano`/`top`/`htop` nelze prohlásit za správně vykreslené pouze z unit testů parseru |
+| Terminál | Vlastní parser podmnožiny xterm (zadání 43, oddíl „Terminál xterm-256color“ níže): `xterm-256color`, SGR 16/256/truecolor a atributy, alternativní obrazovka, scroll region, DECOM, vkládání/mazání znaků a řádků, široké a kombinující znaky, DEC čárová grafika, titulek OSC 0/2 (jen zobrazení), bracketed paste; PTY resize s debounce, nastavení písma, max. 5000 řádků a 8 MiB kompaktní historie | **Není úplný xterm:** myš, sixel/obrázky, OSC 52, dotazy na barvy/titulek, VT52, levý/pravý okraj (DECLRMM), dvojitá šířka/výška řádku a 8bitové C1 nejsou implementované; ZWJ emoji sekvence se kreslí po složkách. Skutečné `vim`/`htop`/`mc`/`tmux` ověřuje fyzický checklist |
 | Vstup | Přímý `InputConnection` bez lokálního echa; Enter, Backspace, Tab, Ctrl/Alt, DECCKM šipky, Home/End, PgUp/PgDn, Insert/Delete, F1–F12, Shift-Tab a Ctrl+šipky. Maskované pole „Text pro terminál“ zůstává jako rozbalitelná záloha | Nová přímá IME cesta musí projít instrumentací s reálným fokusem a viditelnou klávesnicí; interaktivní aplikace ověří správce |
 | Schránka | Výběr/kopírování a explicitní kopie výpisu; vložení nejprve do vstupního pole, potvrzení a nahrazení řídicích znaků/nových řádků mezerami | Vícerádkový skript nelze jedním vložením automaticky spustit; uživatel musí jednotlivé příkazy odeslat vědomě |
-| Relace | Nejvýše čtyři aktivní relace, zavření jednotlivě/všech, reconnect; standardní Android route včetně VPN; `NetworkCallback` upozorní na možnou ztrátu spojení | Pozadí max. 5 minut, bez foreground service; stav „nejspíš ztraceno“ je varování podle změny sítě, nikoli důkaz TCP disconnect |
+| Relace | Nejvýše čtyři aktivní relace, zavření jednotlivě/všech, reconnect; standardní Android route včetně VPN; `NetworkCallback` upozorní na možnou ztrátu spojení | Pozadí max. 5 minut bez oznámení; s oznámeními služba na popředí `specialUse` (zadání 42, §11); stav „nejspíš ztraceno“ je varování podle změny sítě, nikoli důkaz TCP disconnect |
 | Soukromí obrazovky | `FLAG_SECURE` + recents API33, no-learning/no-suggestions, bez ukládání vstupu do saved state | IME příznaky jsou žádost vůči klávesnici. Biometrika zůstává M2 |
 
 Vybráno `com.github.mwiede:jsch:2.28.0` s Bouncy Castle lightweight API pro moderní
@@ -283,8 +287,9 @@ Android exportuje `netkit-ssh-profiles.json`: `format: "netkit-ssh-profiles"`,
 iOS používá stejný formát se zdrojem `netkit-ios`; import přijímá oba zdroje.
 Každý profil obsahuje `alias`, `host`, `port`, `username`, `authentication`
 (`PASSWORD`, `KEY`, `INTERACTIVE`), `startupCommand` a `keepaliveSeconds`.
-Pořadí pole je pořadí v aplikaci. Import navíc přijímá volitelné `group` jako
-metadata náhledu; skupiny se v aplikaci neukládají.
+Pořadí pole odpovídá ručnímu pořadí SSH profilů. Export v2 přidá `group` jen u vyplněné skupiny.
+Import v1/v2 uloží dodanou skupinu a při chybějícím poli zachová skupinu existujícího profilu.
+Telnet, sériové profily a historie použití zůstávají v zařízení.
 
 Export neobsahuje lokální ID, `secretRef`, `keyRef`, klíče ani důvěru serverů.
 Obsahuje však cíle, uživatelská jména a startovací příkazy: před přenosem ověřte,
@@ -337,3 +342,190 @@ promítne se do exportu a nemění se běžnou editací profilu.
 
 Implementační a testovací důkazy jsou v reportu 32 (interní záznam);
 fyzické přijetí zůstává v checklistu správce.
+
+## 10. Produktivita: snippety, log relace, `-L`/`-D`, ProxyJump (zadání 41, 2026-12-01)
+
+**Snippety.** Globální seznam (nejvýše 100) s volitelným omezením na jeden profil: název
+(1–60 znaků), příkaz (jeden řádek, 1–4096 znaků, bez řídicích znaků včetně ESC a nového
+řádku) a volba „Odeslat Enter“. Správa je v kartě *Snippety* na seznamu profilů, panel
+v terminálu je vodorovný řádek nad přídavnými klávesami (nejdřív globální, pak snippety
+profilu). Odeslání jde stejnou omezenou frontou zápisu jako psaní. Snippet není tajemství:
+ukládá se nešifrovaně v `ssh.json` a exportuje se. Text se slovy typu `password`,
+`secret`, `community`, `token`, `psk`, `heslo` vyvolá před uložením varování s volbou
+„Uložit přesto“ (heuristika, neblokuje). Smazání profilu smaže i jeho snippety. Dvojice
+(název, rozsah) musí být jedinečná — editor duplicitu odmítne s vysvětlením (jinak by
+export selhal na `DUPLICATE_ALIAS`).
+
+**Log relace.** Menu relace → *Zaznamenávat do souboru*: nejdřív upozornění, že log může
+obsahovat citlivé údaje, potom systémový dialog pro vytvoření souboru (SAF, `text/plain`).
+Nikdy není zapnuté samo. Zapisuje se od okamžiku zapnutí: hlavička s názvem relace a
+časem začátku, čistý text výstupu, patička s časem konce (a důvodem, pokud log zastavil
+limit nebo přetečení). Filtr (`TerminalLogFilter`, `commonMain`) odstraní CSI/OSC/DCS,
+volby znakové sady a C1; CR, backspace, posun kurzoru vlevo/vpravo a mazání řádku
+aplikuje jako řádkový editor, takže editace v shellu a progress bary dají viditelný text.
+Celoobrazovkové programy (cursor addressing) se nerekonstruují, jejich text zůstane v
+pořadí příchodu. Zápis běží mimo hlavní vlákno přes frontu 512 bloků; když ji výstup
+předběhne, log se zastaví (hláška), paměť neroste. Limit 50 MiB včetně hlavičky a patičky,
+pak stop s hláškou. Log končí zastavením, koncem relace nebo zavřením záložky.
+
+**Local `-L`.** V profilu až 8 pravidel `místní port → host:port` (místní porty 1024–65535,
+navzájem různé). Naslouchání **jen 127.0.0.1** (literál, vlastní `LocalForwardServer`; JSch
+`setPortForwardingL` se nepoužívá, protože po EOF klienta kanál hned odpojí a zahodí odpověď)
+a jen po dobu relace; cílový host překládá SSH server. Stav pravidel
+je pod stavovým řádkem relace: *aktivní* s tlačítkem „Kopírovat 127.0.0.1:port“, nebo
+*port obsazený* / *chyba* — chyba jednoho pravidla neruší shell ani ostatní pravidla.
+Nejvýše 32 současně přesměrovaných klientů na relaci (klient nad limit se hned zavře, JSch
+pro něj neotevře kanál ani vlákno). Editor upozorní, že port je během relace dostupný všem
+aplikacím v telefonu. EOF jednoho směru jen polouzavře druhý (odpověď po EOF klienta dorazí).
+`-R` není.
+
+**Dynamic `-D`.** Volitelný SOCKS5 na 127.0.0.1:port, jen CONNECT, IPv4/IPv6/doména (doménu
+překládá SSH server). **Výchozí je přihlášení RFC 1929**: uživatel `netkit` a náhodné heslo
+(20 znaků, `SecureRandom`) nové pro každou relaci, jen v paměti a ve stavu UI (u relace se
+zobrazí a lze ho zkopírovat jako citlivý obsah schránky), nikam se neukládá. Volba „Bez
+přihlášení (nedoporučeno)“ v profilu je výslovná a s varováním. Parser (`Socks5`, `commonMain`) bere
+vstup jako nedůvěryhodný: doména 1–253 znaků jen `[A-Za-z0-9._-]`, port ≠ 0, typované
+odpovědi (07 nepodporovaný příkaz, 08 typ adresy, 05 když server cíl odmítne). Server
+nejvýše 32 souběžných klientů, handshake do 10 s, otevření kanálu do 15 s, vlastní vlákna
+(nezatěžují `Dispatchers.IO`); kanál se odpojí při jakémkoli selhání před předáním tunelu.
+
+**ProxyJump.** Profil může odkazovat na jiný profil jako jump host; řetěz nejvýše 3 skoky,
+cyklus i chybějící odkaz se odmítnou před jakýmkoli spojením (`resolveSshJumpChain`,
+chyba *Řetěz jump hostů je neplatný*). Výběr v editoru nabízí jen profily, které cyklus
+nevytvoří. Každý skok má vlastní instanci JSch, vlastní ověření klíče serveru proti
+`hostKeys` pro svůj endpoint (stejné TOFU/změněný klíč jako přímé spojení) a vlastní
+přihlášení; dialog ověření uvádí, pro který skok je (`jump · user@[host]:port → cíl`).
+Další skok vede přes `direct-tcpip` kanál předchozí relace (vlastní `Proxy` nad
+`getStreamForwarder`), takže host cíle překládá jump host jako u `ssh -J`. Keepalive
+běží na prvním (socketovém) skoku; vnitřní skoky nemají vlastní socket timeout.
+Startovací příkaz a forwardy patří jen cílovému profilu. Smazání profilu, který je jump
+hostem, upozorní na závislé profily; ty pak ztratí odkaz a připojují se přímo.
+
+**Výměnný formát.** Export v2 přidává volitelná pole: u profilu `proxyJump` (alias jiného
+profilu ze stejného souboru) a v kořeni `snippets` (`name`, `text`, `sendEnter`, volitelně
+`profile` = alias). Bez snippetů a jump hostů je soubor bajtově stejný jako dřív, takže
+ho přijme i starší verze aplikace; soubor s novými poli starší verze odmítne celý
+(`UNKNOWN_FIELD`, nic se nezapíše). Forwardy se neexportují (zůstávají v telefonu; import
+existujícího profilu je zachová). Import: `proxyJump` je povolený v1 (PC skript) i v2,
+`snippets` jen v2. Alias se hledá nejdřív v souboru, pak mezi jednoznačnými jmény profilů
+v telefonu; nenalezený, cyklus nebo řetěz delší než 3 skoky přesune řádek do
+„Přeskočené“ (PROXY_JUMP), i tranzitivně. Řádek bez `proxyJump` místní odkaz zachová.
+Snippety se slučují podle (název, profil); snippety přeskočeného profilu se vynechají.
+Nový nebo textově změněný snippet z importu má vždy `sendEnter = false` (Enter zapne uživatel
+ručně); stejný text zachová místní volbu. Náhled vypíše u každého snippetu nový text, u
+změněného „před → po“, a změnu existujícího snippetu je nutné výslovně potvrdit
+zaškrtnutím. Potvrzení importu přehrává všechna ID vygenerovaná v náhledu
+(`SshImportPlan.generatedIds`: nové profily včetně řádků přeskočených kvůli ProxyJump a
+nové snippety).
+Starý (legacy) export toleruje nová pole úložiště jen v jejich výchozí hodnotě.
+`tools/netkit_ssh_export.py` při exportu mapuje `ProxyJump` s jediným aliasem, který je
+sám exportovaný, na `proxyJump`; `a,b`, `user@host:port`, cyklus nebo delší řetěz zůstávají
+přeskočené s varováním. `install-pubkey` ProxyJump dál přeskakuje.
+
+iOS: sdílené modely a import/export jsou společné; UI pro snippety, log, forwardy a
+ProxyJump na iOS není (mimo rozsah). Po změně sdíleného SSH API spustí koordinátor
+workflow `iOS`. Důkazy: interní report 45.
+
+## 11. Relace na pozadí a SFTP (zadání 42, 2026-12-02)
+
+**Služba na popředí (`SshSessionService`, D30).** Typ `specialUse` (rozbor typů a zdroje:
+[bezpecnost.md § SSH na pozadí a SFTP](../bezpecnost.md)). Běží od první živé relace do poslední,
+jen s povolenými oznámeními; spojení dál vlastní `SshViewModel`, služba drží jen prioritu procesu
+a oznámení.
+
+- **Oznámení:** počet relací a názvy profilů (bez hostu/IP/uživatele), na zamčené obrazovce jen
+  „NetKit: relace terminálu běží“ (od 44 společné pro SSH, Telnet a USB); klepnutí otevře záložku SSH (whitelist cíl `ssh`), akce **Odpojit vše**
+  zavře všechny relace a služba skončí.
+- **Oprávnění `POST_NOTIFICATIONS`:** dotaz jednou při prvním připojení. Odmítnuto → relace na
+  pozadí končí po 5 minutách jako dřív a nad terminálem je varování s tlačítkem do nastavení
+  oznámení aplikace. Povolení později se projeví po návratu do aplikace.
+- **Konec relace = konec služby:** poslední zavřená relace, „Odpojit vše“, zavření aplikace z
+  přehledu posledních (aktivita končí) i zánik procesu.
+- Testovací hook: `NetKitApplication.sshBackgroundGraceMillis` (instrumentace zkracuje 5 min na 3 s).
+
+**SFTP prohlížeč.** Menu relace → **Soubory (SFTP)**: kanál `sftp` na stávající relaci (žádné nové
+přihlášení). Výpis (složky první, symlinky jako odkazy), navigace do složky/odkazu na složku a o
+úroveň výš, stažení do SAF, nahrání ze SAF, nová složka, přejmenování, smazání s potvrzením (složka jen
+prázdná, u odkazu jen odkaz). Průběh s velikostí, zrušení; přenos pokračuje na pozadí, dokud žije
+relace. Limit 2 GiB, výpis max. 5000 položek, jména s `/`, řídicími znaky nebo `.`/`..` se skryjí.
+
+- Cesty: zobrazený adresář je vždy odpověď serveru na `realpath`; `..` jde jen do `realpath`.
+- Nahrání a přejmenování nikdy nepřepíše existující položku: dočasný `.netkit-upload-*.part` +
+  `hardlink@openssh.com`, jinak čisté RENAME; server s `posix-rename@openssh.com` bez hardlinku
+  nahrání i přejmenování souboru odmítne (JSch by jinak poslal přepisující posix-rename). Zbytkový
+  případ u přejmenování složek: bezpecnost.md.
+- Zrušení zabere i u visícího serveru nebo poskytovatele SAF (po 2 s se kanál a stream zavřou), každá
+  operace má limit nečinnosti 30 s.
+- Jeden prohlížeč najednou (na vybrané relaci); zavření relace zavře i prohlížeč.
+- Mimo rozsah: SCP, synchronizace složek, editace souborů, přepsání existujícího souboru, iOS.
+
+Důkazy: interní report 46 (fáze `ssh-background`, `ssh-background-denied`,
+`ssh-sftp`, `ssh-forwards-panel`).
+
+## 12. Terminál xterm-256color (zadání 43, 2026-12-02)
+
+**Parser a buffer** (`shared/.../ssh/TerminalBuffer.kt`, `commonMain`, převezme i iOS) jsou napsané
+z veřejné specifikace xterm ctlseqs a ECMA-48 podle modelu DEC ANSI parseru (zdroje a data
+v [evidenci závislostí](../zavislosti.md#15-terminál-xterm-zadání-43-ověřeno-2026-12-02)); kód
+ConnectBotu ani Termuxu se nečetl. PTY hlásí `xterm-256color`, změna mřížky jde jako `window-change`.
+
+- **Podporováno:** SGR 0–9, 21–29, 30–37/90–97/40–47/100–107, 38/48 `;5;n`, `;2;r;g;b` i dvojtečkové
+  `38:2::r:g:b`; alternativní obrazovka `?47`/`?1047`/`?1049` (s DECSC/DECRC) bez scrollbacku;
+  DECSTBM, DECOM, IND/RI/NEL, IL/DL/ICH/DCH/ECH/EL/ED, IRM, REP, tabulátory (HTS/TBC/CHT/CBT),
+  DECSC/DECRC s atributy a znakovou sadou, DECCKM, DECAWM, DECTCEM, DECSTR, DECALN, DEC Special
+  Graphics (`ESC ( 0`, SO/SI), DSR/CPR, DA1/DA2. Mazání barví pozadí aktuální barvou (BCE).
+- **Široké znaky:** šířka podle Unicode 18.0 East Asian Width (W/F = 2 buňky), Mn/Me/Cf = 0
+  (připojí se k předchozí buňce, nejvýše 16 znaků). Široký znak se na pravém okraji nerozdělí;
+  přepsání poloviny vymaže i druhou. Tabulku generuje `tools/update_terminal_width.py`
+  z lokálních souborů UCD. Vykreslení: JetBrains Mono nemá CJK ani emoji, glyf ze záložního písma
+  nemá přesně dvě buňky, takže zbytek řádku za širokým znakem může být vodorovně mírně posunutý
+  (snímek `ssh-xterm-alt.png`); pozice v bufferu, kurzor a kopírování jsou správně. Přesné
+  zarovnání by vyžadovalo kreslení po buňkách (Canvas) — otevřený bod pro další řez.
+- **Titulek OSC 0/2:** jen zobrazení v hlavičce za názvem profilu v uvozovkách (název profilu
+  zůstává první, server se tak nevydává za jiný profil); řídicí a bidi znaky se odstraní, nejvýše
+  128 znaků. Titulek se nikdy neposílá zpět (`CSI 21 t` ignorováno).
+- **Bracketed paste (`?2004`)** obalí běžné odeslání ze záložního pole značkami
+  `ESC[200~ … ESC[201~`. Řídicí znaky včetně ESC a nových řádků se před odesláním nahradí mezerou.
+  Při zapnutém Ctrl nebo Alt odešle pole odpovídající klávesovou sekvenci i v režimu `?2004`.
+- **Limity a bezpečnost:** escape sekvence nejvýše 256 znaků (delší se zahodí bez účinku,
+  OSC/DCS se dočtou do ST/BEL), CAN/SUB ruší sekvenci, nejvýše 32 parametrů po 65535; neznámé
+  sekvence se tiše zahodí. OSC 52, dotazy na barvy, odkazy OSC 8, myš a obrázky se ignorují.
+- **Výkon:** buffer vrací pro nezměněný řádek stejnou instanci `TerminalRow`, Compose díky strong
+  skipping překresluje jen změněné řádky a řádek kurzoru; historie se kopíruje jen při změně.
+  Propustnost parseru měří `TerminalXtermTest.throughputOfTypicalAndRandomOutput` (10 MB).
+- **Paleta** (`TerminalPalette`): xterm 6×6×6 a šedá rampa, základních 16 barev laděných pro
+  tmavý povrch terminálu (kontrast ≥ 4,5:1, šedá 8 ≥ 3:1, test). Terminál je tmavý ve světlém
+  i tmavém režimu aplikace (design.md §2); dim = poloviční míchání s pozadím, hidden = barva pozadí.
+- **Klávesová lišta:** Esc/Tab/Ctrl/Alt/šipky/Enter/Backspace, rozšíření Home/End/PgUp/PgDn/
+  Insert/Delete/Shift-Tab/F1–F12 (beze změny proti zadání 41). Myš záměrně není.
+
+Ověření: `TerminalXtermTest` (JVM), emulátorová fáze `ssh-xterm` proti loopback fixture a fyzický
+checklist SSH43 v [testování](../testovani.md). iOS UI zatím nové atributy (dim/italic/underline,
+titulek) nekreslí; sdílené API zůstalo zpětně kompatibilní.
+
+## 13. Telnet a sériová konzole přes USB-OTG (Android, zadání 44)
+
+V záložce **Terminál** vytvoří tlačítko **SSH profil** stávající typ profilu. V nabídce **Další akce**
+lze přidat profil Telnet nebo sériové linky. Všechny relace sdílejí záložky, mřížku terminálu,
+klávesy, změny rozměru i akci „Odpojit vše“ v oznámení. Import a export „SSH profily“ pracuje s typem SSH.
+Služba na popředí (§11) je jedna pro všechny transporty, limit čtyř živých relací i pětiminutový limit
+bez oznámení platí stejně. SFTP prohlížeč (§11) je jen u SSH relace; Telnet ani sériová linka ho nenabízí.
+
+- **Telnet** standardně používá TCP/23. Klient přijímá vzdálené ECHO a SGA, místní SGA, NAWS a TTYPE.
+  Název terminálu je `xterm-256color`. Velikost okna se posílá po dohodě NAWS a při změně mřížky.
+  Obsah terminálu pochází z protistrany. Enter odesílá NVT CR LF. Přihlašovací údaje se zadávají do živé relace.
+- **Sériová linka** nabízí 1200–921600 Bd, 5–8 datových bitů, paritu None/Odd/Even/Mark/Space,
+  1/1,5/2 stop bity a řízení toku žádné nebo RTS/CTS. Dostupné kombinace určuje ovladač konkrétního čipu.
+  Chybu otevření uživatel uvidí v záložce relace. Presety pro Cisco/Huawei/Fortigate a MikroTik
+  obnovují celou konfiguraci na 9600 nebo 115200 Bd, 8N1, bez řízení toku.
+- Při připojení vyberte port podle VID/PID, čísla USB zařízení a portu převodníku. Odebrání kabelu
+  ukončí relaci, její výpis zůstane v záložce. Nabídka klávesnice obsahuje „Odeslat BREAK (250 ms)“.
+## 14. Připojený terminál na šířku (zadání 52)
+
+V připojené relaci dostane terminál na šířku prostor hlavní navigace i lišt relace. Přepočet řádků a sloupců po otočení a otevření IME používá rozměr výstupu a předává jej vzdálenému PTY. V nabídce u přímého vstupu otevře **Zobrazit relace a klávesy** přepínač relací, profily, snippety a speciální klávesy. Při sbaleném ovládání ho rozbalí také gesto **Zpět**. Další **Zpět** otevře dialog pro zavření relace. Přechodem na Profily se obnoví navigace a SSH spojení může běžet dál.
+
+## Zámek a seznam profilů na Androidu
+
+Přepínač **Zámek SSH** je v seznamu profilů u ochrany obrazovky. Zapnutí i vypnutí potvrzuje systém. Odemčení platí standardně pět minut od ověření. Uživatel může zvolit 0 až 15 minut. Při nule se ověřuje každý nový vstup do SSH a každá chráněná akce. Vypršení zakryje i otevřený terminál, dialog klíčů nebo SFTP. Běžící spojení může dál obsluhovat služba na pozadí. Připnutá zkratka po odemčení ukáže obvyklé potvrzení připojení.
+
+SSH, Telnet a USB konzole sdílejí seznam. Hledání odpovídá části aliasu, hostu, uživatelského jména nebo skupiny bez ohledu na velikost písmen. Skupina se nastavuje v editoru, maximum je 60 znaků. Ruční přesun vymění dvě zobrazené položky stejné skupiny. Abecední řazení a řazení podle posledního úspěšného připojení zachovávají uložené ruční pořadí. Nepoužité profily jsou v režimu podle použití poslední.

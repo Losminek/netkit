@@ -54,6 +54,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import cz.netkit.app.nav.AppShortcuts
+import cz.netkit.shared.nav.AppTarget
+import cz.netkit.shared.nav.AppRecordKind
+import cz.netkit.shared.wol.wolDeviceKey
+import cz.netkit.shared.wol.uniqueWolDevicesByKey
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -130,7 +141,7 @@ private val WOL_IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain", "t
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier) {
+fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightId: String? = null) {
     val controller = viewModel.controller
     val state by controller.state.collectAsStateWithLifecycle()
     val transferBusy by viewModel.transferBusy.collectAsStateWithLifecycle()
@@ -193,7 +204,23 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier) {
                     }
                 }))
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(Spacing.normal), verticalArrangement = Arrangement.spacedBy(Spacing.normal)) {
+            val listState = rememberLazyListState()
+            // Pinned shortcut or widget (zadání 36 §2.1): scroll to the device; waking still needs a tap.
+            LaunchedEffect(highlightId, state.loading, state.devices.size) {
+                val index = state.devices.indexOfFirst { it.id == highlightId }
+                if (index < 0 || state.loading || state.loadFailed) return@LaunchedEffect
+                val before = listOf(transferMessage != null, transferBusy, message == WolMessage.SAVE_FAILED, state.archivePath != null)
+                listState.animateScrollToItem(index + before.count { it })
+            }
+            val context = LocalContext.current
+            val uniqueKeys = remember(state.devices) { uniqueWolDevicesByKey(state.devices).keys }
+            fun canPin(device: WolDevice) = wolDeviceKey(device) in uniqueKeys &&
+                AppShortcuts.canPin(context, AppRecordKind.WOL_DEVICE, wolDeviceKey(device))
+            fun pin(device: WolDevice) {
+                if (!AppShortcuts.requestPin(context, AppTarget.WolDevice(wolDeviceKey(device)), device.name))
+                    Toast.makeText(context, R.string.shortcut_pin_failed, Toast.LENGTH_SHORT).show()
+            }
+            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(Spacing.normal), verticalArrangement = Arrangement.spacedBy(Spacing.normal)) {
                 transferMessage?.let { transfer -> item {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                         StatusBanner(stringResource(when (transfer) {
@@ -258,7 +285,8 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                     items(state.devices, key = { it.id }) { device ->
-                        DeviceCard(device, state.devices, sending = state.sendingDeviceId == device.id, probing = state.probingDeviceId == device.id,
+                        DeviceCard(device, state.devices, highlighted = device.id == highlightId,
+                            onPin = if (canPin(device)) ({ pin(device) }) else null, sending = state.sendingDeviceId == device.id, probing = state.probingDeviceId == device.id,
                             probe = state.probes[device.id], outcome = state.outcomes[device.id], manageEnabled = manageEnabled,
                             wakeEnabled = state.sendingDeviceId == null && state.probingDeviceId != device.id && !state.saving && !transferBusy,
                             onWake = { controller.wake(device.id) }, onCancel = controller::cancelWake,
@@ -369,18 +397,19 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun DeviceCard(
-    device: WolDevice, devices: List<WolDevice>, sending: Boolean, probing: Boolean, probe: WakeProbeStatus?, outcome: WolSendOutcome?,
+    device: WolDevice, devices: List<WolDevice>, highlighted: Boolean, onPin: (() -> Unit)?, sending: Boolean, probing: Boolean, probe: WakeProbeStatus?, outcome: WolSendOutcome?,
     manageEnabled: Boolean, wakeEnabled: Boolean, onWake: () -> Unit, onCancel: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
     onMove: (Int) -> Unit,
 ) {
     val colors = NetKitTheme.colors
     val state = wolState(sending, probing, probe, outcome, device.probePort)
-    Panel(Modifier.testTag("wol_device_${device.id}")) {
+    Panel(Modifier.testTag("wol_device_${device.id}")
+        .then(if (highlighted) Modifier.border(2.dp, colors.accent, NetKitShape.card) else Modifier)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(device.name, style = DeviceName, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(deviceAddressLine(device), style = NetKitType.label, color = colors.muted)
-                device.note?.let { Text(it, style = NetKitType.label, color = colors.dim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                device.note?.let { Text(it, style = NetKitType.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 StateTag(state, Modifier.padding(top = Spacing.small),
                     textModifier = if (outcome != null) Modifier.testTag("wol_status_${device.id}") else Modifier)
             }
@@ -402,6 +431,16 @@ private fun DeviceCard(
             IconButton(onClick = { onMove(1) }, enabled = manageEnabled && devices.last().id != device.id) {
                 Icon(NetKitIcons.ChevronRight, stringResource(R.string.wol_move_down), Modifier.size(20.dp).rotate(90f),
                     tint = if (manageEnabled && devices.last().id != device.id) colors.muted else colors.dim)
+            }
+            if (onPin != null) Box {
+                var menu by remember { mutableStateOf(false) }
+                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("wol_more_${device.id}")) {
+                    Icon(NetKitIcons.More, stringResource(R.string.shortcut_more_actions, device.name), tint = colors.muted)
+                }
+                WolMenu(expanded = menu, onDismiss = { menu = false }) {
+                    DropdownMenuItem(text = { MenuText(stringResource(R.string.shortcut_pin)) }, onClick = { menu = false; onPin() },
+                        modifier = Modifier.testTag("wol_pin_${device.id}"))
+                }
             }
         }
     }
@@ -475,6 +514,7 @@ private fun sendFailure(reason: SendFailure?) = when (reason) {
     SendFailure.CANCELLED -> R.string.send_cancelled
     SendFailure.NO_WIFI -> R.string.no_wifi
     SendFailure.NO_BROADCAST -> R.string.no_broadcast
+    SendFailure.SECURE_ON_UNAVAILABLE -> R.string.wol_secureon_unavailable
 }
 
 /**
@@ -589,6 +629,25 @@ private fun WolForm(
             DeviceTextField(draft.customTarget, { controller.updateDraft(draft.copy(customTarget = it)) }, R.string.custom_target, "custom_target", DeviceField.CUSTOM_TARGET in errors, saving)
         }
         item { DeviceTextField(draft.port, { controller.updateDraft(draft.copy(port = it)) }, R.string.device_port, "device_port", DeviceField.PORT in errors, saving, KeyboardType.Number) }
+        item { FormSection(R.string.wol_secureon_section) }
+        item { Text(stringResource(when {
+            draft.secureOnStored -> R.string.wol_secureon_stored
+            draft.secureOnStale -> R.string.wol_secureon_stale
+            else -> R.string.wol_secureon_hint
+        }), style = NetKitType.label, color = if (draft.secureOnStale) colors.warn else colors.muted) }
+        if (!draft.secureOnRemove) item {
+            DeviceTextField(draft.secureOn, { controller.updateDraft(draft.copy(secureOn = it.take(32))) }, R.string.wol_secureon_field, "device_secureon",
+                DeviceField.SECURE_ON in errors, saving, KeyboardType.Password, secret = true)
+        }
+        if (draft.secureOnStored || draft.secureOnStale) item { Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(NetKitShape.nested).testTag("device_secureon_remove")
+            .toggleable(value = draft.secureOnRemove, enabled = !saving, role = Role.Checkbox,
+                onValueChange = { controller.updateDraft(draft.copy(secureOnRemove = it, secureOn = "")) }).padding(horizontal = Spacing.tiny),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            Checkbox(checked = draft.secureOnRemove, onCheckedChange = null, enabled = !saving,
+                colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = colors.muted, checkmarkColor = colors.accentInk,
+                    disabledCheckedColor = colors.dim, disabledUncheckedColor = colors.dim))
+            Text(stringResource(R.string.wol_secureon_remove), Modifier.weight(1f), style = NetKitType.body, color = colors.text)
+        } }
         item { FormSection(R.string.wol_section_repeat) }
         item { DeviceTextField(draft.repeatCount, { controller.updateDraft(draft.copy(repeatCount = it)) }, R.string.wol_repeat_count, "repeat_count", DeviceField.REPEAT_COUNT in errors, saving, KeyboardType.Number) }
         item { DeviceTextField(draft.repeatIntervalMs, { controller.updateDraft(draft.copy(repeatIntervalMs = it)) }, R.string.wol_repeat_interval, "repeat_interval", DeviceField.REPEAT_INTERVAL in errors, saving, KeyboardType.Number) }
@@ -645,7 +704,7 @@ private val FieldMono = NetKitType.addressFor(FieldText)
 @Composable
 private fun DeviceTextField(
     value: String, change: (String) -> Unit, label: Int, tag: String, error: Boolean,
-    saving: Boolean, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true,
+    saving: Boolean, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, secret: Boolean = false,
 ) {
     val colors = NetKitTheme.colors
     OutlinedTextField(
@@ -653,6 +712,7 @@ private fun DeviceTextField(
         modifier = Modifier.fillMaxWidth().testTag(tag), enabled = !saving,
         singleLine = singleLine, isError = error,
         textStyle = if (tag in MONO_FIELDS) FieldMono else FieldText,
+        visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         shape = NetKitShape.nested,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.text, unfocusedTextColor = colors.text, disabledTextColor = colors.dim, errorTextColor = colors.text,
@@ -663,12 +723,13 @@ private fun DeviceTextField(
         ),
         supportingText = if (error) ({ Text(stringResource(when {
             tag == "device_mac" -> R.string.invalid_mac
+            tag == "device_secureon" -> R.string.wol_secureon_invalid
             tag == "device_name" && value.length > 100 -> R.string.name_too_long
             tag == "device_note" -> R.string.note_too_long
             (tag == "custom_target" || tag == "probe_host") && value.length > 253 -> R.string.host_too_long
             else -> R.string.invalid_value
         }), style = NetKitType.label) }) else null,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = if (secret) false else null),
     )
 }
 
@@ -685,6 +746,7 @@ private fun StatusMessage(message: WolMessage) {
             WolMessage.NO_WIFI -> R.string.no_wifi
             WolMessage.NO_BROADCAST -> R.string.no_broadcast
             WolMessage.SENT -> R.string.sent
+            WolMessage.SECURE_ON_UNAVAILABLE -> R.string.wol_secureon_unavailable
         }), if (message == WolMessage.SENT) StatusKind.INFO else StatusKind.ERROR)
     }
 }

@@ -9,6 +9,8 @@ jednotlivého licenčního ověření není tvrzení o novém sestavení celého
 
 - Závislosti jen s permisivní licencí (Apache-2.0, MIT, BSD-2/3). Copyleft (GPL, LGPL,
   AGPL, MPL a obdobné licence) vyžaduje výslovné rozhodnutí správce; do té doby nepřidávat.
+  Výjimka D32 (2026-12-02): data Unicode, tj. jen tabulka šířek znaků odvozená z UCD pod
+  Unicode License V3 (§15).
 - Evidovat každou **přímou** závislost v §2 s verzí, licencí z POM / LICENSE,
   veřejným zdrojem a datem ověření. Odkaz na poznámky k vydání sám o sobě licenci nedokládá.
 - Po přidání závislosti zkontrolovat celý vyřešený strom včetně tranzitivních knihoven,
@@ -31,6 +33,8 @@ a původní Gradle grafy v lokálním logu `artifacts/review-fixes/dependency-gr
 
 | Přímá závislost / plugin | Verze | Licence | Oficiální POM / LICENSE | Modul / účel | Přidal |
 |---|---:|---|---|---|---|
+| `androidx.biometric:biometric` | 1.1.0 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/biometric/biometric/1.1.0/biometric-1.1.0.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/biometric/biometric/maven-metadata.xml), [poznámky k vydání](https://developer.android.com/jetpack/androidx/releases/biometric) | Android, systémový zámek SSH (zadání 50) | 2026-12-02: nejnovější stabilní v `maven-metadata.xml`, licence z POM; detail v §18 |
+| `androidx.fragment:fragment` | 1.8.9 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/fragment/fragment/1.8.9/fragment-1.8.9.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/fragment/fragment/maven-metadata.xml) | Android, `FragmentActivity` pro `BiometricPrompt`; připnutí nad tranzitivní 1.2.5 | 2026-12-02, build-host; detail v §18 |
 | Gradle Wrapper | 8.11.1 | Apache-2.0 | [Gradle 8.11.1](https://docs.gradle.org/8.11.1/release-notes.html), [kompatibilita Javy](https://docs.gradle.org/8.11.1/userguide/compatibility.html#java), [licence Gradlu](https://github.com/gradle/gradle/blob/v8.11.1/LICENSE) | sestavení projektu | Codex, fáze A |
 | Android Gradle Plugin (`com.android.application`, `com.android.library`) | 8.9.2 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.9.2/gradle-8.9.2.pom), [kompatibilita AGP](https://developer.android.com/build/releases/about-agp) | sestavení Android aplikace a sdílené knihovny | Codex, fáze A |
 | Kotlin Android plugin (`org.jetbrains.kotlin.android`) | 2.2.20 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.2.20/kotlin-gradle-plugin-2.2.20.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | Kotlin v `androidApp` | Codex, fáze A |
@@ -647,3 +651,280 @@ Pravidla: NFKC, odstranění řídicích a neviditelných znaků (tabulátor, ze
 nejvýše 120 znaků; záznamy „Private“ a MA-L bloky „IEEE Registration Authority“ (kontejnery MA-M/MA-S)
 se vynechávají; prefix uvedený vícekrát (historická data IEEE) nese všechny různé názvy seřazené
 a spojené ` / `. Výstup je seřazený a deterministický; první řádek je komentář s datem a počty.
+
+### IPv4 ping s DF (ověřeno 2026-12-01)
+
+Android SDK poskytuje `Os.setsockoptInt`. Pro ICMP datagramový socket používáme úroveň
+`IPPROTO_IP`, volbu `IP_MTU_DISCOVER = 10` a podle přepínače DF hodnotu `IP_PMTUDISC_DO = 2` (zapnuto)
+nebo `IP_PMTUDISC_DONT = 0` (vypnuto, lze fragmentovat). Hodnoty
+odpovídají také souboru `usr/include/linux/in.h` v lokálním Android NDK. Schopnost
+nastavit DF ověřuje aplikace lokálně otevřením socketu bez odeslání paketu.
+[Android Os](https://developer.android.com/reference/android/system/Os#setsockoptInt(java.io.FileDescriptor,int,int,int)),
+[Linux UAPI in.h](https://github.com/torvalds/linux/blob/master/include/uapi/linux/in.h).
+
+### LAN rozšíření: IPv6, Info o síti, UDP sondy (zadání 39, ověřeno 2026-12-01)
+
+Žádná nová knihovna ani verze. Použitá Android API (minSdk 29):
+
+| API | Zdroj a poznámka |
+|---|---|
+| `OsConstants.IPPROTO_ICMPV6`, `AF_INET6`, `SOCK_DGRAM` | [OsConstants](https://developer.android.com/reference/android/system/OsConstants) (stránka konstantu uvádí; úroveň API v přehledu stránky nebyla ve staženém úseku, lint s minSdk 29 nehlásí NewApi). Neprivilegovaný ICMPv6 „ping“ socket ověřen na emulátoru API 35 (fáze `lan-v39`, ping `::1` a vlastní link-local). |
+| `LinkProperties.getDhcpServerAddress()` | [LinkProperties](https://developer.android.com/reference/android/net/LinkProperties#getDhcpServerAddress()) — „Added in API level 30“; na API 29 karta ukazuje „nedostupné“. |
+| `LinkProperties.getMtu()`, `getDomains()`, `getDnsServers()`, `getLinkAddresses()`, `getRoutes()` | [LinkProperties](https://developer.android.com/reference/android/net/LinkProperties); `getMtu` = „non-default MTU“, 0 = nenastaveno. |
+| `DnsResolver.query(Network, String, int nsType, int flags, …)` s `TYPE_A` / `TYPE_AAAA` | [DnsResolver](https://developer.android.com/reference/android/net/DnsResolver) (API 29, stejně jako stávající netypový dotaz). |
+| `Os.if_nametoindex`, `Inet6Address.getByAddress(String, byte[], int)` | [Os](https://developer.android.com/reference/android/system/Os), [Inet6Address](https://developer.android.com/reference/java/net/Inet6Address) — scope link-local cíle. |
+
+Protokoly (bez knihovny, vlastní ohraničené kodeky v `commonMain`): SNMPv2c GetRequest/Response
+(RFC 3416, BER podle X.690 jen definitní délky), NTPv4 klientský dotaz mode 3 (RFC 5905 §7.3),
+DNS `version.bind` CH TXT (třída CH = 3, RFC 1035), ICMPv6 echo 128/129 (RFC 4443).
+
+### Protokol iperf3
+
+Ověřeno 2026-12-01. NetKit má vlastní implementaci TCP klienta v Kotlinu a vlastní testovací server v Pythonu.
+Do aplikace se nepřidává knihovna, binárka ani nativní kód.
+
+| Zdroj popisu chování | Použití |
+|---|---|
+| [ESnet – The Iperf3 Protocol and State Machine](https://github.com/esnet/iperf/wiki/IperfProtocolStates) | Cookie na řídicím i datových spojeních, pořadí stavů, délka JSON v síťovém pořadí, směr výměny výsledků, IPERF_DONE po dokončení, CLIENT_TERMINATE při předčasném ukončení a SERVER_ERROR s dvojicí diagnostických čísel. |
+| [ESnet – Invoking iperf3](https://software.es.net/iperf/invoking.html) | TCP 5201, reverse, délka běhu a limit bit/s na každý paralelní stream. |
+| [Pozorování z odposlechu TCP řídicího kanálu](https://github.com/DmitryMaksakov/samsung-tv-iperf3/blob/main/docs/PROTOCOL.md) | Číselné stavy, pořadí ID streamů 1, 3, 4…, výsledková pole a nedostupné retransmise. Pozorování autora na několika verzích serveru vyžaduje místní interop ověření. |
+
+## RDAP pro ruční diagnostiku
+
+| Služba | Použití | Stav zdrojů |
+|---|---|---|
+| rdap.org a regionální registry (RIR) | HTTPS bootstrap pro veřejnou IPv4/IPv6 a ASN, následně registrační data z RIR | Ověřeno 2026-12-01 (build-host, Claude). **rdap.org** ([about.rdap.org](https://about.rdap.org/)): formát `https://rdap.org/<type>/<object>` (mj. `ip`, `autnum`); 302 s `Location` na autoritativní server registrovaný u IANA, 404 bez známého serveru, 400 nepodporovaný typ, 403 blokace za zneužití; limit Cloudflare 10 požadavků za 10 s, překročení HTTP 429; formální podmínky použití stránka neuvádí; služba vede agregované statistiky (síť /24 resp. /48, User-Agent, kód odpovědi, origin), jednotlivé dotazy podle provozovatele neloguje; provozuje soukromá osoba ve vlastním čase a nákladu. Ruční zkouška `curl` 2026-12-01: `ip/<IPv4 Google Public DNS>`, `ip/<IPv6 Google Public DNS>`, `autnum/15169` → 302 `https://rdap.arin.net/registry/…`, `ip/<IPv4 serveru RIPE NCC>` → 302 `https://rdap.db.ripe.net/ip/…`. **IANA bootstrap** (RFC 9224) staženo 2026-12-01 ([IPv4](https://data.iana.org/rdap/ipv4.json), publikace 2019-06-07; [IPv6](https://data.iana.org/rdap/ipv6.json), 2024-11-01; [ASN](https://data.iana.org/rdap/asn.json), 2026-06-01): HTTPS báze jen `rdap.arin.net/registry/`, `rdap.db.ripe.net/`, `rdap.apnic.net/`, `rdap.lacnic.net/rdap/`, `rdap.afrinic.net/rdap/` — shodné s whitelistem `rirHosts` v `DiagnosticLookup.kt`; ARIN a AFRINIC mají navíc `http://` varianty, které aplikace odmítá. |
+
+## NAT64 ve Web/TLS (ověřeno 2026-12-01)
+
+Od API 30 vrací `LinkProperties.getNat64Prefix()` překladový prefix konkrétní sítě, pokud je
+známý. Na API 29 sonda rozpoznává standardní prefix `64:ff9b::/96`. Umístění vložené IPv4
+odpovídá délkám prefixu /32, /40, /48, /56, /64 a /96.
+[Android LinkProperties](https://developer.android.com/reference/android/net/LinkProperties#getNat64Prefix()),
+[RFC 6052 §2.2](https://www.rfc-editor.org/rfc/rfc6052.html#section-2.2).
+
+## 11. WoL widget: Glance a WorkManager (zadání 36, ověřeno 2026-12-01)
+
+Přímé závislosti `androidApp` (katalog `glance`, `work`). Verze ověřeny v `maven-metadata.xml`
+Google Maven 2026-12-01, licence přečteny z oficiálních POM téhož dne, `minCompileSdk`
+z `META-INF/com/android/build/gradle/aar-metadata.properties` v AAR.
+
+| Přímá závislost | Verze | Licence | Zdroj | Účel |
+|---|---:|---|---|---|
+| `androidx.glance:glance-appwidget` | 1.2.0 (stabilní, vydáno 2026-08-26) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/glance/glance-appwidget/1.2.0/glance-appwidget-1.2.0.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/glance/glance-appwidget/maven-metadata.xml), [poznámky k vydání](https://developer.android.com/jetpack/androidx/releases/glance) | WoL widget na ploše (Compose pro RemoteViews); AAR `minCompileSdk=35`, AGP ≥ 8.6.0 |
+| `androidx.glance:glance-material3` | 1.2.0 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/glance/glance-material3/1.2.0/glance-material3-1.2.0.pom) | `ColorProviders(light, dark)` z tokenů aplikace (bez dynamických barev) |
+| `androidx.work:work-runtime-ktx` | 2.12.0 (nejnovější stabilní; metadata `lastUpdated` 2026-09-23) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/work/work-runtime-ktx/2.12.0/work-runtime-ktx-2.12.0.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/work/work-runtime-ktx/maven-metadata.xml) | připnutí nad tranzitivní 2.7.1 z Glance; `work-runtime` 2.12.0 AAR `minCompileSdk=35`, AGP ≥ 8.6.0 |
+
+Zamítnuto: Glance **1.3.0-alpha01/02** (alfa; AAR 1.3.0-alpha02 má `minCompileSdk=37`, AGP ≥ 9.1.0, ověřeno 2026-12-01);
+ponechat tranzitivní WorkManager **2.7.1** (stará větev, bez oprav posledních let); widget bez knihovny
+přes `RemoteViews` ručně (méně závislostí, ale vlastní layouty, stav a obsluha PendingIntentů pro
+každý stav — větší riziko chyb; rozhodnutí zadání 36 je Glance).
+
+Celkem přibylo v `debugRuntimeClasspath` 31 souřadnic (3 přímé výše a 28 tranzitivních níže), všechny jsou v
+[licenčním inventáři](project-license-inventory.tsv) a [evidenci POM](public-license-verification.tsv)
+se SHA-256 staženého POM. Při kontrole 2026-12-02 odpovídalo všech 31 otisků oficiálním POM v místní
+Gradle cache. Z nich 29 deklaruje Apache-2.0 a dvě přebalené varianty Protocol Buffers lite BSD-3-Clause.
+
+| Skupina | Artefakty a verze | Licence (POM) |
+|---|---|---|
+| `androidx.glance` | `glance`, `glance-appwidget-proto` 1.2.0 | Apache-2.0 |
+| `androidx.glance` | `glance-appwidget-external-protobuf` 1.2.0 | **BSD-3-Clause** (přebalený Protocol Buffers lite) |
+| `androidx.datastore` | `datastore`, `datastore-android`, `datastore-core-okio(-jvm)`, `datastore-preferences(-android)`, `datastore-preferences-core(-android)`, `datastore-preferences-proto` 1.1.7 | Apache-2.0 |
+| `androidx.datastore` | `datastore-preferences-external-protobuf` 1.1.7 | **BSD-3-Clause** (přebalený Protocol Buffers lite) |
+| `androidx.work` | `work-runtime` 2.12.0 | Apache-2.0 |
+| `androidx.room` | `room-common(-jvm)`, `room-runtime(-android)` 2.7.0 | Apache-2.0 |
+| `androidx.sqlite` | `sqlite(-android)`, `sqlite-framework(-android)` 2.5.0 | Apache-2.0 |
+| `androidx.lifecycle` | `lifecycle-livedata`, `lifecycle-livedata-core-ktx`, `lifecycle-service` 2.9.4 | Apache-2.0 |
+| ostatní AndroidX | `concurrent-futures-ktx` 1.1.0, `core-remoteviews` 1.1.0, `tracing-ktx` 1.2.0 | Apache-2.0 |
+
+DataStore Glance (1.0.0) projektová 1.1.7 přebije; stávající verze ostatních knihoven se nezměnily
+(porovnání vyřešených grafů `debugRuntimeClasspath` 133 a `debugUnitTestRuntimeClasspath` 141 souřadnic
+s inventářem). BSD-3-Clause je povolená licence (§1); text licence Protocol Buffers je přibalen
+v O aplikaci (`assets/licenses/protobuf-LICENSE.txt`, kopie [docs/licenses/protobuf-LICENSE.txt](licenses/protobuf-LICENSE.txt)
+z tagu [v29.3](https://github.com/protocolbuffers/protobuf/blob/v29.3/LICENSE), staženo 2026-12-01;
+AAR obsahuje stejný text bez řádku copyrightu) a v `NOTICE`.
+
+**Manifest:** WorkManager deklaruje `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` a `FOREGROUND_SERVICE`.
+*Zadání 42 (2026-12-02):* `FOREGROUND_SERVICE` už se neodebírá — je to vlastní oprávnění služby SSH
+relací (§14); odebrané zůstávají `WAKE_LOCK` a `RECEIVE_BOOT_COMPLETED`.
+NetKit nespouští práci na popředí ani po startu systému a Glance session worker je nepotřebuje
+(zdroje `work-runtime` 2.12.0: zámek probuzení jen v `Processor` pro foreground práci; Glance 1.2.0
+nepoužívá expedited práci ani `ForegroundInfo`), proto je hlavní manifest odebírá (`tools:node="remove"`),
+stejně jako exportovaný `DiagnosticsReceiver` (chráněný `DUMP`, jen diagnostika). Zůstávají
+exportované knihovní služby chráněné systémovým oprávněním: `SystemJobService` (`BIND_JOB_SERVICE`)
+a `GlanceRemoteViewsService` (`BIND_REMOTEVIEWS`); viz [bezpecnost.md](bezpecnost.md).
+Přijatý dopad odebraného `RECEIVE_BOOT_COMPLETED` (revize kolo 1): `RescheduleReceiver` WorkManageru
+po restartu telefonu nepřeplánuje čekající práci. Pro API 29–30 revize jiný problém nenašla; NetKit
+plánovanou práci nemá a Glance relaci vytvoří znovu při příští aktualizaci widgetu.
+
+**Ověření metadat:** `gradle/verification-metadata.xml` doplněn o SHA-256 41 nových komponent
+(`--write-verification-metadata sha256` nad kompilací debug/dev/unit/androidTest; do souboru převzaty
+jen nové komponenty, stávající záznamy a jejich původ beze změny), poté build
+`--dependency-verification strict testDebugUnitTest lintDebug assembleDebug` prošel.
+
+`ShortcutManagerCompat` / `ShortcutInfoCompat` / `IconCompat` (pinned zkratky) jsou z již přítomného
+`androidx.core:core` 1.15.0; `TileService` a `AppWidgetManager` jsou platformní API (API 24+ / 3+).
+
+## 12. Android API — zadání 38, Wi-Fi rozšíření (ověřeno 2026-12-01)
+
+Žádná nová knihovna, změna verze ani oprávnění. Serializace CSV/JSON používá stávající
+`kotlinx-serialization-json`; čas ISO 8601 UTC počítá vlastní funkce v `commonMain` (bez
+`kotlinx-datetime`).
+
+| API / chování | Použití a zdroj |
+|---|---|
+| `TelephonyManager.getNetworkCountryIso()` | [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager#getNetworkCountryIso()): API 1, bez oprávnění; vyžaduje `FEATURE_TELEPHONY_RADIO_ACCESS`, bez ní `UnsupportedOperationException`; vrací ISO-3166-1 alpha-2 malými písmeny nebo prázdný řetězec. Regionální poznámka 2,4 GHz; aplikace kontroluje `FEATURE_TELEPHONY` a výjimky zachytí. |
+| Kód země Wi-Fi v `WifiManager` | Veřejné API ho nemá: `javap` proti `platforms/android-35/android.jar` toolchainu nenašel žádnou metodu s `CountryCode` (2026-12-01), [reference WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager) ji neuvádí. |
+| `ActivityResultContracts.CreateDocument` / `ACTION_CREATE_DOCUMENT`, `DocumentsContract.deleteDocument` | Stejný vzor jako LAN export (zadání 27); bez oprávnění k úložišti. |
+
+## 13. Android API — zadání 46, systém a nastavení (ověřeno 2026-12-01)
+
+Žádná nová knihovna, změna verze ani oprávnění. Nastavení ukládá stávající `datastore-core`
+(JSON serializer jako u LAN nástrojů), jazyk framework `LocaleManager` bez AppCompat.
+
+| API / chování | Použití a zdroj |
+|---|---|
+| `androidResources { generateLocaleConfig = true }` + `res/resources.properties` (`unqualifiedResLocale`) | [App languages — automatic per-app language support](https://developer.android.com/guide/topics/resources/app-languages#auto-localeconfig) (2026-12-01): od AGP 8.1, `compileSdk` ≥ 33, výchozí locale tvaru `en-US`; ručně vytvořený `LocaleConfig` build pak odmítne. NetKit (AGP 8.9.2): `unqualifiedResLocale=cs`, vygenerováno `cs` + `en` (`build/generated/res/localeConfig/…`), sloučený manifest má `android:localeConfig` (kontrola v `ManifestExportsTest`). |
+| Výběr zdrojů při seznamu jazyků (Android 7+) | [Language and locale resolution](https://developer.android.com/guide/topics/resources/multilingual-support) (2026-12-02), tabulka 3: když první jazyk seznamu nemá shodu, systém zkouší další jazyk a jeho kvalifikované zdroje dřív než výchozí `values/`. NetKit má češtinu ve výchozích zdrojích, proto build generuje `values-cs` (`generate<Varianta>CzechLocaleStrings`, `docs/funkce/nastaveni.md`); chování pro `[cs,en_US]` ověřeno na emulátoru API 35 (report 51). Bez nové knihovny. |
+| `LocaleManager.setApplicationLocales` / `getApplicationLocales`, `LocaleList.getEmptyLocaleList()` | Tamtéž, § Implement using the Android framework APIs a § reset na systémový jazyk: API 33+, nastavení znovu vytvoří aktivitu; prázdný seznam = jazyk systému. Pod API 33 nic (bez AppCompat by zpětná kompatibilita vyžadovala vlastní úložiště a `attachBaseContext`; zadání ji nežádá). |
+| `Intent.ACTION_LOCALE_CHANGED` | Změna efektivního jazyka aplikace dorazí i přijímači deklarovanému v manifestu. NetKit obnoví texty obou widgetů a existujícího kanálu relací. [Android Intent, ověřeno 2026-12-02](https://developer.android.com/reference/android/content/Intent#ACTION_LOCALE_CHANGED) |
+| `Settings.ACTION_APP_LOCALE_SETTINGS` | [Settings reference](https://developer.android.com/reference/android/provider/Settings#ACTION_APP_LOCALE_SETTINGS): API 33+, data `package:<název>` otevře stránku jazyka dané aplikace (2026-12-01). Dokumentace u této akce chybějící aktivitu nezmiňuje; NetKit ji přesto zachytí (`ActivityNotFoundException`, upravené ROM). |
+| `android:enableOnBackInvokedCallback`, Compose `BackHandler` | [Predictive back gesture](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture) (2026-12-01): `OnBackPressedCallback` (AndroidX Activity 1.6+, NetKit 1.10.1) funguje dál; callbacky se vyhodnocují od posledně přidaného (vnitřní composable) k vnějšímu; od Androidu 15 systémové animace bez vývojářské volby. |
+| `View.setKeepScreenOn` | [View reference](https://developer.android.com/reference/android/view/View#KEEP_SCREEN_ON) (2026-12-01): „screen should remain on while the window containing this view is visible to the user“; dokumentace neuvádí žádné oprávnění (není to wake lock). Na emulátoru ověřeno příznakem `KEEP_SCREEN_ON` okna v `dumpsys window`. |
+| `SystemBarStyle.auto` / `ComponentActivity.enableEdgeToEdge(…)` | AndroidX Activity 1.10.1 (beze změny verze): ikony systémových lišt podle motivu aplikace, mřížky navigační lišty jako výchozí styl knihovny. |
+## 14. Android API a JSch — zadání 42, SSH na pozadí a SFTP (ověřeno 2026-12-02)
+
+Žádná nová knihovna ani změna verze. SFTP používá `ChannelSftp` z již přítomného
+`com.github.mwiede:jsch:2.28.0` (BSD-3-Clause, §2).
+
+| API / chování | Použití a zdroj |
+|---|---|
+| Typy služeb na popředí, `specialUse` + `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, oprávnění `FOREGROUND_SERVICE_SPECIAL_USE`, `startForeground(id, n, FOREGROUND_SERVICE_TYPE_SPECIAL_USE)` | [Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types) (přečteno 2026-12-02): `specialUse` „covers any valid foreground service use cases that aren't covered by the other types“, popis v `<property>` posuzuje Google Play; bez runtime předpokladu. Rozbor kandidátů v [bezpecnost.md](bezpecnost.md). |
+| Limit `dataSync` 6 h / 24 h (targetSdk 35) | [Android 15 behavior changes](https://developer.android.com/about/versions/15/behavior-changes-15#datasync-timeout) (přečteno 2026-12-02); důvod, proč ne `dataSync`. |
+| `ForegroundServiceStartNotAllowedException` (start z pozadí, API 31+) | Služba se startuje jen z viditelné aplikace; výjimka (podtřída `IllegalStateException`) se zachytí a platí limit 5 min. |
+| `POST_NOTIFICATIONS` (API 33+), `NotificationManagerCompat.areNotificationsEnabled`, `NotificationCompat.setPublicVersion`, `VISIBILITY_PRIVATE`, `FOREGROUND_SERVICE_IMMEDIATE` | `androidx.core` 1.15.0 (již v projektu); platformní API. |
+| `ContentResolver.openFileDescriptor(uri, mode, CancellationSignal)` | API 19; log relace (oprava kódu 41) ruší visící otevření dokumentu. |
+| JSch `ChannelSftp.rename` | Bajtkód 2.28.0 (`javap -c`, 2026-12-02): `sendRENAME` posílá `posix-rename@openssh.com` (přepisuje cíl), kdykoli ho server ve verzi SFTP nabídne s hodnotou „1“; jinak `SSH_FXP_RENAME`. Volba, jak to vypnout, neexistuje. |
+| JSch `ChannelSftp.hardlink`, `getExtension("hardlink@openssh.com")` | Totéž ověření: `hardlink@openssh.com` (OpenSSH, `link(2)` selže s EEXIST) — základ nahrání bez přepsání. Oba argumenty procházejí glob/unquote jako `rename`. |
+| JSch glob (`*`, `?`, `\`) | `rm`, `rmdir`, `ls`, `stat`, `lstat`, `get`, `put`, `rename`, `hardlink` cesty rozbalují; `mkdir` a `realpath` ne (ověřeno týmž `javap`). NetKit escapuje cesty pro rozbalující metody. |
+
+## Android API — zadání 53, detail mobilní buňky (ověřeno 2026-12-01)
+
+Žádná nová knihovna, změna verze ani oprávnění (D31). Zdroj: developer.android.com, staženo a čteno
+2026-12-01; tabulky pásem z 3GPP přes zdrojový přepis AOSP.
+
+| API / chování | Použití a zdroj |
+|---|---|
+| `TelephonyManager.requestCellInfoUpdate(Executor, CellInfoCallback)` | [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager#requestCellInfoUpdate(java.util.concurrent.Executor,%20android.telephony.TelephonyManager.CellInfoCallback)): API 29; „Requests all available cell information from the current subscription“; vyžaduje `ACCESS_FINE_LOCATION` a `FEATURE_TELEPHONY_RADIO_ACCESS` (jinak `UnsupportedOperationException`). Voláno na `createForSubscriptionId(subId)`, takže jedna SIM. |
+| `TelephonyManager.CellInfoCallback` | [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager.CellInfoCallback): API 29; `onCellInfo(List<CellInfo>)` (prázdný seznam = nic), `onError(int, Throwable)` s `ERROR_TIMEOUT` = 1, `ERROR_MODEM_ERROR` = 2. |
+| `TelephonyManager.getAllCellInfo()` | **Nepoužívá se.** [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager#getAllCellInfo()): „from all radios on the device“; aplikace s target API 29+ dostanou jen cache, obnova přes `requestCellInfoUpdate`, „updates will be rate-limited and are not guaranteed“. |
+| `CellInfo` | [Reference](https://developer.android.com/reference/android/telephony/CellInfo): `isRegistered()`, `getCellConnectionStatus()` (API 28; `CONNECTION_NONE` 0, `PRIMARY_SERVING` 1, `SECONDARY_SERVING` 2, `UNKNOWN` 0x7fffffff), `UNAVAILABLE` = 0x7fffffff, `UNAVAILABLE_LONG` = 0x7fffffffffffffff. |
+| `CellIdentityLte` | [Reference](https://developer.android.com/reference/android/telephony/CellIdentityLte): `getEarfcn` 18 bit (API 24), `getPci` 0..503, `getCi` 28 bit, `getTac` 16 bit, `getBandwidth` kHz bez rozsahu (API 28; validace 1400..20000 podle kanálů LTE TS 36.101 §5.6), `getBands` API 30. |
+| `CellIdentityNr` | [Reference](https://developer.android.com/reference/android/telephony/CellIdentityNr): API 29; `getNrarfcn` 0..3279165, `getPci` 0..1007, `getNci` 0..68719476735 nebo `UNAVAILABLE_LONG`, `getTac` 0..16777215, `getBands` API 30. |
+| `CellSignalStrengthLte.getTimingAdvance()` | [Reference](https://developer.android.com/reference/android/telephony/CellSignalStrengthLte#getTimingAdvance()): 0..1282, `UNAVAILABLE` bez RRC spojení. |
+| `CellSignalStrengthNr.getTimingAdvanceMicros()` | [Reference](https://developer.android.com/reference/android/telephony/CellSignalStrengthNr#getTimingAdvanceMicros()): API 34; přes název jde o surový index T_A (TS 38.213 §4.2) 0..3846; na API < 34 se nečte. |
+| Pásmo LTE z EARFCN | 3GPP TS 36.101 Table 5.7.3-1 (F_DL = F_DL_low + 0,1 × (N_DL − N_Offs-DL)); hodnoty shodné s AOSP `AccessNetworkConstants.EutranBandArfcnFrequency` a `AccessNetworkUtils.getOperatingBandForEarfcn` (android.googlesource.com, `platform/frameworks/base`, větev main, staženo 2026-12-01). SDL pásma 29, 32, 67, 69, 75, 76 doplněna z 36.101 (AOSP je vynechává); souvislost rozsahů s okolními pásmy ověřena. |
+| Pásmo NR z NR-ARFCN | 3GPP TS 38.104 §5.4.2: tabulky „NR-ARFCN parameters for the global frequency raster“ a „Applicable NR-ARFCN per operating band“ (FR1, FR2); rozsahy shodné s AOSP `AccessNetworkUtils.getOperatingBandForNrarfcn` (stejný zdroj a datum). Překryvy pásem řeší pořadí preference (n78 před n77, n1 před n65/n66, n20 před n28 před n14); takto odvozené víceznačné pásmo UI označí „(odhad)“, pásmo hlášené modemem (`getBands`) má přednost. |
+
+## 15. Terminál xterm (zadání 43, ověřeno 2026-12-02)
+
+Žádná nová knihovna. Parser je vlastní, napsaný z veřejných specifikací; GPL kód (ConnectBot,
+Termux) se nečetl ani nepřebíral.
+
+| Zdroj | Verze / stav | Použití | Ověřeno |
+|---|---|---|---|
+| [XTerm Control Sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html) (T. E. Dickey) | stránka pro xterm patch #413, datovaná 2026/12/01 | CSI/OSC/DEC private režimy, SGR včetně `38:2::r:g:b`, `?1049`, `?2004`, DA2, chování alternativní obrazovky | 2026-12-02 |
+| [ECMA-48](https://ecma-international.org/publications-and-standards/standards/ecma-48/) | 5th edition, June 1991 | struktura CSI (parametry, mezilehlé a koncové bajty), CAN/SUB, IL/DL/ICH/DCH/ECH, SGR 0–29 | 2026-12-02 |
+| [DEC ANSI parser](https://vt100.net/emu/dec_ansi_parser) (P. Williams, vt100.net) | veřejný popis stavového automatu | stavy ground/escape/CSI/CSI ignore/OSC/řetězce | 2026-12-02 |
+| Unicode UCD [`EastAsianWidth.txt`](https://www.unicode.org/Public/UCD/latest/ucd/EastAsianWidth.txt) | 18.0.0 (Date 2026-06-29), SHA-256 `a0cf29eacd00cfcaec4381c6b7c281685f18dbb4e7ff82b4076ccb342ca839aa` | W/F → 2 buňky (`TerminalWidth.kt`) | 2026-12-02 |
+| Unicode UCD [`extracted/DerivedGeneralCategory.txt`](https://www.unicode.org/Public/UCD/latest/ucd/extracted/DerivedGeneralCategory.txt) | 18.0.0 (Date 2026-06-29), SHA-256 `d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94` | Mn/Me/Cf → 0 buněk (mimo U+00AD) | 2026-12-02 |
+| [Unicode License V3](https://www.unicode.org/license.txt) | SHA-256 `e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96` | licence odvozené tabulky; text v `androidApp/src/main/assets/licenses/unicode-LICENSE.txt`, položka `unicode-data` v O aplikaci | 2026-12-02 |
+
+**Výjimka D32 (rozhodnutí správce 2026-12-02, [plán](plan.md)).** Unicode License V3 (SPDX
+`Unicode-3.0`, schválená OSI) je povolena jen pro tuto odvozenou tabulku. Splnění podmínek:
+atribuce s původem a odkazem na plné znění v kořenovém `NOTICE` a jeho kopii
+`androidApp/src/main/assets/licenses/NOTICE.txt`; plné znění v `unicode-LICENSE.txt` (assets,
+krátký úvod o původu a pak nezměněný text, ověřeno proti `https://www.unicode.org/license.txt`
+2026-12-02, SHA-256 výše) s položkou `unicode-data` v `components.json` (O aplikaci → Licence open
+source); upstream kopie `docs/licenses/unicode-LICENSE.txt`; iOS terminál používá tutéž tabulku ze
+`:shared`, proto je text licence i v `iosApp/NetKit/OpenSourceLicenses.txt`. Shodu hlídá
+`OssComponentsTest` (Android) a `NetKitTests.testPrivacyUrlsAndOfflineLicenses` (iOS). Tabulku obnoví
+`python3 -I tools/update_terminal_width.py EastAsianWidth.txt DerivedGeneralCategory.txt`
+z ručně stažených souborů (skript nic nestahuje); při obnově zapsat sem verzi, datum a SHA-256.
+Šířky serveru (glibc `wcwidth`) mohou u nejnovějších emoji zaostávat — pak se řádek může posunout
+o buňku; je to vlastnost kombinace verzí, ne chyba parseru.
+
+## 16. Telnet a ovladače USB konzole (zadání 44)
+
+| Součást | Verze a licence | Původ a ověření |
+|---|---|---|
+| usb-serial-for-android | 3.12.0, MIT. Pomocná třída HexDump z AOSP má Apache-2.0. | 2026-12-02, [tag](https://github.com/mik3y/usb-serial-for-android/releases/tag/3.12.0), [zdrojový strom](https://github.com/mik3y/usb-serial-for-android/tree/4cb9e82cdcfa095eb2fe0b0bea9605f50bd8e2f2), [licence](https://github.com/mik3y/usb-serial-for-android/blob/4cb9e82cdcfa095eb2fe0b0bea9605f50bd8e2f2/LICENSE.txt) |
+
+Tag odkazoval přímo na commit `4cb9e82cdcfa095eb2fe0b0bea9605f50bd8e2f2`. Při stažení přes GitHub
+Git Database API se pro každý převzatý soubor porovnal výstup `git hash-object` s SHA blobu ve stromě.
+Balíček `androidApp/src/main/java/com/hoho/android/usbserial` obsahuje pět ovladačů, společná rozhraní,
+základní port a pomocné třídy. Výběr ovladače volá přímo jejich veřejné tabulky VID/PID a CDC probe.
+Dvě změny importu v Ch34xSerialDriver a ProlificSerialDriver odkazují na vygenerovaný
+`cz.netkit.app.BuildConfig`. Licence je v `docs/licenses/usb-serial-for-android-LICENSE.txt`,
+v assets, O aplikaci i NOTICE. Gradle žádný USB artefakt nestahuje.
+
+Telnet je vlastní implementace. Ověřeno 2026-12-02 podle [RFC 854](https://www.rfc-editor.org/rfc/rfc854),
+[RFC 855](https://www.rfc-editor.org/rfc/rfc855), [RFC 1073](https://www.rfc-editor.org/rfc/rfc1073)
+a [RFC 1091](https://www.rfc-editor.org/rfc/rfc1091). Výčet USB zařízení, dočasné oprávnění a přístup
+k portu využívají [Android USB host API](https://developer.android.com/develop/connectivity/usb/host).
+## 17. Wi-Fi 7 MLO (zadání 52)
+
+Ověřeno 2026-12-02 v Android Developers a příkazem `javap -constants` nad `platforms/android-35/android.jar`. Implementace používá stávající Android SDK a Material 3.
+
+| Rozhraní | Použití |
+|---|---|
+| `WifiInfo.getAssociatedMloLinks()` | Od API 34 vrací linky asociované s aktuálním Wi-Fi 7 AP. Seznam přidružených rádií AP dostupný od API 33 může zahrnovat i další linky. [WifiInfo](https://developer.android.com/reference/android/net/wifi/WifiInfo#getAssociatedMloLinks()) |
+| `MloLink` | ID 0–15, pásmo, číslo kanálu a stav od API 33. RSSI od API 34. Ve veřejném SDK 35 chybí getter pro šířku. [MloLink](https://developer.android.com/reference/android/net/wifi/MloLink) |
+| `WifiInfo.getApMldMacAddress()` | Od API 33. Údaj podléhá lokalizační redakci, systém může vrátit `null`. NetKit používá stávající callback s `FLAG_INCLUDE_LOCATION_INFO` a kontroluje přesnou polohu i systémový přepínač. [WifiInfo](https://developer.android.com/reference/android/net/wifi/WifiInfo#getApMldMacAddress()) |
+| `ScanResult` | `getApMldMacAddress()` a `getApMloLinkId()` identifikují rádio v MLD. `frequency`, `timestamp` v µs od startu a `channelWidth` umožňují přiřadit čerstvou šířku hlášenou AP. [ScanResult](https://developer.android.com/reference/android/net/wifi/ScanResult) |
+| `WifiManager.getScanResults()` | Pro target NetKitu vyžaduje `ACCESS_WIFI_STATE`, `ACCESS_FINE_LOCATION` a zapnutou polohu. Čte poslední výsledky již provedených skenů. [Wi-Fi scanning permissions](https://developer.android.com/develop/connectivity/wifi/wifi-scan#permissions) |
+
+## 18. Zámek SSH: Biometric a Fragment (zadání 50, ověřeno 2026-12-02)
+
+Ověřeno na build-hostu 2026-12-02: verze z `maven-metadata.xml` Google Maven, licence z oficiálních POM
+téhož dne, `minCompileSdk` z `META-INF/com/android/build/gradle/aar-metadata.properties` v AAR.
+
+| Přímá závislost | Verze | Licence | Zdroj | Účel |
+|---|---:|---|---|---|
+| `androidx.biometric:biometric` | 1.1.0 (nejnovější stabilní; metadata `lastUpdated` 2026-11-18, novější jen 1.2.0-alpha05 a 1.4.0-rc01) | Apache-2.0 | [POM](https://dl.google.com/dl/android/maven2/androidx/biometric/biometric/1.1.0/biometric-1.1.0.pom) (SHA-256 `aeb69e76…bcaa9`), [metadata verzí](https://dl.google.com/android/maven2/androidx/biometric/biometric/maven-metadata.xml) | `BiometricPrompt` s `BIOMETRIC_STRONG or DEVICE_CREDENTIAL` (API 30+); AAR bez `minCompileSdk` |
+| `androidx.fragment:fragment` | 1.8.9 (poslední stabilní řady 1.8; nejnovější stabilní je 1.9.1) | Apache-2.0 | [POM](https://dl.google.com/dl/android/maven2/androidx/fragment/fragment/1.8.9/fragment-1.8.9.pom) (SHA-256 `8135a58b…afed36`), [metadata verzí](https://dl.google.com/android/maven2/androidx/fragment/fragment/maven-metadata.xml) | `MainActivity : FragmentActivity`; AAR `minCompileSdk=34` |
+
+**Proč připnutý Fragment:** Biometric 1.1.0 deklaruje `androidx.fragment:fragment:1.2.5`. Jeho
+`FragmentActivity.startActivityForResult(Intent, int, Bundle)` volá `checkForValidRequestCode` (ověřeno
+`javap -c` nad AAR 1.2.5) a odmítne kód nad 16 bitů. `ActivityResultRegistry` z Activity 1.10.1 generuje
+kódy `Random.nextInt(2147418112) + 65536` (ověřeno `javap -c`), takže by každý `rememberLauncherForActivityResult`
+(SAF exporty, výběr souborů, runtime oprávnění) v `MainActivity` skončil `IllegalArgumentException`.
+Fragment ≥ 1.3.0 kontrolu nemá. Zvolena 1.8.9: její závislosti (Activity 1.8.1, Lifecycle 2.6.1, Core KTX 1.2.0)
+přebijí projektové verze, vyřešený graf ostatních knihoven se nezmění.
+Zamítnuto: **1.9.1** (nejnovější stabilní) vytahuje Lifecycle 2.10.0 a Tracing 2.0.0, tedy povýšení Lifecycle
+pro celou aplikaci mimo rozsah zadání 50; ponechat **1.2.5** (pád ActivityResult API). Lint `GradleDependency`
+proto u `fragment` hlásí novější 1.9.1, stejně jako u připnutých `activity` a `lifecycle`.
+
+Nové tranzitivní artefakty v `debugRuntimeClasspath` a `debugUnitTestRuntimeClasspath` (11 souřadnic včetně
+obou přímých, všechny Apache-2.0 podle POM, doplněné do [licenčního inventáře](project-license-inventory.tsv)
+a [evidence POM](public-license-verification.tsv) se SHA-256 staženého POM):
+`androidx.appcompat:appcompat` a `appcompat-resources` 1.2.0 (runtime závislost Biometric 1.1.0),
+`androidx.cursoradapter:cursoradapter`, `customview`, `drawerlayout`, `loader`, `viewpager` 1.0.0,
+`androidx.vectordrawable:vectordrawable` a `vectordrawable-animated` 1.1.0. Vyřešený graf má 144 (runtime)
+a 152 (unit test) souřadnic; ostatní verze beze změny. V O aplikaci je přidána položka `androidx-fragment`,
+tranzitivní AndroidX kryje vzor `androidx.*`.
+
+**Manifest:** AAR Biometric deklaruje `USE_BIOMETRIC` a `USE_FINGERPRINT`; hlavní manifest odebírá
+`USE_FINGERPRINT` (`tools:node="remove"`, minSdk 29), viz [bezpecnost.md](bezpecnost.md#zámek-ssh).
+
+**Ověření metadat:** `--write-verification-metadata sha256 --dry-run help` (resoluce všech konfigurací);
+do `gradle/verification-metadata.xml` převzaty jen nové komponenty (22) a chybějící artefakt
+`lifecycle-viewmodel-2.9.4.aar` u existující komponenty; stávající záznamy a jejich původ beze změny.
+SHA-256 AAR `biometric-1.1.0.aar` a `fragment-1.8.9.aar` shodné s nezávisle staženými soubory
+(`270c7b7d…dfc1f`, `12de5b89…ac492`). Poté build `--dependency-verification strict testDebugUnitTest lintDebug
+assembleDebug assembleDebugAndroidTest` prošel.
+
+## 19. Konfigurační záloha (zadání 51, ověřeno 2026-12-02)
+
+Implementace používá platformní `javax.crypto` a stávající Kotlin serialization. Pro verzi 1
+bylo 2026-12-02 ověřeno doporučení 600 000 iterací PBKDF2-HMAC-SHA256. [OWASP Password Storage Cheat Sheet, PBKDF2](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2)

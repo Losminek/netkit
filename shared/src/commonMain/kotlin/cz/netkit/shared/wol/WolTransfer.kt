@@ -15,7 +15,7 @@ const val WOL_TRANSFER_LIMIT = 1_048_576
 private val transferJson = Json { encodeDefaults = true }
 enum class WolImportFailure { SIZE, UTF8, FORMAT, SCHEMA, UNKNOWN_FIELD, DUPLICATE_ID, INVALID_DEVICE }
 class WolImportException(val reason: WolImportFailure) : IllegalArgumentException(reason.name)
-private val importDeviceFields = setOf("id", "name", "mac", "targetMode", "customTarget", "port", "probeHost",
+private val importDeviceFields = setOf("id", "name", "mac", "targetMode", "customTarget", "port", "probeHost", "secureOnRequired",
     "probePort", "note", "createdAt", "updatedAt", "repeatCount", "repeatIntervalMs", "probeEnabled", "probeDelaySeconds")
 
 /** Untrusted imports never inherit the persisted-store grandfathering exception. */

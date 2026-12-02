@@ -48,6 +48,14 @@ import cz.netkit.shared.wifi.BSS_LOAD_ELEMENT_ID
 import cz.netkit.shared.wifi.BssLoad
 import cz.netkit.shared.wifi.WIFI_ELEMENT_MAX_BODY_LENGTH
 import cz.netkit.shared.wifi.parseBssLoad
+import cz.netkit.shared.wifi.PinChange
+import cz.netkit.shared.wifi.PinnedAccessPoint
+import cz.netkit.shared.wifi.WifiExportFormat
+import cz.netkit.shared.wifi.scanExportText
+import cz.netkit.shared.wifi.refreshPinnedAccessPoints
+import cz.netkit.shared.wifi.togglePinnedAccessPoint
+import cz.netkit.shared.wifi.unpinAccessPoint
+import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,6 +95,39 @@ class WifiViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun scanBudget(): WifiScanBudget = scanWindow.budget()
 
+    // --- Zadání 38: pins and scan export ------------------------------------------------------
+    private val _pins = MutableStateFlow<List<PinnedAccessPoint>>(emptyList())
+    /** APs pinned into the spectrum (by BSSID); memory only, kept across scans, lost on restart. */
+    val pins: StateFlow<List<PinnedAccessPoint>> = _pins.asStateFlow()
+    /** Scan captured when the picker opened; the picker result writes exactly this ([ExportSession]). */
+    private val scanExport = ExportSession<Uri> { uri, text -> writeExportDocument(app, uri, text) }
+    val exportNotice: StateFlow<ScanExportNotice?> = scanExport.notice
+
+    /** Pins or unpins [point]; see [togglePinnedAccessPoint] for the limit and anonymous APs. */
+    fun togglePin(point: AccessPoint): PinChange {
+        val update = togglePinnedAccessPoint(_pins.value, point)
+        _pins.value = update.pins
+        return update.change
+    }
+
+    /** Unpins by BSSID, also a pin missing from the last scan (it has no list row to toggle). */
+    fun unpin(bssid: String) { _pins.value = unpinAccessPoint(_pins.value, bssid) }
+
+    /** Serializes the current dataset for [format]; false when there is nothing to export. */
+    fun prepareScanExport(format: WifiExportFormat): Boolean =
+        scanExport.prepare(scanExportText(_state.value, format, System.currentTimeMillis(), SystemClock.elapsedRealtime()))
+
+    fun exportLaunchFailed() = scanExport.launchFailed()
+
+    /** SAF result: writes the prepared export to [uri]; null = the user cancelled the picker. */
+    fun saveScanExport(uri: Uri?) { viewModelScope.launch { scanExport.save(uri) } }
+
+    fun dismissExportNotice() = scanExport.dismiss()
+
+    private fun onScanPublished(points: List<AccessPoint>, confirmed: Boolean) {
+        if (confirmed) _pins.update { refreshPinnedAccessPoints(it, points) }
+    }
+
     /** Called by the Wi-Fi screen's STARTED block and explicitly at activity onStop. */
     fun setScreenActive(active: Boolean) {
         if (active && !passiveObserver.active) passiveAfterMs = SystemClock.elapsedRealtime()
@@ -119,6 +160,7 @@ class WifiViewModel(application: Application) : AndroidViewModel(application) {
                 passiveAfterMs = snapshot.receivedElapsedMs
                 _state.update { old -> publishScanResult(old, markPoints(snapshot.points, old.current?.bssid),
                     true, snapshot.receivedElapsedMs) }
+                onScanPublished(snapshot.points, snapshot.points.isNotEmpty())
                 appendHistory()
                 refreshCurrent()
             } catch (cancel: CancellationException) { throw cancel }
@@ -167,6 +209,11 @@ class WifiViewModel(application: Application) : AndroidViewModel(application) {
                 if (hasScanPermission()) readCurrent() else null
             }
             _state.update { old -> old.copy(current = current, accessPoints = markPoints(old.accessPoints, current?.bssid)) }
+            // Zadání 37: channel width of the connected AP for the network status widget (foreground scan only).
+            val frequency = current?.frequencyMhz
+            val width = current?.widthMhz
+            if (frequency != null && width != null)
+                (app as? cz.netkit.app.wol.NetKitApplication)?.netStatus?.offerWidth(System.currentTimeMillis(), frequency, width)
         }
     }
 
@@ -206,6 +253,7 @@ class WifiViewModel(application: Application) : AndroidViewModel(application) {
                 // Results appear before the up-to-four-second identity lookup finishes.
                 _state.update { old -> publishScanResult(old, markPoints(snapshot.points, old.current?.bssid),
                     snapshot.fresh, snapshot.receivedElapsedMs) }
+                onScanPublished(snapshot.points, snapshot.fresh && snapshot.points.isNotEmpty())
                 if (snapshot.fresh) appendHistory()
                 refreshCurrent()
 
@@ -488,3 +536,5 @@ class WifiViewModel(application: Application) : AndroidViewModel(application) {
         val points: List<AccessPoint>, val fresh: Boolean, val receivedElapsedMs: Long,
     )
 }
+
+typealias ScanExportNotice = ExportNotice

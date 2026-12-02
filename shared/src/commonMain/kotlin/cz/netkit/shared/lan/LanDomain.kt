@@ -1,6 +1,7 @@
 package cz.netkit.shared.lan
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -46,7 +47,7 @@ fun isLocalAddress(ip: String): Boolean {
 /** Whole range must be within one allowed block, not merely its first address. */
 fun requiresScanConfirmation(range: Ipv4Subnet, own: Ipv4Subnet?): Boolean = requiresTargetConfirmation(range, own)
 
-val commonPorts: List<Int> = listOf(7,9,13,21,22,23,25,37,53,79,80,81,88,110,111,113,119,123,135,137,138,139,143,161,179,389,427,443,445,465,500,512,513,514,515,548,554,587,631,636,873,902,989,990,993,995,1025,1080,1194,1433,1434,1521,1701,1723,1883,1900,2049,2082,2083,2086,2087,2181,2222,2375,2376,2483,2484,3000,3128,3268,3306,3389,3690,4369,5000,5001,5060,5222,5432,5672,5900,5985,5986,6379,6443,6667,7001,8000,8008,8080,8081,8088,8090,8443,8883,8888,9000,9090,9100,9200,9418,9999,10000,11211,27017)
+val commonPorts: List<Int> = listOf(7,9,13,21,22,23,25,37,53,79,80,81,88,110,111,113,119,123,135,137,138,139,143,161,179,389,427,443,445,465,500,512,513,514,515,548,554,587,631,636,830,873,902,989,990,993,995,1025,1080,1194,1433,1434,1521,1701,1723,1883,1900,2049,2082,2083,2086,2087,2181,2222,2375,2376,2483,2484,3000,3128,3268,3306,3389,3690,4369,5000,5001,5060,5222,5432,5672,5900,5985,5986,6379,6443,6667,7001,8000,8008,8080,8081,8088,8090,8291,8443,8728,8729,8883,8888,9000,9090,9100,9200,9418,9999,10000,10443,11211,27017)
 fun parsePorts(input: String, maximum: Int = 4096): List<Int>? {
     val result = mutableSetOf<Int>()
     for (piece in input.split(',')) {
@@ -60,7 +61,7 @@ fun parsePorts(input: String, maximum: Int = 4096): List<Int>? {
     }
     return result.sorted()
 }
-fun portService(port: Int): String = mapOf(21 to "FTP",22 to "SSH",23 to "Telnet",25 to "SMTP",53 to "DNS",80 to "HTTP",110 to "POP3",123 to "NTP",139 to "NetBIOS",143 to "IMAP",161 to "SNMP",389 to "LDAP",443 to "HTTPS",445 to "SMB",465 to "SMTPS",587 to "SMTP",631 to "IPP",636 to "LDAPS",873 to "rsync",993 to "IMAPS",995 to "POP3S",1883 to "MQTT",2049 to "NFS",2375 to "Docker",3306 to "MySQL",3389 to "RDP",5432 to "PostgreSQL",5900 to "VNC",6379 to "Redis",8080 to "HTTP-alt",8443 to "HTTPS-alt",9100 to "Printing")[port].orEmpty()
+fun portService(port: Int): String = mapOf(21 to "FTP",22 to "SSH",23 to "Telnet",25 to "SMTP",53 to "DNS",80 to "HTTP",110 to "POP3",123 to "NTP",139 to "NetBIOS",143 to "IMAP",161 to "SNMP",389 to "LDAP",443 to "HTTPS",445 to "SMB",465 to "SMTPS",587 to "SMTP",631 to "IPP",636 to "LDAPS",830 to "NETCONF",873 to "rsync",993 to "IMAPS",995 to "POP3S",1883 to "MQTT",2049 to "NFS",2375 to "Docker",3306 to "MySQL",3389 to "RDP",5432 to "PostgreSQL",5900 to "VNC",6379 to "Redis",8080 to "HTTP-alt",8291 to "Winbox",8443 to "HTTPS-alt",8728 to "RouterOS API",8729 to "RouterOS API-SSL",10443 to "HTTPS-alt",9100 to "Printing")[port].orEmpty()
 
 data class PingReply(val milliseconds: Double?, val hop: String? = null, val ttlExceeded: Boolean = false)
 /** Tolerates iputils/toybox text and malformed/unsupported output without claiming a reply. */
@@ -84,10 +85,27 @@ fun pingStatistics(samples: List<Double?>): PingStatistics {
         valid.minOrNull(), valid.takeIf { it.isNotEmpty() }?.average(), valid.maxOrNull(), differences.takeIf { it.isNotEmpty() }?.average())
 }
 @Serializable
-data class LanResult(val address: String, val name: String = "", val method: String = "", val milliseconds: Double? = null, val port: Int? = null, val detail: String = "", val sequence: Long? = null, val elapsedMs: Long? = null, val routeMayBeOutsideWifi: Boolean = false)
+data class LanResult(
+    val address: String,
+    val name: String = "",
+    val method: String = "",
+    val milliseconds: Double? = null,
+    val port: Int? = null,
+    val detail: String = "",
+    val sequence: Long? = null,
+    val elapsedMs: Long? = null,
+    val routeMayBeOutsideWifi: Boolean = false,
+    // Exports describe the failure in the existing detail column.
+    @Transient val dfTooLarge: Boolean = false,
+)
 enum class LanExport { TEXT, CSV, JSON }
 fun exportLan(results: List<LanResult>, format: LanExport): String {
-    val rows = results.map { row -> row.copy(milliseconds = row.milliseconds?.let { kotlin.math.round(it * 1000.0) / 1000.0 }) }
+    val rows = results.map { row ->
+        row.copy(
+            milliseconds = row.milliseconds?.let { kotlin.math.round(it * 1000.0) / 1000.0 },
+            detail = if (row.dfTooLarge) "Packet too large with DF set" else row.detail,
+        )
+    }
     return when(format) {
     LanExport.JSON -> Json { prettyPrint = true; encodeDefaults = true }.encodeToString(rows)
     LanExport.CSV -> "address,name,method,milliseconds,port,detail,sequence,elapsedMs,routeMayBeOutsideWifi\n" + rows.joinToString("\n") { row ->

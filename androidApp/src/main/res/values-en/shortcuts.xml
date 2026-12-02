@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_signal_short">Signal</string>
+    <string name="shortcut_signal_long">Wi-Fi signal (Overview)</string>
+    <string name="shortcut_spectrum_short">Spectrum</string>
+    <string name="shortcut_spectrum_long">Wi-Fi spectrum</string>
+    <string name="shortcut_ping_short">Ping</string>
+    <string name="shortcut_ping_long">Ping (Tools)</string>
+    <string name="shortcut_subnet_short">Subnets</string>
+    <string name="shortcut_subnet_long">Subnet calculator</string>
+    <string name="shortcut_pin">Add to home screen</string>
+    <string name="shortcut_more_actions">More actions: %1$s</string>
+    <string name="shortcut_disabled_wol">The device was deleted in NetKit</string>
+    <string name="shortcut_disabled_ssh">The profile was deleted in NetKit</string>
+    <string name="shortcut_pin_failed">The launcher refused to pin the shortcut</string>
+    <string name="tile_signal_label">Wi-Fi signal</string>
+</resources>

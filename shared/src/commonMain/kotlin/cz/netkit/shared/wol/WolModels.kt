@@ -22,6 +22,13 @@ data class WolDevice(
     val repeatIntervalMs: Int = 250,
     val probeEnabled: Boolean = false,
     val probeDelaySeconds: Int = 20,
+    /**
+     * The owner protected this device with a SecureOn password (zadání 39, revize 39/4). Not a secret:
+     * it only records that a password is required, independently of whether the encrypted store can
+     * produce it now. A wake of a device with the flag never goes out without its bound password.
+     * Cleared only by the owner's explicit "remove password".
+     */
+    val secureOnRequired: Boolean = false,
 )
 
 interface WifiNetworkHandle
@@ -44,7 +51,8 @@ interface WolDeviceStore {
 enum class StoreFailure { IO, CORRUPT, UNSUPPORTED_SCHEMA }
 class StoreReadException(val kind: StoreFailure, val schema: Int? = null, cause: Throwable? = null, val archivePath: String? = null) : Exception(kind.name, cause)
 data class StoreRecovery(val archivePath: String?, val devices: List<WolDevice>)
-enum class SendFailure { DNS, TIMEOUT, NETWORK_LOST, IO, CANCELLED, NO_WIFI, NO_BROADCAST }
+/** [SECURE_ON_UNAVAILABLE]: the device has a SecureOn password that cannot be used now; nothing was sent (revize 39/2). */
+enum class SendFailure { DNS, TIMEOUT, NETWORK_LOST, IO, CANCELLED, NO_WIFI, NO_BROADCAST, SECURE_ON_UNAVAILABLE }
 class PacketSendException(val reason: SendFailure, cause: Throwable? = null) : Exception(reason.name, cause)
 data class WolSendOutcome(val sent: Boolean, val reason: SendFailure?, val timestamp: Long)
 
@@ -63,11 +71,23 @@ data class WolDeviceDraft(
     val repeatIntervalMs: String = "250",
     val probeEnabled: Boolean = false,
     val probeDelaySeconds: String = "20",
-)
+    /** New SecureOn password as typed (zadání 39); empty = keep the stored one (or none). Never exported. */
+    val secureOn: String = "",
+    /** The device already has a stored SecureOn password (the value itself is never loaded into the draft). */
+    val secureOnStored: Boolean = false,
+    /** Remove the stored password on save. */
+    val secureOnRemove: Boolean = false,
+    /** A stored password belongs to another MAC/target/port of this ID; sending is blocked until it is entered again. */
+    val secureOnStale: Boolean = false,
+) {
+    /** The typed password must not leak through logs or crash reports. */
+    override fun toString(): String = "WolDeviceDraft(id=$id, name=$name, mac=$mac, targetMode=$targetMode, port=$port, " +
+        "secureOn=${if (secureOn.isEmpty()) "" else "***"}, secureOnStored=$secureOnStored, secureOnRemove=$secureOnRemove)"
+}
 
-enum class DeviceField { NAME, MAC, CUSTOM_TARGET, PORT, PROBE_HOST, PROBE_PORT, NOTE, REPEAT_COUNT, REPEAT_INTERVAL, PROBE_DELAY }
+enum class DeviceField { NAME, MAC, CUSTOM_TARGET, PORT, PROBE_HOST, PROBE_PORT, NOTE, REPEAT_COUNT, REPEAT_INTERVAL, PROBE_DELAY, SECURE_ON }
 data class DeviceValidation(val errors: Set<DeviceField>) { val isValid: Boolean get() = errors.isEmpty() }
-enum class WolMessage { LOAD_FAILED, SAVE_FAILED, SEND_FAILED, NO_WIFI, NO_BROADCAST, SENT }
+enum class WolMessage { LOAD_FAILED, SAVE_FAILED, SEND_FAILED, NO_WIFI, NO_BROADCAST, SENT, SECURE_ON_UNAVAILABLE }
 data class WolUiState(
     val devices: List<WolDevice> = emptyList(),
     val loading: Boolean = true,
@@ -87,5 +107,8 @@ data class WolUiState(
     val pendingImport: List<WolDevice>? = null,
     val skippedCount: Int = 0,
     val secureOnDropped: Int = 0,
-
+    /** Devices with a stored SecureOn password (IDs only; zadání 39). */
+    val secureOnIds: Set<String> = emptySet(),
+    /** The encrypted SecureOn store could not be read; devices may have a password that cannot be used now. */
+    val secureOnFailed: Boolean = false,
 )

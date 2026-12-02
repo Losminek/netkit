@@ -26,6 +26,17 @@ class TerminalInputTest {
         assertEquals("\u001bx", terminalTextSequence("x", alt = true))
         assertEquals("\u0000", terminalTextSequence(" ", control = true))
     }
+    @Test fun fallbackFieldEncodesModifiedKeysEvenInBracketedPasteMode() {
+        for (bracketed in listOf(false, true)) {
+            assertEquals("\u0003", terminalFallbackPayload("c", control = true, alt = false, bracketed = bracketed))
+            assertEquals("\u001bx", terminalFallbackPayload("x", control = false, alt = true, bracketed = bracketed))
+            assertEquals("\u001b\u0003", terminalFallbackPayload("c", control = true, alt = true, bracketed = bracketed))
+            assertEquals("", terminalFallbackPayload("", control = false, alt = true, bracketed = bracketed))
+        }
+        assertEquals("a b", terminalFallbackPayload("a\nb", control = false, alt = false, bracketed = false))
+        assertEquals("\u001b[200~a b\u001b[201~", terminalFallbackPayload("a\nb", control = false, alt = false, bracketed = true))
+    }
+
     @Test fun compactHistoryBudgetIncludesWorstCaseAlternatingStyles() {
         val buffer = TerminalBuffer(240, 2)
         val line = (0 until 240).joinToString("") { "\u001b[${30 + it % 8}mX" }

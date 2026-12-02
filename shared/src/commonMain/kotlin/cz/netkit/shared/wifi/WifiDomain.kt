@@ -122,13 +122,88 @@ fun classifySecurity(capabilities: String): WifiSecurity {
     }
 }
 
-/** Frequency occupancy is modelled as a symmetric channel-width interval. */
-fun occupiedFrequencySegments(ap: AccessPoint): List<OccupiedFrequencySegment> {
-    val centers = listOfNotNull(ap.centerFrequencyMhz ?: ap.frequencyMhz, ap.secondaryCenterFrequencyMhz)
+/** Where the centre of the (first) occupied segment of an AP comes from. */
+enum class BondingCenterSource {
+    /** 20 MHz or unknown width: the primary channel itself. */
+    PRIMARY,
+    /** Bonded width with a centre reported by the AP (`ScanResult.centerFreq0`). */
+    REPORTED,
+    /** Bonded width without a reported centre, derived from the fixed bonding raster. */
+    RASTER,
+    /**
+     * Bonded width without a reported centre and the raster is ambiguous (2.4 GHz primary 5–9,
+     * 6 GHz 320 MHz) or the primary lies outside it: only the primary 20 MHz is modelled.
+     */
+    UNKNOWN,
+}
+
+/** Occupied spectrum of one AP: segments (two for 80+80) and the source of the first centre. */
+data class OccupiedLayout(val segments: List<OccupiedFrequencySegment>, val centerSource: BondingCenterSource) {
+    /** Bonded width reported but its position is unknown; [segments] then cover only the primary 20 MHz. */
+    val centerUnknown: Boolean get() = centerSource == BondingCenterSource.UNKNOWN
+}
+
+/**
+ * Frequency occupancy, each segment a symmetric interval around its centre.
+ *
+ * Centre: the AP's `centerFrequencyMhz` always wins. Without it a bonded width (> 20 MHz) is
+ * placed by [bondingRasterCenterMhz]; when that is ambiguous the segment is only the primary
+ * 20 MHz and [OccupiedLayout.centerSource] is [BondingCenterSource.UNKNOWN] (never a guess on
+ * the wrong side of the primary channel). The 80+80 secondary centre is used as reported.
+ */
+fun occupiedLayout(ap: AccessPoint): OccupiedLayout {
     val segmentWidth = if (ap.is80Plus80) {
         (ap.widthMhz ?: 160).coerceAtLeast(40) / 2.0
     } else (ap.widthMhz ?: 20).coerceAtLeast(20).toDouble()
-    return centers.map { center -> OccupiedFrequencySegment(center - segmentWidth / 2, center + segmentWidth / 2) }
+    val reported = ap.centerFrequencyMhz
+    val raster = if (reported == null && segmentWidth > 20.0)
+        bondingRasterCenterMhz(ap.frequencyMhz, ap.band, segmentWidth.toInt()) else null
+    val (center, width, source) = when {
+        reported != null -> Triple(reported.toDouble(), segmentWidth,
+            if (segmentWidth > 20.0) BondingCenterSource.REPORTED else BondingCenterSource.PRIMARY)
+        segmentWidth <= 20.0 -> Triple(ap.frequencyMhz.toDouble(), segmentWidth, BondingCenterSource.PRIMARY)
+        raster != null -> Triple(raster, segmentWidth, BondingCenterSource.RASTER)
+        else -> Triple(ap.frequencyMhz.toDouble(), 20.0, BondingCenterSource.UNKNOWN)
+    }
+    val segments = listOf(OccupiedFrequencySegment(center - width / 2, center + width / 2)) +
+        listOfNotNull(ap.secondaryCenterFrequencyMhz).map { OccupiedFrequencySegment(it - segmentWidth / 2, it + segmentWidth / 2) }
+    return OccupiedLayout(segments, source)
+}
+
+fun occupiedFrequencySegments(ap: AccessPoint): List<OccupiedFrequencySegment> = occupiedLayout(ap).segments
+
+/** Shortcut for UI notes: bonded width reported without a centre that the raster can place. */
+fun bondingCenterUnknown(ap: AccessPoint): Boolean = occupiedLayout(ap).centerUnknown
+
+/**
+ * Centre frequency of a [widthMhz] bonded channel whose primary 20 MHz channel is at
+ * [primaryFrequencyMhz], when the global raster places it unambiguously; null otherwise.
+ *
+ * - 2.4 GHz 40 MHz: primary 1–4 → HT40+ (+10 MHz), 10–13 → HT40− (−10 MHz); 5–9 may be either,
+ *   14 cannot bond → null. Other widths → null.
+ * - 5 and 6 GHz: the fixed blocks of [recommendationChannels] (5 GHz 40: 36–40, 44–48, …;
+ *   80: 36–48, 52–64, 100–112, 116–128, 132–144, 149–161, 165–177; 160: 36–64, 100–128, 149–177;
+ *   6 GHz 40/80/160 blocks from channel 1). A primary outside every complete block, 6 GHz special
+ *   channel 2 and 320 MHz (two overlapping rasters) → null.
+ */
+fun bondingRasterCenterMhz(primaryFrequencyMhz: Int, band: WifiBand, widthMhz: Int): Double? {
+    val primary = channelForFrequency(primaryFrequencyMhz) ?: return null
+    val primaryCenter = frequencyForChannel(primary, band)?.takeIf { it == primaryFrequencyMhz.toDouble() } ?: return null
+    return when (band) {
+        WifiBand.GHZ_2_4 -> if (widthMhz != 40) null else when (primary) {
+            in 1..4 -> primaryCenter + 10
+            in 10..13 -> primaryCenter - 10
+            else -> null
+        }
+        WifiBand.GHZ_5, WifiBand.GHZ_6 -> {
+            if (widthMhz !in listOf(40, 80, 160) || (band == WifiBand.GHZ_6 && primary == 2)) return null
+            val halfSpan = 2 * (widthMhz / 20 - 1) // channel numbers from the block centre to its outer primaries
+            recommendationChannels(band, widthMhz).firstOrNull { centre ->
+                primary in (centre - halfSpan)..(centre + halfSpan) && (primary - (centre - halfSpan)) % 4 == 0
+            }?.let { frequencyForChannel(it, band) }
+        }
+        WifiBand.UNKNOWN -> null
+    }
 }
 
 fun overlapScore(candidateChannel: Int, band: WifiBand, networks: List<AccessPoint>, widthMhz: Int = 20): Double {
@@ -206,7 +281,10 @@ fun signalSampleForDataset(state: WifiAnalyzerState, bssid: String?, nowElapsedM
     return SignalSample(timestamp, point.rssiDbm)
 }
 
-/** Global candidate centers; device/country permission and DFS availability are not inferred. */
+/**
+ * Global candidate centers; device/country permission and DFS availability are not inferred.
+ * The bonded 5/6 GHz lists double as the fixed bonding raster of [bondingRasterCenterMhz].
+ */
 fun recommendationChannels(band: WifiBand, widthMhz: Int): List<Int> = when (band) {
     WifiBand.GHZ_2_4 -> if (widthMhz == 20) listOf(1, 6, 11) else emptyList()
     WifiBand.GHZ_5 -> when (widthMhz) {

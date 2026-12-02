@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Assignment 39: network info, IPv6 in tools, UDP probes, WoL SecureOn. -->
+<resources>
+    <string name="lan39_info_title">Network info</string>
+    <string name="lan39_info_expand">Show</string>
+    <string name="lan39_info_collapse">Hide</string>
+    <string name="lan39_info_interface">Interface</string>
+    <string name="lan39_info_ipv4">IPv4</string>
+    <string name="lan39_info_gateway">Gateway</string>
+    <string name="lan39_info_dns">DNS servers</string>
+    <string name="lan39_info_domains">Search domain</string>
+    <string name="lan39_info_dhcp">DHCP server</string>
+    <string name="lan39_info_mtu">Interface MTU</string>
+    <string name="lan39_info_ipv6_global">IPv6 global</string>
+    <string name="lan39_info_ipv6_ula">IPv6 ULA</string>
+    <string name="lan39_info_ipv6_link_local">IPv6 link-local</string>
+    <string name="lan39_info_none">none</string>
+    <string name="lan39_info_unknown">unknown</string>
+    <string name="lan39_info_dhcp_unavailable">unavailable (Android 11+)</string>
+    <string name="lan39_ipv6_trace_unsupported">Traceroute supports IPv4 only for now. Use ping or the port check for an IPv6 target.</string>
+    <string name="lan39_ipv6_mtu_unsupported">The MTU search (DF) exists for IPv4 only; IPv6 is not fragmented on the path.</string>
+    <string name="lan39_ipv6_zone_mismatch">The IPv6 zone (the interface after the percent sign) does not match the network used for the measurement. Omit the zone or enter the Wi-Fi interface.</string>
+    <string name="lan39_services_title">Services (UDP)</string>
+    <string name="lan39_services_hint">This host only: SNMP v2c (sysName, sysDescr), NTP and the DNS server version. Each probe at most 2 attempts of 1.5 s. Enter an SNMP community only for your own device; it is not stored and an empty field skips SNMP.</string>
+    <string name="lan39_snmp_community">SNMP community (optional)</string>
+    <string name="lan39_services_identify">Identify services</string>
+    <string name="lan39_services_running">Querying SNMP, NTP and DNS…</string>
+    <string name="lan39_services_cancelled">Cancelled.</string>
+    <string name="lan39_snmp">SNMP</string>
+    <string name="lan39_snmp_name">SNMP sysName</string>
+    <string name="lan39_snmp_descr">SNMP sysDescr</string>
+    <string name="lan39_snmp_skipped">skipped (no community)</string>
+    <string name="lan39_snmp_error">agent error (error-status %1$d)</string>
+    <string name="lan39_ntp">NTP</string>
+    <string name="lan39_ntp_value">stratum %1$d · %2$s</string>
+    <string name="lan39_ntp_kiss">kiss-o’-death %1$s</string>
+    <string name="lan39_ntp_unsynchronized">unsynchronized</string>
+    <string name="lan39_dns_version">DNS version (version.bind)</string>
+    <string name="lan39_dns_hidden">answers, version not disclosed (RCODE %1$d)</string>
+    <string name="lan39_dns_skipped">skipped (host is not a DNS server of this network and TCP 53 was not found)</string>
+    <string name="lan39_probe_no_reply">no reply</string>
+    <string name="lan39_probe_closed">port closed</string>
+    <string name="lan39_probe_invalid">invalid reply</string>
+    <string name="lan39_value_missing">—</string>
+</resources>

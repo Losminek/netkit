@@ -1,0 +1,24 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- a11y_ping_window_average: the window is only used when more probes were sent than kept, i.e. always 600 samples
+         (LanViewModel takeLast(600)), so one plural form is correct (integrace 2.0, lint PluralsCandidate). -->
+    <string name="a11y_ping_done">Ping complete. Replies: %1$d of %2$d.</string>
+    <string name="a11y_tcp_ping_done">TCP ping complete. Replies: %1$d of %2$d.</string>
+    <string name="a11y_ping_average">Average latency %1$.2f ms.</string>
+    <string name="a11y_ping_window_average" tools:ignore="PluralsCandidate">Average latency over the last %1$d probes: %2$.2f ms.</string>
+    <string name="a11y_trace_done">Traceroute complete. Hops probed: %1$d, responding: %2$d.</string>
+    <string name="a11y_ports_done">Port scan complete. Open ports: %1$d of %2$d.</string>
+    <string name="a11y_scan_done">Device scan complete. Devices found: %1$d.</string>
+    <string name="a11y_dns_done">DNS lookup complete. Addresses returned: %1$d.</string>
+    <string name="a11y_records_done">DNS record lookup complete. Result rows: %1$d.</string>
+    <string name="a11y_iperf_done">iperf3 test complete.</string>
+    <string name="a11y_speed_done">Speed test complete.</string>
+    <string name="a11y_speed_download">Download %1$.2f Mbit/s.</string>
+    <string name="a11y_speed_upload">Upload %1$.2f Mbit/s.</string>
+    <string name="a11y_scanning">Device scan in progress.</string>
+    <string name="a11y_ping_running">Ping in progress.</string>
+    <string name="a11y_ports_running">Port scan in progress.</string>
+    <string name="a11y_series">%1$s. Minimum %2$s, maximum %3$s. Last value in the window: %4$s.</string>
+    <string name="a11y_no_samples">%1$s. No samples.</string>
+    <string name="a11y_missing">unavailable</string>
+    <string name="a11y_strongest">Strongest access point: %1$s, channel %2$d, %3$d dBm.</string>
+</resources>

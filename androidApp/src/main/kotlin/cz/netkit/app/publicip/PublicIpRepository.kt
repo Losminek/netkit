@@ -67,8 +67,13 @@ private const val KEY_LOOKUP_ENABLED = "public_ip.enabled"
  * - Setting "look up the public IP" (default on) in the app-private SharedPreferences file
  *   `overview`, excluded from backups like every other app file. Off clears the cache.
  *
- * Disk access ([isLookupEnabled], [setLookupEnabled]) belongs off the main thread.
+ * Read [isLookupEnabled] off the main thread before enabling the toggle. [setLookupEnabled]
+ * uses apply() on the loaded preferences, making the new gate visible before returning.
  */
+/** The stored "look up the public IP" setting without creating a repository (widget snapshot, zadání 37). Disk read. */
+internal fun publicIpLookupEnabled(context: Context): Boolean =
+    context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(KEY_LOOKUP_ENABLED, true)
+
 internal class PublicIpRepository(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val userAgent = "NetKit/${BuildConfig.VERSION_NAME} (Android)"

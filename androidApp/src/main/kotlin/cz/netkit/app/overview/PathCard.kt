@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.Tag
 import cz.netkit.app.ui.Tone
+import cz.netkit.app.ui.copyOnLongPress
 import cz.netkit.app.ui.motion.rememberBreathing
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
@@ -48,9 +49,9 @@ private val NodeGap = Spacing.small
 /** Font scale from which the nodes always stack (docs/design.md §4, large text). */
 private const val STACK_FONT_SCALE = 1.3f
 
-/** One text line under a node title: a machine value in mono ([mono]) or a dim sans hint. */
+/** One text line under a node title: a machine value in mono ([mono]) or a muted sans label. */
 @Immutable
-internal data class PathLine(val text: String, val mono: Boolean, val dim: Boolean = false)
+internal data class PathLine(val text: String, val mono: Boolean)
 
 /**
  * One node of the path card. [lines] are never ellipsized; [tag] is an optional state tag
@@ -63,6 +64,9 @@ internal data class PathNode(
     val lines: List<PathLine>,
     val tag: Pair<String, Tone>? = null,
     val testTag: String,
+    /** Zadání 47: a long press on the node copies this value; [copySensitive] marks the clip sensitive (API 33+). */
+    val copyValue: String? = null,
+    val copySensitive: Boolean = false,
 )
 
 /**
@@ -116,7 +120,7 @@ private fun SideBySideNodes(nodes: List<PathNode>, live: Boolean, firstLinkBroke
         horizontalArrangement = Arrangement.spacedBy(NodeGap),
     ) {
         nodes.forEach { node ->
-            Column(Modifier.weight(1f).testTag(node.testTag).semantics(mergeDescendants = true) {},
+            Column(Modifier.weight(1f).testTag(node.testTag).copyOnLongPress(node.copyValue, node.copySensitive).semantics(mergeDescendants = true) {},
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
                 NodeIconTile(node.icon)
                 NodeTexts(node, centered = true)
@@ -135,7 +139,7 @@ private fun StackedNodes(nodes: List<PathNode>, live: Boolean, firstLinkBroken: 
     Layout(
         content = {
             nodes.forEach { node ->
-                Row(Modifier.fillMaxWidth().testTag(node.testTag).semantics(mergeDescendants = true) {},
+                Row(Modifier.fillMaxWidth().testTag(node.testTag).copyOnLongPress(node.copyValue, node.copySensitive).semantics(mergeDescendants = true) {},
                     horizontalArrangement = Arrangement.spacedBy(Spacing.medium), verticalAlignment = Alignment.Top) {
                     NodeIconTile(node.icon)
                     Box(Modifier.weight(1f)) { NodeTexts(node, centered = false) }
@@ -193,7 +197,7 @@ private fun NodeTexts(node: PathNode, centered: Boolean) {
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(node.title, style = NetKitType.body.copy(fontWeight = FontWeight.SemiBold), color = colors.text, textAlign = align)
         node.lines.forEach { line ->
-            Text(line.text, style = lineStyle(line), color = if (line.dim) colors.dim else if (line.mono) colors.text else colors.muted,
+            Text(line.text, style = lineStyle(line), color = if (line.mono) colors.text else colors.muted,
                 textAlign = align)
         }
         node.tag?.let { (text, tone) -> Tag(text, tone, dot = tone != Tone.NEUTRAL) }

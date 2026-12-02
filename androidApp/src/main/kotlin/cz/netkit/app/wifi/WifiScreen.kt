@@ -10,6 +10,9 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -50,6 +53,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import cz.netkit.app.ui.chart.seriesDescription
 import cz.netkit.app.R
 import cz.netkit.app.ui.*
 import cz.netkit.app.ui.motion.MotionToken
@@ -90,6 +95,14 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val scanStarts by viewModel.scanStarts.collectAsStateWithLifecycle()
+    val pins by viewModel.pins.collectAsStateWithLifecycle()
+    val exportNotice by viewModel.exportNotice.collectAsStateWithLifecycle()
+    // Zadání 38: ESS grouping (all bands), expanded groups, scan export dialog, country code.
+    var grouped by rememberSaveable { mutableStateOf(false) }
+    var expandedGroups by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var exportOpen by rememberSaveable { mutableStateOf(false) }
+    var countryCode by remember { mutableStateOf<String?>(null) }
+    val launchScanExport = rememberExportLauncher(viewModel::saveScanExport)
     // null = automatic: the connected AP's band, else 2.4 GHz.
     var selectedBand by rememberSaveable { mutableStateOf<WifiBand?>(null) }
     var sort by rememberSaveable { mutableStateOf(WifiSort.SIGNAL) }
@@ -119,6 +132,7 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
             try {
                 refreshIssue()
                 viewModel.refreshCurrent()
+                countryCode = networkCountryIso(context)
                 while (isActive) {
                     elapsedNow = SystemClock.elapsedRealtime()
                     delay(1_000L)
@@ -130,9 +144,16 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
     val connectedBand = (state.accessPoints.firstOrNull { it.isCurrent }?.band
         ?: state.current?.frequencyMhz?.let(::bandForFrequency))?.takeIf { it != WifiBand.UNKNOWN }
     val band = selectedBand ?: connectedBand ?: WifiBand.GHZ_2_4
-    val visible = remember(state.accessPoints, band, sort, query) { sortedAccessPoints(state.accessPoints, band, sort, query) }
+    // Grouped by SSID the list spans all bands: one ESS usually has radios in several bands.
+    val visible = remember(state.accessPoints, band, sort, query, grouped) {
+        sortedAccessPoints(state.accessPoints, if (grouped) null else band, sort, query)
+    }
+    val entries = remember(visible, sort, grouped) { if (grouped) essListEntries(visible, sort) else null }
     val spectrum = remember(state.accessPoints, band) { bandSpectrum(state.accessPoints, band) }
-    val drawn = remember(spectrum) { spectrum?.let { spectrumDrawnTraces(it.traces) }.orEmpty() }
+    val selection = remember(spectrum, pins, band, state.accessPoints) {
+        spectrum?.let { spectrumSelection(it.traces, pins, band, state.accessPoints) }
+    }
+    val drawn = selection?.drawn.orEmpty()
     val palette = wifiChartPalette(NetKitTheme.colors)
     val seriesByKey = remember(drawn, palette) { drawn.mapIndexed { index, trace -> trace.key to Color(palette.series[index]) }.toMap() }
     val datasetAge = wifiDatasetAge(state.lastUpdatedElapsedMs, elapsedNow)
@@ -156,6 +177,15 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
             WifiAccessIssue.NONE -> viewModel.scan()
         }
     }
+    fun togglePin(point: AccessPoint) {
+        val message = when (viewModel.togglePin(point)) {
+            PinChange.PINNED -> context.getString(R.string.wifi_pin_done)
+            PinChange.UNPINNED -> context.getString(R.string.wifi_unpin_done)
+            PinChange.LIMIT_REACHED -> context.getString(R.string.wifi_pin_limit, WIFI_PIN_LIMIT)
+            PinChange.NO_BSSID -> null
+        }
+        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
     val budget = remember(scanStarts, elapsedNow) { viewModel.scanBudget() }
     val scanning = state.status == WifiScanStatus.SCANNING
     val notice = scanNotice(state, datasetAge)
@@ -170,6 +200,12 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
             }
         }
         item { WifiScanBudgetNotice(budget, Modifier.padding(top = Spacing.small)) }
+        exportNotice?.let { value -> item(key = "export_notice") {
+            Box(gap.testTag("wifi_export_notice")) {
+                StatusBanner(stringResource(if (value == ScanExportNotice.SAVED) R.string.wifi_export_saved else R.string.wifi_export_failed),
+                    if (value == ScanExportNotice.SAVED) StatusKind.INFO else StatusKind.ERROR)
+            }
+        } }
         if (issue != WifiAccessIssue.NONE || settingsFailure || notice != null) item {
             Column(gap, verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 if (issue != WifiAccessIssue.NONE) {
@@ -193,7 +229,10 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
         // The connected AP's band is the automatic choice: picking it again returns to automatic
         // selection (follows the AP when it moves band), any other band is a manual pick.
         item { Box(gap) { BandChips(band, connectedBand, counts) { picked -> selectedBand = picked.takeUnless { it == (connectedBand ?: WifiBand.GHZ_2_4) } } } }
-        spectrum?.let { value -> item { Box(gap) { SpectrumPanel(value, bandLabel(band), drawn) } } }
+        spectrum?.let { value -> item { Box(gap) {
+            SpectrumPanel(value, bandLabel(band), drawn, selection?.pinnedKeys.orEmpty(), selection?.missingPins.orEmpty(),
+                onUnpin = viewModel::unpin)
+        } } }
         item {
             Box(gap) {
                 SegmentedTabs(listOf(stringResource(R.string.wifi_spectrum_tab_networks), stringResource(R.string.wifi_channel_health_title)),
@@ -205,18 +244,58 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
                 item { Box(gap) { CurrentConnectionRow(if (datasetAge.allowsRecommendation) current else current.copy(widthMhz = null)) } }
             }
             networksCard(visible, seriesByKey, state, history, elapsedNow, sort, { sort = it }, query, { query = it },
-                viewModel::excludeConnectedSsid, viewModel::markOwnAccessPoint, viewModel::selectNetwork)
+                viewModel::excludeConnectedSsid, viewModel::markOwnAccessPoint, viewModel::selectNetwork,
+                NetworkListOptions(pins, ::togglePin, grouped, { grouped = it }, entries, expandedGroups.toSet(),
+                    { key -> expandedGroups = if (key in expandedGroups) expandedGroups - key else expandedGroups + key },
+                    onExport = { viewModel.dismissExportNotice(); exportOpen = true }, exportEnabled = state.accessPoints.isNotEmpty()))
         } else {
             item {
                 Box(gap) {
                     ChannelHealthSection(state, band, spectrum?.axis, elapsedNow, datasetAge.freshness, candidateWidth,
-                        { candidateWidth = it }, ::onScanAction, scanEnabled = !scanning, onRecommendationScan = viewModel::scan)
+                        { candidateWidth = it }, ::onScanAction, scanEnabled = !scanning, onRecommendationScan = viewModel::scan,
+                        countryCode = countryCode)
                 }
             }
         }
         item { Box(gap) { ScreenInfoNote() } }
     }
+    if (exportOpen) ExportDialog(stringResource(R.string.wifi_export_title), stringResource(R.string.wifi_export_warning),
+        stringResource(R.string.wifi_export_note), onDismiss = { exportOpen = false }) { format ->
+        if (viewModel.prepareScanExport(format) && !launchScanExport(format, "netkit-wifi-scan")) viewModel.exportLaunchFailed()
+    }
 }
+
+/** Zadání 38 options of the "Sítě" card: pins, ESS grouping and the scan export action. */
+internal class NetworkListOptions(
+    val pins: List<PinnedAccessPoint> = emptyList(),
+    val onPin: (AccessPoint) -> Unit = {},
+    val grouped: Boolean = false,
+    val onGrouped: (Boolean) -> Unit = {},
+    /** Non-null when grouped: the ESS entries of the visible list. */
+    val entries: List<EssListEntry>? = null,
+    val expandedGroups: Set<String> = emptySet(),
+    val onToggleGroup: (String) -> Unit = {},
+    val onExport: () -> Unit = {},
+    val exportEnabled: Boolean = false,
+)
+
+/** One lazy row of the networks card: an ESS group header or an AP (indented inside an open group). */
+private sealed interface NetworkRow {
+    data class GroupHeader(val group: EssListEntry.Group, val expanded: Boolean) : NetworkRow
+    data class Ap(val point: AccessPoint, val inGroup: Boolean) : NetworkRow
+}
+
+private fun networkRows(visible: List<AccessPoint>, options: NetworkListOptions): List<NetworkRow> =
+    options.entries?.flatMap { entry ->
+        when (entry) {
+            is EssListEntry.Single -> listOf(NetworkRow.Ap(entry.accessPoint, inGroup = false))
+            is EssListEntry.Group -> {
+                val open = entry.key in options.expandedGroups
+                listOf(NetworkRow.GroupHeader(entry, open)) +
+                    if (open) entry.accessPoints.map { NetworkRow.Ap(it, inGroup = true) } else emptyList()
+            }
+        }
+    } ?: visible.map { NetworkRow.Ap(it, inGroup = false) }
 
 /** "18 sítí · sken před 20 s"; while scanning the age part says so. */
 @Composable private fun headerSubtitle(networks: Int, age: WifiDatasetAge, scanning: Boolean): String {
@@ -281,7 +360,7 @@ private fun scanNotice(state: WifiAnalyzerState, age: WifiDatasetAge): Pair<Int,
                     val ink by animateColorAsState(if (on) colors.text else colors.muted, rememberNetKitTween(MotionToken.FAST), label = "band-ink")
                     val auto = band == connected
                     val autoLabel = stringResource(R.string.wifi_band_connected_auto)
-                    Row(Modifier.heightIn(min = 40.dp).clip(NetKitShape.segmentThumb).background(fill)
+                    Row(Modifier.heightIn(min = 48.dp).clip(NetKitShape.segmentThumb).background(fill)
                         .selectable(selected = on, role = Role.Tab) { onSelect(band) }
                         .testTag("wifi_band_${band.name.lowercase()}").padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -327,20 +406,21 @@ private fun scanNotice(state: WifiAnalyzerState, age: WifiDatasetAge): Pair<Int,
 }
 
 /** Small selectable pill (sort, width): `accentSoft`/`accent` when on, `surface2`/`muted` otherwise. */
-@Composable private fun SmallChip(text: String, on: Boolean, onClick: () -> Unit) {
+@Composable internal fun SmallChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = NetKitTheme.colors
     val fill by animateColorAsState(if (on) colors.accentSoft else colors.surface2, rememberNetKitTween(MotionToken.FAST), label = "chip-fill")
     val ink by animateColorAsState(if (on) colors.accent else colors.muted, rememberNetKitTween(MotionToken.FAST), label = "chip-ink")
-    Box(Modifier.heightIn(min = 36.dp).clip(NetKitShape.pill).background(fill)
+    Box(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(NetKitShape.pill).background(fill)
         .selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center) {
         Text(text, style = NetKitType.tag.copy(fontSize = 13.sp), color = ink, maxLines = 1, softWrap = false)
     }
 }
 
-@Composable private fun WifiCheckboxRow(checked: Boolean, onChecked: (Boolean) -> Unit, label: String, enabled: Boolean = true) {
+@Composable private fun WifiCheckboxRow(checked: Boolean, onChecked: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier,
+    enabled: Boolean = true) {
     val colors = NetKitTheme.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled,
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled,
         role = Role.Checkbox, onValueChange = onChecked), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, colors = CheckboxDefaults.colors(
             checkedColor = colors.accent, uncheckedColor = colors.dim, checkmarkColor = colors.accentInk))
@@ -369,23 +449,76 @@ private fun scanNotice(state: WifiAnalyzerState, age: WifiDatasetAge): Pair<Int,
  * segments touch and only the first and last are rounded, so it still reads as one card. Unlike
  * [Panel], the segments draw no light-theme shadow (it would show at every seam).
  */
-private fun LazyListScope.networksCard(
+internal fun LazyListScope.networksCard(
     visible: List<AccessPoint>, seriesByKey: Map<String, Color>, state: WifiAnalyzerState, history: List<SignalSample>,
     elapsedNow: Long, sort: WifiSort, onSort: (WifiSort) -> Unit, query: String, onQuery: (String) -> Unit,
     onExcludeSsid: (Boolean) -> Unit, onOwn: (String, Boolean) -> Unit, onSelect: (String) -> Unit,
+    options: NetworkListOptions = NetworkListOptions(),
 ) {
+    val rows = networkRows(visible, options)
     item(key = "networks_header") {
-        CardSegment(first = true, last = visible.isEmpty(), Modifier.padding(top = Spacing.normal)) {
-            NetworksHeader(state, sort, onSort, query, onQuery, onExcludeSsid)
+        CardSegment(first = true, last = rows.isEmpty(), Modifier.padding(top = Spacing.normal)) {
+            NetworksHeader(state, sort, onSort, query, onQuery, onExcludeSsid, options)
             if (visible.isEmpty()) EmptyState(stringResource(if (query.isNotBlank()) R.string.wifi_no_filter_results else R.string.wifi_no_results))
         }
     }
-    val keys = uniqueRowKeys(visible.map(::accessPointKey))
-    itemsIndexed(visible, key = { index, _ -> keys[index] }) { index, point ->
-        CardSegment(first = false, last = index == visible.lastIndex) {
-            AccessPointRow(point, seriesByKey[accessPointKey(point)], showDivider = index > 0, state = state,
-                history = history, elapsedNow = elapsedNow, onOwn = { onOwn(point.bssid, it) },
-                onSelect = { onSelect(point.bssid) })
+    val keys = uniqueRowKeys(rows.map { row ->
+        when (row) {
+            is NetworkRow.GroupHeader -> "group:" + row.group.key
+            is NetworkRow.Ap -> accessPointKey(row.point)
+        }
+    })
+    itemsIndexed(rows, key = { index, _ -> keys[index] }) { index, row ->
+        CardSegment(first = false, last = index == rows.lastIndex) {
+            when (row) {
+                is NetworkRow.GroupHeader -> EssGroupRow(row.group, row.expanded, showDivider = index > 0) {
+                    options.onToggleGroup(row.group.key)
+                }
+                is NetworkRow.Ap -> {
+                    val point = row.point
+                    AccessPointRow(point, seriesByKey[accessPointKey(point)], showDivider = index > 0, state = state,
+                        history = history, elapsedNow = elapsedNow, onOwn = { onOwn(point.bssid, it) },
+                        onSelect = { onSelect(point.bssid) }, pinned = isPinned(options.pins, point),
+                        onPin = { options.onPin(point) }, indented = row.inGroup)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Header row of one ESS: SSID (+ "připojeno"), "3 AP · 2,4 GHz k. 1 · 5 GHz k. 36, 100" and the
+ * strongest RSSI; tap expands the group's APs below it.
+ */
+@Composable private fun EssGroupRow(group: EssListEntry.Group, expanded: Boolean, showDivider: Boolean, onToggle: () -> Unit) {
+    val colors = NetKitTheme.colors
+    val divider = colors.divider
+    val chevron by animateFloatAsState(if (expanded) 90f else 0f, rememberNetKitTween(MotionToken.FAST), label = "group-chevron")
+    // "3 AP · 2,4 GHz k. 1 · 5 GHz k. 36, 100": channels per band, a bare number is ambiguous across bands.
+    val perBand = group.channelsByBand.filterKeys { it != WifiBand.UNKNOWN }.map { (band, channels) ->
+        listOfNotNull(bandLabel(band), channels.takeIf { it.isNotEmpty() }
+            ?.let { stringResource(R.string.wifi_group_channels, it.joinToString(", ")) }).joinToString(" ")
+    }
+    val subtitle = (listOf(stringResource(R.string.wifi_group_ap_count, group.apCount)) + perBand).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .then(if (showDivider) Modifier.drawBehind { drawLine(divider, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) } else Modifier)
+        .clickable(onClickLabel = stringResource(R.string.wifi_group_expand), role = Role.Button, onClick = onToggle)
+        .testTag("wifi_ess_group").padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+        Icon(NetKitIcons.ChevronRight, null, Modifier.size(16.dp).rotate(chevron), tint = colors.dim)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                Text(group.ssid, Modifier.weight(1f, fill = false),
+                    style = NetKitType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold), color = colors.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (group.hasCurrent) Tag(stringResource(R.string.wifi_spectrum_connected), Tone.ACCENT, dot = true)
+            }
+            Text(subtitle, style = NetKitType.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(group.strongestRssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = rssiInk(group.strongestRssiDbm))
+            Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
+                style = NetKitType.unit, color = colors.muted)
         }
     }
 }
@@ -416,7 +549,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
 /** Header of the "Sítě" card: sort as meta and a "Filtr" toggle with sort chips, SSID filter and same-SSID exclusion. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun NetworksHeader(state: WifiAnalyzerState, sort: WifiSort, onSort: (WifiSort) -> Unit, query: String,
-    onQuery: (String) -> Unit, onExcludeSsid: (Boolean) -> Unit) {
+    onQuery: (String) -> Unit, onExcludeSsid: (Boolean) -> Unit, options: NetworkListOptions) {
     val colors = NetKitTheme.colors
     var filtersOpen by rememberSaveable { mutableStateOf(query.isNotBlank()) }
     val chevron by animateFloatAsState(if (filtersOpen) 90f else 0f, rememberNetKitTween(MotionToken.FAST), label = "filter-chevron")
@@ -424,8 +557,16 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
     Column(Modifier.animateContentSize(rememberNetKitTween(MotionToken.BASE)), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.wifi_spectrum_tab_networks), style = NetKitType.panelTitle, color = colors.text)
-                Text(sortedByLabel(sort), style = NetKitType.label, color = colors.muted)
+                Text(stringResource(R.string.wifi_spectrum_tab_networks), Modifier.semantics { heading() }, style = NetKitType.panelTitle, color = colors.text)
+                Text(if (options.grouped) sortedByLabel(sort) + " · " + stringResource(R.string.wifi_grouped_meta) else sortedByLabel(sort),
+                    style = NetKitType.label, color = colors.muted)
+            }
+            val exportLabel = stringResource(R.string.wifi_export_action)
+            Box(Modifier.size(48.dp).clip(NetKitShape.buttonSmall)
+                .clickable(enabled = options.exportEnabled, onClickLabel = exportLabel, role = Role.Button, onClick = options.onExport)
+                .testTag("wifi_export_open").semantics { contentDescription = exportLabel },
+                contentAlignment = Alignment.Center) {
+                Icon(NetKitIcons.Download, null, Modifier.size(20.dp), tint = if (options.exportEnabled) colors.muted else colors.dim.copy(alpha = .5f))
             }
             Row(Modifier.heightIn(min = 48.dp).clip(NetKitShape.buttonSmall)
                 .clickable(role = Role.Button) { filtersOpen = !filtersOpen }.padding(horizontal = Spacing.small),
@@ -436,6 +577,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                 Icon(NetKitIcons.ChevronRight, null, Modifier.size(16.dp).rotate(chevron), tint = colors.dim)
             }
         }
+        WifiCheckboxRow(options.grouped, options.onGrouped, stringResource(R.string.wifi_group_by_ssid), modifier = Modifier.testTag("wifi_group_toggle"))
         if (filtersOpen) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalArrangement = Arrangement.spacedBy(Spacing.small),
                 modifier = Modifier.selectableGroup()) {
@@ -447,20 +589,22 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                     focusedContainerColor = colors.surface2, unfocusedContainerColor = colors.surface2,
                     focusedBorderColor = colors.accent, unfocusedBorderColor = Color.Transparent,
                     focusedTextColor = colors.text, unfocusedTextColor = colors.text, cursorColor = colors.accent,
-                    focusedPlaceholderColor = colors.dim, unfocusedPlaceholderColor = colors.dim))
+                    focusedPlaceholderColor = colors.muted, unfocusedPlaceholderColor = colors.muted))
             WifiCheckboxRow(state.excludeConnectedSsid, onExcludeSsid, stringResource(R.string.wifi_exclude_connected_ssid))
         }
     }
 }
 
 /**
- * Compact AP row: series swatch | SSID (+ "připojeno"), the OUI vendor when known and
- * "k. 7 · 40 MHz · WPA2" | RSSI.
+ * Compact AP row: the SSID gets the available width first. Badges and RSSI flow below it
+ * when needed, followed by the OUI vendor and the channel/width/security summary.
  * Tapping a row with a BSSID selects it for the RSSI history (one at a time) and expands its
  * details; rows without a BSSID expand locally.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun AccessPointRow(ap: AccessPoint, series: Color?, showDivider: Boolean, state: WifiAnalyzerState,
-    history: List<SignalSample>, elapsedNow: Long, onOwn: (Boolean) -> Unit, onSelect: () -> Unit) {
+    history: List<SignalSample>, elapsedNow: Long, onOwn: (Boolean) -> Unit, onSelect: () -> Unit,
+    pinned: Boolean = false, onPin: (() -> Unit)? = null, indented: Boolean = false) {
     val colors = NetKitTheme.colors
     val divider = colors.divider
     var localExpanded by rememberSaveable { mutableStateOf(false) }
@@ -471,41 +615,51 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
         ap.widthMhz?.let { if (ap.is80Plus80) stringResource(R.string.wifi_width_80_plus_80_short) else stringResource(R.string.wifi_width_mhz, it) },
         shortSecurityLabel(ap.security),
     ).joinToString(" · ")
+    val pinnable = selectable && onPin != null
     Column(Modifier.fillMaxWidth()
         .then(if (showDivider) Modifier.drawBehind { drawLine(divider, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) } else Modifier)
+        .padding(start = if (indented) 26.dp else 0.dp)
         .animateContentSize(rememberNetKitTween(MotionToken.BASE))) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(onClickLabel = stringResource(R.string.wifi_spectrum_network_details), role = Role.Button) {
+            .combinedClickable(onClickLabel = stringResource(R.string.wifi_spectrum_network_details), role = Role.Button,
+                onLongClickLabel = if (pinnable) stringResource(R.string.wifi_pin_long_press) else null,
+                onLongClick = if (pinnable) onPin else null) {
                 if (selectable) onSelect() else localExpanded = !localExpanded
             }
             .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
             Box(Modifier.size(width = 10.dp, height = 34.dp).clip(RoundedCornerShape(4.dp)).background(series ?: colors.surface3))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                    Text(ap.ssid ?: stringResource(R.string.wifi_hidden_network), Modifier.weight(1f, fill = false),
-                        style = NetKitType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold), color = colors.text)
-                    if (ap.isCurrent) Tag(stringResource(R.string.wifi_spectrum_connected), Tone.ACCENT, dot = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(ap.ssid ?: stringResource(R.string.wifi_hidden_network), Modifier.align(Alignment.CenterVertically),
+                        style = NetKitType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold), color = colors.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (ap.isCurrent) Tag(stringResource(R.string.wifi_spectrum_connected), Tone.ACCENT, dot = true)
+                        if (pinned) Tag(stringResource(R.string.wifi_pinned_tag), modifier = Modifier.testTag("wifi_ap_pinned"))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(ap.rssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = rssiInk(ap.rssiDbm))
+                            Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
+                                style = NetKitType.unit, color = colors.muted)
+                        }
+                    }
                 }
                 ap.vendor?.let { vendor ->
-                    Text(vendor, Modifier.testTag("wifi_ap_vendor"), style = NetKitType.label, color = colors.dim,
+                    Text(vendor, Modifier.testTag("wifi_ap_vendor"), style = NetKitType.label, color = colors.muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (subtitle.isNotEmpty()) Text(subtitle, style = NetKitType.label, color = colors.muted)
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(ap.rssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = rssiInk(ap.rssiDbm))
-                Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
-                    style = NetKitType.unit, color = colors.muted)
-            }
         }
         if (expanded) AccessPointDetails(ap, state, history.takeIf { normalizeBssid(ap.bssid) == state.historyBssid }.orEmpty(),
-            elapsedNow, onOwn)
+            elapsedNow, onOwn, pinned, onPin.takeIf { pinnable })
     }
 }
 
 @Composable private fun AccessPointDetails(ap: AccessPoint, state: WifiAnalyzerState, history: List<SignalSample>,
-    elapsedNow: Long, onOwn: (Boolean) -> Unit) {
+    elapsedNow: Long, onOwn: (Boolean) -> Unit, pinned: Boolean = false, onPin: (() -> Unit)? = null) {
     val colors = NetKitTheme.colors
     val unknown = stringResource(R.string.wifi_unknown)
     val excluded = isOwnAccessPoint(ap, state)
@@ -531,15 +685,23 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                 ?.let { stringResource(R.string.wifi_age_seconds, it / 1000) } ?: unknown),
             load.takeIf { it.isNotEmpty() }?.let { KeyValue(stringResource(R.string.wifi_label_bss_load), it) },
         ))
+        // Bonded width without a reported centre that the raster can place: the chart shows only the primary 20 MHz.
+        ap.widthMhz?.takeIf { bondingCenterUnknown(ap) }?.let {
+            Text(stringResource(R.string.wifi_width_center_unknown_detail, it), style = NetKitType.label, color = colors.muted)
+        }
         if (ap.bssid.isNotBlank() && ap.isSelected) RssiHistory(history)
         val vendor = ap.vendor
         Text(when {
             vendor != null -> stringResource(R.string.wifi_vendor, vendor)
             ap.locallyAdministered -> stringResource(R.string.wifi_vendor_local)
             else -> stringResource(R.string.wifi_vendor_unknown)
-        }, style = NetKitType.label, color = colors.dim)
-        if (excluded) Text(stringResource(R.string.wifi_ap_excluded), style = NetKitType.label, color = colors.dim)
+        }, style = NetKitType.label, color = colors.muted)
+        if (excluded) Text(stringResource(R.string.wifi_ap_excluded), style = NetKitType.label, color = colors.muted)
         WifiCheckboxRow(manuallyOwned, onOwn, stringResource(R.string.wifi_own_ap), enabled = ap.bssid.isNotBlank())
+        if (onPin != null) {
+            WifiCheckboxRow(pinned, { onPin() }, stringResource(R.string.wifi_pin_action), modifier = Modifier.testTag("wifi_pin_toggle"))
+            Text(stringResource(R.string.wifi_pin_note), style = NetKitType.label, color = colors.muted)
+        }
     }
 }
 
@@ -548,9 +710,10 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
     val colors = NetKitTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.wifi_history_title, values.size), style = NetKitType.label, color = colors.muted)
-        if (values.size < 2) Text(stringResource(R.string.wifi_history_select), style = NetKitType.label, color = colors.dim)
+        if (values.size < 2) Text(stringResource(R.string.wifi_history_select), style = NetKitType.label, color = colors.muted)
         else {
-            val description = stringResource(R.string.wifi_history_values, values.joinToString { it.rssiDbm.toString() })
+            val description = seriesDescription(stringResource(R.string.wifi_history_title, values.size),
+                values.map { it.rssiDbm.toFloat() }, values.indices, stringResource(R.string.wifi_signal_unit_dbm))
             val start = values.first().elapsedMs
             val duration = (values.last().elapsedMs - start).coerceAtLeast(1)
             Canvas(Modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = description }) {
@@ -616,7 +779,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
  */
 @Composable private fun ChannelHealthSection(state: WifiAnalyzerState, band: WifiBand, axis: SpectrumAxis?, elapsedNow: Long,
     freshness: WifiDatasetFreshness, candidateWidth: Int, onWidth: (Int) -> Unit, onScan: () -> Unit, scanEnabled: Boolean,
-    onRecommendationScan: () -> Unit) {
+    onRecommendationScan: () -> Unit, countryCode: String? = null) {
     // Recomputed on dataset/band change and on a freshness transition, not on every clock tick.
     val report = remember(state, band, freshness) { channelHealthReport(state, band, elapsedNow) }
     val recommended = remember(state, band, freshness) {
@@ -624,7 +787,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.normal)) {
         when (report) {
-            is ChannelHealthReport.Ready -> HeatStripCard(report, state, band, axis, recommended)
+            is ChannelHealthReport.Ready -> HeatStripCard(report, state, band, axis, recommended, countryCode)
             is ChannelHealthReport.Stale -> SectionCard(stringResource(R.string.wifi_channel_health_title)) {
                 EmptyState(stringResource(R.string.wifi_health_stale)) {
                     PrimaryButton(stringResource(R.string.wifi_scan), onScan, Modifier.testTag("wifi_health_scan"), enabled = scanEnabled, small = true)
@@ -639,7 +802,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
 }
 
 @Composable private fun HeatStripCard(report: ChannelHealthReport.Ready, state: WifiAnalyzerState, band: WifiBand, axis: SpectrumAxis?,
-    recommended: Int?) {
+    recommended: Int?, countryCode: String? = null) {
     val cells = remember(report) { heatCells(report.channels) }
     val labelled = remember(axis, band) {
         axis?.ticks.orEmpty().filter { it.labelled && (band != WifiBand.GHZ_2_4 || it.channel % 2 == 1) }.map { it.channel }.toSet()
@@ -654,6 +817,31 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
             HeatScale()
         }
         report.channels.firstOrNull { it.channel == selected }?.let { entry -> ChannelDetail(entry, state, band) }
+        if (band == WifiBand.GHZ_2_4) regional24Raster(countryCode)?.let { RegionalRasterNote(it, selected) }
+    }
+}
+
+/**
+ * Informative 2.4 GHz raster of the network's country (zadání 38 §2.5): "Region CZ (EU): kanály
+ * 2,4 GHz 1–13", whether the selected channel is outside it. Scores and recommendations stay global.
+ */
+@Composable internal fun RegionalRasterNote(raster: Regional24Raster, selectedChannel: Int?) {
+    val colors = NetKitTheme.colors
+    val region = stringResource(when (raster.region) {
+        WifiRegion.EU -> R.string.wifi_region_eu
+        WifiRegion.US -> R.string.wifi_region_us
+        WifiRegion.JP -> R.string.wifi_region_jp
+    })
+    val lines = listOfNotNull(
+        stringResource(R.string.wifi_region_raster, raster.countryCode, region, raster.firstChannel, raster.lastChannel),
+        raster.dsssOnlyChannel?.let { stringResource(R.string.wifi_region_dsss_only, it) },
+        selectedChannel?.takeIf { it !in raster.firstChannel..raster.lastChannel }?.let { stringResource(R.string.wifi_region_outside, it) },
+        stringResource(R.string.wifi_region_note),
+    )
+    Column(Modifier.testTag("wifi_region_note"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        lines.forEach { line ->
+            Text(line, style = NetKitType.label, color = colors.muted)
+        }
     }
 }
 
@@ -745,7 +933,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                     }
                 }
                 AxisLabels(range.first.toInt().toString(), ((range.first + range.second) / 2).toInt().toString(), range.second.toInt().toString())
-                Text(stringResource(R.string.wifi_frequency_axis), style = NetKitType.label, color = colors.dim)
+                Text(stringResource(R.string.wifi_frequency_axis), style = NetKitType.label, color = colors.muted)
                 networks.forEachIndexed { index, _ ->
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(16.dp).clearAndSetSemantics { }) {
@@ -761,7 +949,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
 
 @Composable private fun RssiAxis() {
     Column(Modifier.height(128.dp).padding(end = Spacing.small), verticalArrangement = Arrangement.SpaceBetween) {
-        listOf(-30, -65, -100).forEach { Text(stringResource(R.string.wifi_dbm_value, it), style = NetKitType.label, color = NetKitTheme.colors.dim) }
+        listOf(-30, -65, -100).forEach { Text(stringResource(R.string.wifi_dbm_value, it), style = NetKitType.label, color = NetKitTheme.colors.muted) }
     }
 }
 
@@ -771,9 +959,9 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
         Text(stringResource(R.string.wifi_dbm_value, -100), Modifier.padding(end = Spacing.small).alpha(0f).clearAndSetSemantics { },
             style = NetKitType.label)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(start, style = NetKitType.label, color = NetKitTheme.colors.dim)
-            Text(middle, style = NetKitType.label, color = NetKitTheme.colors.dim)
-            Text(end, style = NetKitType.label, color = NetKitTheme.colors.dim)
+            Text(start, style = NetKitType.label, color = NetKitTheme.colors.muted)
+            Text(middle, style = NetKitType.label, color = NetKitTheme.colors.muted)
+            Text(end, style = NetKitType.label, color = NetKitTheme.colors.muted)
         }
     }
 }
@@ -782,7 +970,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
 @Composable internal fun WifiDatasetNotice(age: WifiDatasetAge) {
     val colors = NetKitTheme.colors
     Text(age.ageMs?.let { stringResource(R.string.wifi_last_scan_age, it / 1000) }
-        ?: stringResource(R.string.wifi_dataset_unknown), style = NetKitType.label, color = colors.dim)
+        ?: stringResource(R.string.wifi_dataset_unknown), style = NetKitType.label, color = colors.muted)
     when (age.freshness) {
         WifiDatasetFreshness.AGING -> Text(stringResource(R.string.wifi_dataset_aging), style = NetKitType.label, color = colors.warn)
         WifiDatasetFreshness.EXPIRED -> Text(stringResource(R.string.wifi_dataset_expired), style = NetKitType.label, color = colors.warn)

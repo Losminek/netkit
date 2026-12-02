@@ -39,11 +39,31 @@ def fixture_evidence(phase: str, log: str) -> tuple[bool, list[str]]:
         'ssh-reconnect': ['AUTH_OK:PASSWORD', 'SSH_SESSION_CLOSED', 'SSH_INPUT_BYTES:', 'SSH_COMMAND_OK'],
         'ssh-legacy': ['SSH_SESSION_CLOSED'],
         'ssh-rotated': ['SSH_SESSION_CLOSED'],
+        'ssh-forward': ['SSH_DIRECT_TCPIP:18084', 'SSH_DIRECT_TCPIP:22223', 'SSH_DIRECT_TCPIP_DENIED', 'TCP_ECHO_BYTES:',
+                        'SSH_COMMAND_OK', 'SSH_SESSION_CLOSED'],
+        'ssh-snippet-log': ['AUTH_OK:PASSWORD', 'SSH_COMMAND_OK', 'SSH_SESSION_CLOSED'],
+        'ssh-background': ['AUTH_OK:PASSWORD', 'SSH_COMMAND_OK', 'SSH_SESSION_CLOSED'],
+        'ssh-background-denied': ['AUTH_OK:PASSWORD', 'SSH_SESSION_CLOSED'],
+        'ssh-sftp': ['AUTH_OK:PASSWORD', 'SFTP_SESSION_STARTED', 'SFTP_LIST', 'SFTP_ESCAPE_DENIED', 'SFTP_DOWNLOAD',
+                     'SFTP_UPLOAD_BYTES:200000', 'SFTP_HARDLINK', 'SFTP_HARDLINK_EXISTS', 'SFTP_REMOVE', 'SFTP_MKDIR',
+                     'SFTP_RMDIR', 'SFTP_HANG_READ', 'SSH_SESSION_CLOSED'],
+        'ssh-forwards-panel': ['AUTH_OK:PASSWORD', 'SSH_SESSION_CLOSED'],
+        'ssh-xterm': ['AUTH_OK:PASSWORD', 'SSH_RESIZE', 'SSH_XTERM_SENT:netkit-xterm-colors', 'SSH_XTERM_SENT:netkit-xterm-alt',
+                      'SSH_XTERM_SENT:netkit-xterm-main', 'SSH_SESSION_CLOSED'],
     }.get(phase, [])
     missing = [marker for marker in required if marker not in log]
     if phase in ('ssh-legacy', 'ssh-rotated') and 'AUTH_OK:' in log:
         missing.append('unexpected authentication on rejected server')
     return not missing, missing
+
+
+def notification_permission_commands(phase: str) -> list[list[str]]:
+    """Zadání 42: POST_NOTIFICATIONS is granted only for ssh-background; every other phase starts denied
+    and never asked (flags cleared), so the once-only runtime question is reproducible."""
+    permission = 'android.permission.POST_NOTIFICATIONS'
+    action = 'grant' if phase == 'ssh-background' else 'revoke'
+    return [['shell', 'pm', 'clear-permission-flags', 'cz.netkit.app', permission, 'user-set', 'user-fixed'],
+            ['shell', 'pm', action, 'cz.netkit.app', permission]]
 
 
 class Provisioner:
@@ -143,6 +163,8 @@ class Provisioner:
                         for permission in ('ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'):
                             action = 'revoke' if phase == 'wifi-denied' else 'grant'
                             self.command(['shell', 'pm', action, 'cz.netkit.app', 'android.permission.' + permission])
+                        for command in notification_permission_commands(phase):
+                            self.command(command)
                         run = runner_module.Runner(adb=self.adb, serial=self.serial, phase=phase,
                             run_id=uuid.uuid4().hex, output_dir=str(self.state / f'{phase}-{attempt}-{uuid.uuid4().hex[:8]}'),
                             git_sha=git_sha, expect_apk_sha256=expected, expect_test_apk_sha256=expected_test)

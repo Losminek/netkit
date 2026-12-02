@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_telnet">Telnet</string>
+    <string name="console_serial">Sériová linka USB</string>
+    <string name="console_add">Přidat profil · %1$s</string>
+    <string name="console_preset_enterprise">Cisco / Huawei / FortiGate</string>
+    <string name="console_preset_mikrotik">MikroTik</string>
+    <string name="console_baud">Přenosová rychlost (1200–921600 Bd)</string>
+    <string name="console_bits">Datové bity</string>
+    <string name="console_parity">Parita</string>
+    <string name="console_odd">Lichá</string>
+    <string name="console_even">Sudá</string>
+    <string name="console_mark">Mark</string>
+    <string name="console_space">Space</string>
+    <string name="console_stop">Stop bity</string>
+    <string name="console_flow">Řízení toku</string>
+    <string name="console_none">Žádné</string>
+    <string name="console_rts">RTS/CTS</string>
+    <string name="console_profile_telnet">Telnet · %1$s</string>
+    <string name="console_profile_serial">USB · %1$d Bd</string>
+    <string name="console_endpoint">Telnet · %1$s · TCP %2$d</string>
+    <string name="console_warning">Telnet nešifruje spojení. Heslo i příkazy se po síti přenášejí v čitelné podobě.</string>
+    <string name="console_skip_warning">Rozumím, nezobrazovat pro tento profil</string>
+    <string name="console_select_port">Vyberte USB port převodníku.</string>
+    <string name="console_usb_error">USB port nelze použít. Ověřte oprávnění, kabel, obsazení portu a podporu nastavení převodníkem.</string>
+    <string name="console_no_usb">Žádný podporovaný USB převodník. Připojte jej přes OTG a obnovte seznam.</string>
+    <string name="console_refresh">Obnovit porty</string>
+    <string name="console_break">Odeslat BREAK (250 ms)</string>
+    <string name="ssh_lock_title">Zámek SSH</string>
+    <string name="ssh_unlock">Odemknout SSH</string>
+    <string name="ssh_device_credential">Použít zámek zařízení</string>
+    <string name="ssh_auth_unavailable">Ověření není dostupné. Zkontrolujte zámek obrazovky v nastavení zařízení.</string>
+    <string name="ssh_lock_duration">Platnost odemčení · %1$d min</string>
+    <string name="ssh_lock_each">Při každé chráněné akci</string>
+    <string name="ssh_lock_minutes">%1$d min</string>
+    <string name="ssh_group">Skupina (volitelná)</string>
+    <string name="ssh_search">Hledat profil</string>
+    <string name="ssh_no_matches">Žádný odpovídající profil</string>
+    <string name="ssh_sort_manual">Ruční pořadí</string>
+    <string name="ssh_sort_alpha">Abecedně</string>
+    <string name="ssh_sort_recent">Naposledy použité</string>
+    <string name="ssh_ungrouped">Bez skupiny</string>
+</resources>

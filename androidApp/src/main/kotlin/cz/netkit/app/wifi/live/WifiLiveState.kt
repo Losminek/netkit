@@ -12,6 +12,9 @@ import cz.netkit.shared.wifi.LiveSeries
 import cz.netkit.shared.wifi.LiveTimeline
 import cz.netkit.shared.wifi.RoamingEvent
 import cz.netkit.shared.wifi.SignalQuality
+import cz.netkit.shared.wifi.WalkStatus
+import cz.netkit.shared.wifi.WalkSummary
+import cz.netkit.shared.wifi.MloConnection
 import cz.netkit.shared.wifi.WifiBand
 import cz.netkit.shared.wifi.WifiSecurity
 
@@ -91,7 +94,21 @@ data class WifiLiveState(
     val cellularSignalDbm: LiveSeries = LiveSeries(),
     val cellularChartEvents: List<ChartEvent> = emptyList(),
     val publicIp: PublicIpUiState = PublicIpUiState(),
+    val walk: WalkUiState = WalkUiState(),
 )
+
+/**
+ * "Záznam obchůzky" (zadání 38 §2.4): [status], the running or final [summary] and the start
+ * (elapsedRealtime) for the elapsed-time label. The samples themselves stay in the ViewModel.
+ */
+data class WalkUiState(
+    val status: WalkStatus = WalkStatus.IDLE,
+    val startedElapsedMs: Long? = null,
+    val summary: WalkSummary? = null,
+    val exportNotice: WalkExportNotice? = null,
+)
+
+typealias WalkExportNotice = cz.netkit.app.wifi.ExportNotice
 
 /**
  * The active network as the Overview shows it (public projection of the internal
@@ -150,6 +167,7 @@ data class LiveLink(
     val gatewayIpv4: String?,
     val wifiStandard: LiveWifiStandard? = null,
     val security: WifiSecurity? = null,
+    val mlo: MloConnection? = null,
 )
 
 /** Wi-Fi standard of the connected link (`WifiInfo.getWifiStandard`). */

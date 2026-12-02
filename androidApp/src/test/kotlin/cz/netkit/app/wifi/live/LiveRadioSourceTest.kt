@@ -1,5 +1,7 @@
 package cz.netkit.app.wifi.live
 
+import cz.netkit.shared.wifi.AssociatedLink
+import cz.netkit.shared.wifi.mloConnection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -36,5 +38,16 @@ class LiveRadioSourceTest {
         assertNull(liveLinkRate(-1))
         assertNull(liveLinkRate(0))
         assertEquals(866, liveLinkRate(866))
+    }
+
+    @Test fun mloUsesCurrentLinkMetricsAndFallsBackOnlyWhenRadioIsMissing() {
+        val cached = AssociatedLink(1, 8, 5, 5975, -71, 2)
+        val current = cached.copy(rssi = -48, state = 3)
+        fun read(link: AssociatedLink) = mloConnection(listOf(link), null, false, emptyList(), 1000)
+
+        assertEquals(read(current), readLiveMlo(current, cached, ::read))
+        assertEquals(read(current), readLiveMlo(current, null, ::read))
+        assertEquals(read(cached), readLiveMlo(null, cached, ::read))
+        assertNull(readLiveMlo(null, null, ::read))
     }
 }

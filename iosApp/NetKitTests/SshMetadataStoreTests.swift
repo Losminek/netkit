@@ -668,6 +668,22 @@ final class SshProfileExchangeTests: XCTestCase {
             model.disconnect()
         }
     }
+
+    /// Review of 41 (P2): iOS has no ProxyJump transport, so a jump row is skipped, never imported as a direct profile.
+    func testProxyJumpRowsAreSkippedOnIos() throws {
+        try withStorage { root, _ in
+            let store = try SshMetadataStore(directory: root)
+            let document = Data("""
+                {"format":"netkit-ssh-profiles","schema":1,"profiles":[{"alias":"jump","host":"192.0.2.1","port":22,"username":"u"},{"alias":"db","host":"192.0.2.9","port":22,"username":"u","proxyJump":"jump"}],"skipped":[]}
+                """.utf8)
+            let plan = try store.previewImport(document)
+            XCTAssertEqual(plan.newProfiles.map { $0.after.name }, ["jump"])
+            XCTAssertTrue(plan.newProfiles.allSatisfy { $0.after.jumpProfileId == nil })
+            XCTAssertEqual(plan.skipped.map { $0.alias }, ["db"])
+            XCTAssertEqual(plan.skipped.map { $0.reason.name }, ["PROXY_JUMP"])
+            XCTAssertNotEqual(errorKey(.proxyJumpUnsupported), errorKey(.interactiveUnsupported))
+        }
+    }
 }
 
 private final class ImportPlanningStoreDouble: SshImportPlanning {

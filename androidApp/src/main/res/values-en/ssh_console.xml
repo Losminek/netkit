@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_telnet">Telnet</string>
+    <string name="console_serial">USB serial</string>
+    <string name="console_add">Add profile · %1$s</string>
+    <string name="console_preset_enterprise">Cisco / Huawei / FortiGate</string>
+    <string name="console_preset_mikrotik">MikroTik</string>
+    <string name="console_baud">Baud rate (1200–921600 Bd)</string>
+    <string name="console_bits">Data bits</string>
+    <string name="console_parity">Parity</string>
+    <string name="console_odd">Odd</string>
+    <string name="console_even">Even</string>
+    <string name="console_mark">Mark</string>
+    <string name="console_space">Space</string>
+    <string name="console_stop">Stop bits</string>
+    <string name="console_flow">Flow control</string>
+    <string name="console_none">None</string>
+    <string name="console_rts">RTS/CTS</string>
+    <string name="console_profile_telnet">Telnet · %1$s</string>
+    <string name="console_profile_serial">USB · %1$d Bd</string>
+    <string name="console_endpoint">Telnet · %1$s · TCP %2$d</string>
+    <string name="console_warning">Telnet sends your password and commands over the network in clear text.</string>
+    <string name="console_skip_warning">I understand, hide this warning for this profile</string>
+    <string name="console_select_port">Select the USB adapter port.</string>
+    <string name="console_usb_error">USB port unavailable. Check permission, cable, port use and adapter settings.</string>
+    <string name="console_no_usb">No supported USB adapter found. Connect it via OTG and refresh the list.</string>
+    <string name="console_refresh">Refresh ports</string>
+    <string name="console_break">Send BREAK (250 ms)</string>
+    <string name="ssh_lock_title">SSH lock</string>
+    <string name="ssh_unlock">Unlock SSH</string>
+    <string name="ssh_device_credential">Use device screen lock</string>
+    <string name="ssh_auth_unavailable">Authentication unavailable. Check your device screen lock settings.</string>
+    <string name="ssh_lock_duration">Unlock duration · %1$d min</string>
+    <string name="ssh_lock_each">For each protected action</string>
+    <string name="ssh_lock_minutes">%1$d min</string>
+    <string name="ssh_group">Group (optional)</string>
+    <string name="ssh_search">Search profiles</string>
+    <string name="ssh_no_matches">No matching profiles</string>
+    <string name="ssh_sort_manual">Manual order</string>
+    <string name="ssh_sort_alpha">Alphabetical</string>
+    <string name="ssh_sort_recent">Recently used</string>
+    <string name="ssh_ungrouped">Ungrouped</string>
+</resources>

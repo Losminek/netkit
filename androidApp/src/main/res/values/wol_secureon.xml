@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 39: SecureOn heslo za magic packetem (WolScreen.kt). -->
+<resources>
+    <string name="wol_secureon_section">SecureOn</string>
+    <string name="wol_secureon_hint">Nepovinné heslo síťové karty: 6 bajtů jako MAC (11:22:33:44:55:66) nebo 4 bajty jako IPv4. Ukládá se šifrovaně jen v tomto telefonu a nikdy se neexportuje.</string>
+    <string name="wol_secureon_stored">Heslo SecureOn je uložené (šifrovaně). Prázdné pole ho ponechá, nové ho nahradí. Do exportu se nikdy nedostane.</string>
+    <string name="wol_secureon_field">Heslo SecureOn (nepovinné)</string>
+    <string name="wol_secureon_remove">Odebrat uložené heslo</string>
+    <string name="wol_secureon_invalid">Zadejte 6 bajtů jako 11:22:33:44:55:66 nebo 4 bajty jako 192.0.2.1.</string>
+    <string name="wol_secureon_unavailable">SecureOn heslo nedostupné — zadejte ho znovu v úpravě zařízení. Paket se bez hesla neodeslal.</string>
+    <string name="wol_secureon_stale">Uložené heslo SecureOn patří jiné MAC nebo cíli tohoto zařízení, proto se probuzení blokuje. Zadejte heslo znovu; uložení bez hesla ho smaže.</string>
+    <string name="wol_widget_secureon_unavailable">SecureOn heslo nedostupné</string>
+</resources>

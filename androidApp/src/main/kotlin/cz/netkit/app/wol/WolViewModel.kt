@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cz.netkit.app.R
 import cz.netkit.app.ssh.AndroidSecretStore
+import cz.netkit.app.ssh.SshStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import cz.netkit.shared.wol.WolController
 import cz.netkit.shared.wol.WolDeviceStore
 import cz.netkit.shared.wol.WolDeviceDraft
@@ -30,11 +33,73 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import cz.netkit.app.nav.AppShortcuts
+import cz.netkit.app.wol.widget.WolWidgets
+import cz.netkit.shared.nav.AppRecordKind
+import cz.netkit.shared.wol.uniqueWolDevicesByKey
 
 open class NetKitApplication : Application() {
     open val devices: WolDeviceStore by lazy { createDeviceStore() }
     protected open fun createDeviceStore(): WolDeviceStore = AndroidDeviceStore(this)
     open fun createSshSecretStore(): AndroidSecretStore = AndroidSecretStore(this)
+    /** SecureOn passwords (zadání 39): own Keystore alias and directory, separate from SSH. */
+    open fun createWolSecretStore(): AndroidSecretStore = AndroidSecretStore(this, "wol")
+    internal fun wolVault() = AndroidWolSecureOnStore(createWolSecretStore(), cz.netkit.app.backup.RestoreFiles(this).wolRevocations())
+    /**
+     * The only SSH DataStore of the process (zadání 36 §2.8): DataStore must never have two active
+     * instances over one file, and the ViewModel, shortcuts and navigation share it. Its scope lives
+     * as long as the process.
+     */
+    val sshStore: SshStore by lazy { SshStore(this, CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
+    /** Process scope for short app-level work that must outlive a screen (widget snapshot writes). */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * The only owner of the network status widget snapshot (zadání 37): screens offer foreground measurements,
+     * the widget reads and refreshes it. One instance per process (single writer of its file).
+     */
+    val netStatus: cz.netkit.app.netstatus.NetStatusService by lazy { cz.netkit.app.netstatus.NetStatusService(this, appScope) }
+
+    internal var restoreApplied: Boolean? = null
+        private set
+
+    internal var restoreIoError = false
+        private set
+
+    /** A damaged restore map was set aside at this start; Settings tells the user once (revize 51, kolo 2). */
+    internal var restoreMapReset = false
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        // Before any store or ViewModel: a damaged map falls back to the default paths instead of a crash loop.
+        restoreMapReset = try { cz.netkit.app.backup.RestoreFiles(this).recoverDamagedMap() } catch (_: Exception) { false }
+        try {
+            restoreApplied = cz.netkit.app.backup.RestoreFiles(this).activate(
+                { cz.netkit.app.settings.AppLanguageSystem.current(this) },
+                forgetSsh = { refs ->
+                    // These local references were detached by the SSH v2 import, after commit.
+                    val secrets = createSshSecretStore()
+                    kotlinx.coroutines.runBlocking(Dispatchers.IO) { refs.forEach { secrets.delete(it) } }
+                },
+                setLanguage = { cz.netkit.app.settings.AppLanguageSystem.set(this, it) },
+            )
+        } catch (_: Exception) {
+            // The durable request can be retried on the next launch, including a pending locale change.
+            restoreIoError = true
+        }
+        // Zadání 37 §2.4: at every app start a revoked location permission or a switched-off option deletes the
+        // stored SSID / public IP (also checked on every widget update).
+        appScope.launch {
+            try { netStatus.enforcePrivacy() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        }
+    }
+    /** Link between the SSH sessions (ViewModel) and the session foreground service (zadání 42). */
+    val sshKeeper: cz.netkit.app.ssh.SshSessionKeeper by lazy { cz.netkit.app.ssh.SshSessionKeeper(this) }
+    /** Background limit without the foreground service; instrumentation shortens it (zadání 42 AC-001). */
+    open val sshBackgroundGraceMillis: Long get() = cz.netkit.shared.ssh.SshBackgroundPolicy.BACKGROUND_GRACE_MILLIS
 }
 
 /**
@@ -150,7 +215,7 @@ class WolViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private var draftBaseline: WolDeviceDraft? = null
-    fun add() { controller.add(); draftBaseline = controller.state.value.draft }
+    fun add(prefill: WolDeviceDraft = WolDeviceDraft()) { controller.add(prefill); draftBaseline = controller.state.value.draft }
     fun edit(id: String) { controller.edit(id); draftBaseline = controller.state.value.draft }
     fun hasDraftChanges(): Boolean = controller.state.value.draft != draftBaseline
 
@@ -164,5 +229,24 @@ class WolViewModel(application: Application) : AndroidViewModel(application) {
         prober = AndroidWakeProber(application),
         monotonicMillis = SystemClock::elapsedRealtime,
         nameComparator = czechWolNameComparator(),
+        secureOn = (application as NetKitApplication).wolVault(),
     )
+
+    init {
+        // Pinned shortcuts and WoL widgets follow every successfully loaded device list (zadání 36 §2.3, §2.6).
+        viewModelScope.launch {
+            controller.state.map { if (it.loading || it.loadFailed) null else it.devices }.filterNotNull().distinctUntilChanged()
+                .collect { devices -> onDevicesChanged(devices) }
+        }
+    }
+
+    private suspend fun onDevicesChanged(devices: List<cz.netkit.shared.wol.WolDevice>) = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        // Keyed by the opaque device key: a replaced device (same ID, other MAC) keeps the old shortcut disabled.
+        // An ambiguous key is left out, so its shortcut is disabled rather than enabled for either device.
+        AppShortcuts.sync(app, AppRecordKind.WOL_DEVICE, uniqueWolDevicesByKey(devices).mapValues { it.value.name }, app.getString(R.string.shortcut_disabled_wol))
+        try { WolWidgets.sync(app, devices) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* A widget redraw failure must not affect the WoL screen. */ }
+    }
 }

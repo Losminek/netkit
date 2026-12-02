@@ -16,6 +16,9 @@
     <string name="wifi_spectrum_dbm_unit">dBm</string>
     <string name="wifi_spectrum_description">Spektrum %1$s: AP v pásmu %2$d, v grafu %3$d. Osa signálu od %4$d do %5$d dBm.</string>
     <string name="wifi_spectrum_trace_description">%1$d. %2$s · %3$s · %4$d dBm</string>
+    <string name="wifi_width_center_unknown">šířka %1$d MHz, střed neznámý</string>
+    <string name="wifi_width_center_unknown_detail">Šířka %1$d MHz, střed neznámý: AP nehlásí střed kanálu a z primárního kanálu ho nelze jednoznačně určit. Graf ukazuje jen primární kanál 20 MHz.</string>
+    <string name="wifi_spectrum_channel14_out_of_band">Kanál 14 je mimo pásmo povolené v EU.</string>
     <string name="wifi_spectrum_trace_connected">%1$s · připojeno</string>
     <string name="wifi_spectrum_utilization">vytížení %1$d %%</string>
     <string name="wifi_spectrum_connection_details">Podrobnosti připojení</string>

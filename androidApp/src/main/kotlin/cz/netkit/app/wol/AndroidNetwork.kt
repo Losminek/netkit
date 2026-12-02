@@ -7,7 +7,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.CancellationSignal
 import cz.netkit.shared.wol.NetworkInfoProvider
-import cz.netkit.shared.wol.PacketSender
+import cz.netkit.shared.wol.GuardedPacketSender
 import cz.netkit.shared.wol.WifiNetworkHandle
 import cz.netkit.shared.wol.WifiNetworkInfo
 import java.io.IOException
@@ -41,7 +41,7 @@ class AndroidNetworkInfoProvider(context: Context) : NetworkInfoProvider {
     }
 }
 
-class AndroidPacketSender(context: Context) : PacketSender by BoundPacketSender(AndroidUdpPlatform(context))
+class AndroidPacketSender(context: Context) : GuardedPacketSender by BoundPacketSender(AndroidUdpPlatform(context))
 
 private class AndroidUdpPlatform(context: Context) : UdpPlatform {
     private val manager = context.getSystemService(ConnectivityManager::class.java)

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import cz.netkit.app.R
+import cz.netkit.app.cellular.CellDetailViewModel
 import cz.netkit.app.ui.SegmentedTabs
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.wifi.live.SignalScreen
@@ -24,7 +25,9 @@ import cz.netkit.app.wifi.live.WifiLiveViewModel
  */
 @Composable
 fun SignalHost(live: WifiLiveViewModel, speed: SpeedTestViewModel, modifier: Modifier = Modifier,
-    updateCard: (@Composable () -> Unit)? = null, onOpenAbout: (() -> Unit)? = null) {
+    updateCard: (@Composable () -> Unit)? = null, onOpenAbout: (() -> Unit)? = null, onOpenSettings: (() -> Unit)? = null,
+    cellDetail: CellDetailViewModel? = null,
+    onRdap: ((String) -> Unit)? = null) {
     var segment by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier) {
         SegmentedTabs(
@@ -33,7 +36,8 @@ fun SignalHost(live: WifiLiveViewModel, speed: SpeedTestViewModel, modifier: Mod
             Modifier.padding(horizontal = Spacing.normal, vertical = Spacing.small),
             testTags = listOf("signal_segment_live", "speed_segment"),
         )
-        if (segment == 0) SignalScreen(live, Modifier.weight(1f), topCard = updateCard, onOpenAbout = onOpenAbout)
+        if (segment == 0) SignalScreen(live, Modifier.weight(1f), topCard = updateCard, onOpenAbout = onOpenAbout,
+            onOpenSettings = onOpenSettings, cellDetailModel = cellDetail, onRdap = onRdap)
         else SpeedTestScreen(speed, Modifier.weight(1f))
     }
 }

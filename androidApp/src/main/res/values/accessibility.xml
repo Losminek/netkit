@@ -1,0 +1,25 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- a11y_ping_window_average: the window is only used when more probes were sent than kept, i.e. always 600 samples
+         (LanViewModel takeLast(600)), so one plural form is correct (integrace 2.0, lint PluralsCandidate). -->
+    <string name="a11y_ping_done">Ping dokončen. Počet odpovědí: %1$d z %2$d.</string>
+    <string name="a11y_tcp_ping_done">TCP ping dokončen. Počet odpovědí: %1$d z %2$d.</string>
+    <string name="a11y_ping_average">Průměrná odezva %1$.2f ms.</string>
+    <string name="a11y_ping_window_average" tools:ignore="PluralsCandidate">Průměrná odezva v posledních %1$d měřeních: %2$.2f ms.</string>
+    <string name="a11y_trace_done">Traceroute dokončen. Počet skoků: %1$d, s odpovědí: %2$d.</string>
+    <string name="a11y_ports_done">Sken portů dokončen. Otevřené porty: %1$d z %2$d.</string>
+    <string name="a11y_scan_done">Sken zařízení dokončen. Počet nalezených zařízení: %1$d.</string>
+    <!-- „adres“ is the Czech genitive plural of „adresa“, not a typo of „address“. -->
+    <string name="a11y_dns_done" tools:ignore="Typos">DNS dotaz dokončen. Počet vrácených adres: %1$d.</string>
+    <string name="a11y_records_done">Dotaz na DNS záznamy dokončen. Počet řádků výsledku: %1$d.</string>
+    <string name="a11y_iperf_done">Měření iperf3 dokončeno.</string>
+    <string name="a11y_speed_done">Test rychlosti dokončen.</string>
+    <string name="a11y_speed_download">Stahování %1$.2f Mbit/s.</string>
+    <string name="a11y_speed_upload">Odesílání %1$.2f Mbit/s.</string>
+    <string name="a11y_scanning">Probíhá sken zařízení.</string>
+    <string name="a11y_ping_running">Probíhá ping.</string>
+    <string name="a11y_ports_running">Probíhá sken portů.</string>
+    <string name="a11y_series">%1$s. Minimum %2$s, maximum %3$s. Poslední hodnota v okně: %4$s.</string>
+    <string name="a11y_no_samples">%1$s. Bez měření.</string>
+    <string name="a11y_missing">bez hodnoty</string>
+    <string name="a11y_strongest">Nejsilnější přístupový bod: %1$s, kanál %2$d, %3$d dBm.</string>
+</resources>

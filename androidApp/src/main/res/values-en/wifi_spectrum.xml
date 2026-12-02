@@ -16,6 +16,9 @@
     <string name="wifi_spectrum_dbm_unit">dBm</string>
     <string name="wifi_spectrum_description">Spectrum %1$s: %2$d APs in the band, %3$d in the chart. Signal axis from %4$d to %5$d dBm.</string>
     <string name="wifi_spectrum_trace_description">%1$d. %2$s · %3$s · %4$d dBm</string>
+    <string name="wifi_width_center_unknown">width %1$d MHz, centre unknown</string>
+    <string name="wifi_width_center_unknown_detail">Width %1$d MHz, centre unknown: the AP does not report the channel centre and the primary channel does not determine it. The chart shows only the primary 20 MHz channel.</string>
+    <string name="wifi_spectrum_channel14_out_of_band">Channel 14 is outside the band permitted in the EU.</string>
     <string name="wifi_spectrum_trace_connected">%1$s · connected</string>
     <string name="wifi_spectrum_utilization">utilization %1$d%%</string>
     <string name="wifi_spectrum_connection_details">Connection details</string>

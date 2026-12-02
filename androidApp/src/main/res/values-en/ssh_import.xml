@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ssh_import_profiles">Import profiles</string>
-    <string name="ssh_import_title">Import profiles</string>
+    <string name="ssh_import_profiles">Import SSH profiles</string>
+    <string name="ssh_import_title">Import SSH profiles</string>
     <string name="ssh_import_summary">New: %1$d · changed: %2$d · unchanged: %3$d · skipped: %4$d</string>
     <string name="ssh_import_source">Source: %1$s</string>
     <string name="ssh_import_new">New profiles</string>
@@ -15,7 +15,7 @@
     <string name="ssh_cancel_import">Cancel</string>
     <string name="ssh_share_public">Share public key</string>
     <string name="ssh_share_unavailable">No app is available to share or pick a file.</string>
-    <string name="ssh_skip_proxy_jump">ProxyJump</string>
+    <string name="ssh_skip_proxy_jump">ProxyJump (jump host not found or cycle)</string>
     <string name="ssh_skip_proxy_command">ProxyCommand</string>
     <string name="ssh_skip_match">Match</string>
     <string name="ssh_skip_wildcard">pattern</string>

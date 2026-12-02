@@ -9,26 +9,36 @@ const val SPEED_DATA_FALLBACK_MB = 200
 private const val SPEED_DATA_MARGIN = 1.2
 private const val SPEED_DATA_STEP_MB = 10
 
-/** Data estimate shown before a full test on a metered network; [fromHistory] = based on a past result. */
-data class SpeedDataEstimate(val megabytes: Int, val fromHistory: Boolean)
+/** Information shown before starting a test on a metered network. */
+sealed interface SpeedDataEstimate {
+    data class Approximate(val megabytes: Int, val fromHistory: Boolean) : SpeedDataEstimate
+    data class PayloadUpperBound(val megabytes: Int) : SpeedDataEstimate
+    data object Unlimited : SpeedDataEstimate
+}
 
 /**
- * Data a full test of [engine] will transfer, from the newest stored result on [kind]
- * (history is newest first). Rate × phase length per direction: LibreSpeed 10 s each way, NDT7
- * download up to its 15 s hard cap and 10 s upload. A missing upload rate counts as the download
- * rate (upper bound). Rounded up to 10 MB; [SPEED_DATA_FALLBACK_MB] without a usable result.
+ * iperf3 runs in one direction with an optional per-stream limit. For LibreSpeed and NDT7,
+ * estimate both phases from the newest usable internet result on [kind] (history is newest first).
  */
-fun estimateSpeedTestData(engine: SpeedEngine, history: List<SpeedRecord>, kind: NetKind): SpeedDataEstimate {
-    val last = history.firstOrNull { it.measuredKind == kind && it.downloadMbps?.let { v -> v.isFinite() && v > 0.0 } == true }
-        ?: return SpeedDataEstimate(SPEED_DATA_FALLBACK_MB, fromHistory = false)
+fun estimateSpeedTestData(engine: SpeedEngine, history: List<SpeedRecord>, kind: NetKind,
+    iperf: Iperf3Options = Iperf3Options()): SpeedDataEstimate {
+    if (engine == SpeedEngine.IPERF3) {
+        val bytes = iperf.payloadLimitBytes ?: return SpeedDataEstimate.Unlimited
+        val bytesPerMB = 1_000_000L
+        return SpeedDataEstimate.PayloadUpperBound(((bytes + bytesPerMB - 1) / bytesPerMB).toInt())
+    }
+    // A private server (possibly paced with -b) does not measure internet access capacity.
+    val internetHistory = history.asSequence().filter { it.engine != SpeedEngine.IPERF3 && it.measuredKind == kind }
+    val last = internetHistory.firstOrNull { it.downloadMbps?.let { v -> v.isFinite() && v > 0.0 } == true }
+        ?: return SpeedDataEstimate.Approximate(SPEED_DATA_FALLBACK_MB, fromHistory = false)
     val down = last.downloadMbps!!
     val up = last.uploadMbps?.takeIf { it.isFinite() && it >= 0.0 } ?: down
     val (downMs, upMs) = when (engine) {
         SpeedEngine.LIBRESPEED -> SPEED_PHASE_MS to SPEED_PHASE_MS
-        SpeedEngine.NDT7 -> Ndt7Protocol.HARD_CAP_MS to Ndt7Protocol.UPLOAD_SEND_MS
+        else -> Ndt7Protocol.HARD_CAP_MS to Ndt7Protocol.UPLOAD_SEND_MS
     }
     // Mbit/s × s / 8 = MB (decimal megabytes). The epsilon keeps an exact 180.0000001 at 180.
     val megabytes = (down * downMs + up * upMs) / 1000.0 / 8.0 * SPEED_DATA_MARGIN
     val rounded = (ceil(megabytes / SPEED_DATA_STEP_MB - 1e-9) * SPEED_DATA_STEP_MB).coerceIn(SPEED_DATA_STEP_MB.toDouble(), 100_000.0)
-    return SpeedDataEstimate(rounded.toInt(), fromHistory = true)
+    return SpeedDataEstimate.Approximate(rounded.toInt(), fromHistory = true)
 }

@@ -1,6 +1,6 @@
 # NetKit — publikace na Google Play (fáze 2)
 
-**Stav 2026-10-27:** příprava, nic se neprovádí. Podle D12 přichází Play až po veřejném vydání v1
+**Stav 2026-10-27, doplněno 2026-11-02 (§7):** příprava, nic se neprovádí. Podle D12 přichází Play až po veřejném vydání v1
 ([distribuce.md](distribuce.md)) a po výslovném správcově pokynu. Fakta ověřena 2026-10-27;
 **[P]** = prokázáno zdrojem, **[O]** = odhad.
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | `applicationId` | `cz.netkit.app` | `androidApp/build.gradle.kts` |
 | minSdk / targetSdk / compileSdk | 29 / **35** / 35 | tamtéž |
-| Oprávnění | INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FINE a COARSE location, READ_PHONE_STATE, READ_BASIC_PHONE_STATE (M4, mobilní signál obou SIM) | `AndroidManifest.xml` |
-| Nepřítomné | `QUERY_ALL_PACKAGES`, `REQUEST_INSTALL_PACKAGES`, foreground service, `NEARBY_WIFI_DEVICES` | tamtéž |
+| Oprávnění | INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FINE a COARSE location, READ_PHONE_STATE, READ_BASIC_PHONE_STATE (M4, mobilní signál obou SIM); od zadání 42 FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS (služba SSH relací typu `specialUse`) | `AndroidManifest.xml` |
+| Nepřítomné | `QUERY_ALL_PACKAGES`, `REQUEST_INSTALL_PACKAGES`, `NEARBY_WIFI_DEVICES` | tamtéž |
 | Release build | bez `signingConfig`, R8 a flavorů | audit Codex 2026-10-27 |
 
 ## 2. Co je potřeba
@@ -62,6 +62,12 @@
    runtime oprávnění. ICMP dokumentace nezmiňuje, nejistota zůstává.
 8. **Doba review:** „až 7 dní, výjimečně déle“ **[P]** ([9859751](https://support.google.com/googleplay/android-developer/answer/9859751)).
 
+**Doplněno zadáním 42 (2026-12-02): služba na popředí `specialUse`.** Play Console → Policy → App content
+→ Foreground service permissions: deklarovat `specialUse` s popisem (SSH relace otevřená uživatelem k jeho
+serveru, trvalé oznámení s „Odpojit vše“, konec s poslední relací) a obvykle video. Reviewer může typ
+odmítnout; mitigace = build pro Play bez služby (limit 5 min jako dřív). `dataSync` není náhrada (limit
+6 h / 24 h od targetSdk 35). Zdroje a rozbor: [bezpecnost.md § SSH na pozadí a SFTP](bezpecnost.md). **[O]**
+
 ## 4. Flavory a aktualizace
 
 - `play`: bez update-checkeru, bez odkazu na GitHub APK; aktualizace přes Play. Případně in-app
@@ -90,7 +96,19 @@
 Huawei AppGallery, Samsung Galaxy Store a Amazon Appstore se pro osobní nástroj nevyplatí (další účty,
 jiný ekosystém) **[O]**, nic z toho se neověřovalo. F-Droid viz [distribuce.md](distribuce.md) §7.
 
-## 7. Otevřené otázky na správce
+## 7. Ověření vývojáře i mimo Play (Android developer verification)
+
+Ověřeno 2026-11-02 ([přehled](https://developer.android.com/developer-verification), [FAQ](https://developer.android.com/developer-verification/guides/faq)).
+
+- Od 2026-09-30 se instalace na certifikovaných zařízeních s Androidem 7+ kontrolují jen v Brazílii, Indonésii, Singapuru a Thajsku a jen z vyjmenovaných obchodů. **Globálně se kontrola rozšíří v roce 2027 a bude platit i pro APK stažené z webu** **[P]**. Přesné datum pro EU zdroj neuvádí.
+- **Účty v Android Developer Console** (pro distribuci jen mimo Play) **[P]**:
+  - Full Distribution: 25 USD, s ověřením identity.
+  - Limited Distribution: zdarma, bez dokladu, nejvýš 20 konkrétních zařízení.
+- **Účet v Play Console** stačí i pro registraci aplikací distribuovaných mimo Play. K jednomu balíčku jde registrovat víc podpisových klíčů **[P]**.
+- **Neregistrovaná aplikace** se dá nainstalovat nebo aktualizovat jen přes ADB, nebo když uživatel jednou nastaví „advanced flow“: vývojářský režim, restart, čekání 24 h, biometrie **[P]**.
+- **Dopad na NetKit:** od roku 2027 bude potřeba zaregistrovat `cz.netkit.app` s certifikátem release klíče (`74f395fd…cb8c`), i když Play nebude. Jinak se APK z GitHubu běžným uživatelům nenainstaluje. Registrační poplatek 25 USD je tedy pravděpodobně potřeba tak jako tak. Účet v Play Console pokryje obojí.
+
+## 8. Otevřené otázky na správce
 
 1. Osobní účet na jméno, nebo organizační přes živnost? Existuje 12 testerů, kteří vydrží 14 dní?
 2. Je appka striktně zdarma bez příjmů a reklam (trader/non-trader)?

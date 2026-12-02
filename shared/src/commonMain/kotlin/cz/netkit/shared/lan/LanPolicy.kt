@@ -73,9 +73,9 @@ fun safePtrName(value: String): String? {
 enum class LanRunStatus { IDLE, RUNNING, FINISHED, CANCELLED, FAILED }
 
 /** Keeps sequence and elapsed time independent of the bounded display window. */
-fun appendPingResult(previous: List<LanResult>, address: String, sequence: Long, elapsedMs: Long, rtt: Double?): List<LanResult> {
+fun appendPingResult(previous: List<LanResult>, address: String, sequence: Long, elapsedMs: Long, rtt: Double?, dfTooLarge: Boolean = false): List<LanResult> {
     require(sequence > (previous.lastOrNull()?.sequence ?: 0) && elapsedMs >= (previous.lastOrNull()?.elapsedMs ?: 0))
-    return (previous + LanResult(address, method = "ICMP", milliseconds = rtt, sequence = sequence, elapsedMs = elapsedMs)).takeLast(600)
+    return (previous + LanResult(address, method = "ICMP", dfTooLarge = dfTooLarge, milliseconds = rtt, sequence = sequence, elapsedMs = elapsedMs)).takeLast(600)
 }
 
 /** Loopback, this-network, multicast and reserved addresses have no remote LAN PTR lookup. */

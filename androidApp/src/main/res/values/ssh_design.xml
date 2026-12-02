@@ -20,4 +20,6 @@
     </plurals>
     <string name="ssh_key_card_empty">Vytvořit nebo importovat klíč</string>
     <string name="ssh_key_card_subtitle">%1$s · sdílet veřejnou část</string>
+    <string name="ssh_show_controls">Zobrazit relace a klávesy</string>
+    <string name="ssh_hide_controls">Skrýt relace a klávesy</string>
 </resources>

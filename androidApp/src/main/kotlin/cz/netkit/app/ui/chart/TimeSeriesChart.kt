@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
@@ -104,6 +105,28 @@ private class LabelLayouts(private val measurer: TextMeasurer) {
     private companion object { const val LIMIT = 128 }
 }
 
+internal data class SeriesReadings(val min: Float, val max: Float, val last: Float?)
+
+internal fun seriesReadings(values: List<Float?>, visible: IntRange): SeriesReadings? =
+    windowStats(values, visible)?.let { stats ->
+        SeriesReadings(stats.min, stats.max, values.getOrNull(visible.last)?.takeIf { it.isFinite() })
+    }
+
+/** The rightmost slot can be missing even when earlier samples in the window were valid. */
+@Composable
+internal fun seriesDescription(label: String, values: List<Float?>, visible: IntRange, unit: String): String {
+    val stats = remember(values, visible) { seriesReadings(values, visible) }
+        ?: return stringResource(R.string.a11y_no_samples, label)
+    val locale = LocalConfiguration.current.locales[0]
+    val format = remember(locale) { NumberFormat.getNumberInstance(locale).apply {
+        isGroupingUsed = false
+        maximumFractionDigits = 2
+    } }
+    fun reading(value: Float) = "${format.format(value)} $unit".trimEnd()
+    return stringResource(R.string.a11y_series, label, reading(stats.min), reading(stats.max),
+        stats.last?.let(::reading) ?: stringResource(R.string.a11y_missing))
+}
+
 @Composable
 fun TimeSeriesChart(
     lines: List<ChartLine>, capacity: Int, sampleIntervalMs: Long,
@@ -173,7 +196,10 @@ fun TimeSeriesChart(
         }
     }
 
-    Box(modifier.fillMaxWidth().height(height).clearAndSetSemantics { contentDescription = description }
+    val summaries = lines.map { seriesDescription(it.label, it.values, visible, unitLabel) }
+    val chartText = if (summaries.isEmpty()) stringResource(R.string.a11y_no_samples, description)
+        else (listOf(description) + summaries).joinToString("\n")
+    Box(modifier.fillMaxWidth().height(height).clearAndSetSemantics { contentDescription = chartText }
         .drawWithCache {
             val left = chartLeftInset(large, fontScale).toPx().coerceAtMost(size.width * 0.4f)
             val right = (size.width - ChartRightInset.toPx()).coerceAtLeast(left + 1f)
@@ -183,7 +209,7 @@ fun TimeSeriesChart(
             fun x(index: Int): Float = if (slots == 1) right else left + (index - start).toFloat() / (slots - 1) * width
             fun y(value: Float): Float = bottom - ((value.coerceIn(low, high) - low) / (high - low)) * (bottom - top)
             val tickLabels = axisTicks.filter { it.isFinite() && it in low..high }.map { tick ->
-                y(tick) to labelLayouts.get(numberFormat.format(tick), textStyle.copy(color = colors.dim),
+                y(tick) to labelLayouts.get(numberFormat.format(tick), textStyle.copy(color = colors.muted),
                     maxWidth = (left - 6.dp.toPx()).roundToInt().coerceAtLeast(1))
             }
             val durationSeconds = (slots - 1).toDouble() * sampleIntervalMs / 1000.0
@@ -213,7 +239,7 @@ fun TimeSeriesChart(
                     else -> resources.getString(R.string.chart_seconds_ago, seconds)
                 }
                 val xx = right - ((seconds - rightSeconds) / durationSeconds.coerceAtLeast(0.001)).toFloat() * width
-                xx to labelLayouts.get(label, textStyle.copy(color = colors.dim))
+                xx to labelLayouts.get(label, textStyle.copy(color = colors.muted))
             }.distinctBy { it.first }
             val eventLabels = events.filter { it.index in visible }.map { event ->
                 event to labelLayouts.get(resources.getString(event.kind.labelResource()),

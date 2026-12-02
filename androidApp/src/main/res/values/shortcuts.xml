@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher shortcuts (zadání 36 §2.2–2.3); short labels at most 10 characters. -->
+    <string name="shortcut_signal_short">Signál</string>
+    <string name="shortcut_signal_long">Signál Wi-Fi (Přehled)</string>
+    <string name="shortcut_spectrum_short">Spektrum</string>
+    <string name="shortcut_spectrum_long">Spektrum Wi-Fi</string>
+    <string name="shortcut_ping_short">Ping</string>
+    <string name="shortcut_ping_long">Ping (Nástroje)</string>
+    <string name="shortcut_subnet_short">Podsítě</string>
+    <string name="shortcut_subnet_long">Kalkulačka podsítí</string>
+    <!-- Pinned shortcuts of SSH profiles and WoL devices (zadání 36 §2.3). -->
+    <string name="shortcut_pin">Přidat na plochu</string>
+    <string name="shortcut_more_actions">Další akce: %1$s</string>
+    <string name="shortcut_disabled_wol">Zařízení bylo v NetKitu smazáno</string>
+    <string name="shortcut_disabled_ssh">Profil byl v NetKitu smazán</string>
+    <string name="shortcut_pin_failed">Spouštěč připnutí zkratky odmítl</string>
+    <!-- Quick Settings tile label (zadání 36 §2.4), at most 18 characters. -->
+    <string name="tile_signal_label">Signál Wi-Fi</string>
+</resources>

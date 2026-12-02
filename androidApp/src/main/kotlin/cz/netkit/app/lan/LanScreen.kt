@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -93,6 +94,7 @@ import cz.netkit.app.net.netKindLabel
 import cz.netkit.app.ui.EmptyState
 import cz.netkit.app.ui.Eyebrow
 import cz.netkit.app.ui.InfoNote
+import cz.netkit.app.ui.KeepScreenOn
 import cz.netkit.app.ui.NetKitIcons
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.Panel
@@ -101,6 +103,11 @@ import cz.netkit.app.ui.SectionCard
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatTile
 import cz.netkit.app.ui.StatTiles
+import cz.netkit.app.ui.lanSummary
+import cz.netkit.app.ui.spoken
+import cz.netkit.app.ui.spokenStatus
+import cz.netkit.app.ui.chart.seriesDescription
+import cz.netkit.app.ui.OffscreenRunSummary
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
 import cz.netkit.app.ui.Tag
@@ -117,8 +124,9 @@ import cz.netkit.shared.lan.LanExport
 import cz.netkit.shared.lan.LanResult
 import cz.netkit.shared.lan.LanRunStatus
 import cz.netkit.shared.lan.TargetConfirmationReason
+import cz.netkit.shared.lan.TargetField
 import cz.netkit.shared.lan.exportLan
-import cz.netkit.shared.lan.ipv4Number
+import cz.netkit.shared.lan.lanNumericAddress
 import cz.netkit.shared.lan.lanTextFitsIpc
 import cz.netkit.shared.lan.pingStatistics
 import cz.netkit.shared.net.NetKind
@@ -138,6 +146,8 @@ private const val PING_VISIBLE = 120
 @Composable
 fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Zadání 46 §4: a running ping (with a count or continuous) keeps the display on.
+    KeepScreenOn(state.keepsScreenOn)
     val colors = NetKitTheme.colors
     // Register at screen scope: closing the export sheet must not dispose its SAF result callback.
     val saveText=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain"),viewModel::saveExport)
@@ -151,9 +161,9 @@ fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
             LanExport.JSON -> saveJson.launch("netkit-lan.json")
         } } catch(_: Exception) { viewModel.cancelExport(); viewModel.exportFailed() }
     }
-    val labels = listOf(R.string.lan_discovery,R.string.lan_ping,R.string.lan_trace,R.string.lan_ports,R.string.lan_dns,R.string.lan_mdns)
     var menuOpen by remember { mutableStateOf(false) }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
+    var splitPrefix by rememberSaveable { mutableStateOf("") }
     val hasResults = state.results.isNotEmpty()
     // Export exists only for a non-empty snapshot; a tool switch or a new run closes the sheet.
     LaunchedEffect(hasResults) { if (!hasResults) exportOpen = false }
@@ -167,7 +177,9 @@ fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
         LanExportSheet(state.results,state.exportFormat,state.error,viewModel) { launchSave(); closeExport() }
     }
 
-    LazyColumn(modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(Spacing.normal),
+    val listState = rememberLazyListState()
+    OffscreenRunSummary(state.runStatus == LanRunStatus.RUNNING, lanSummary(state).spoken(), listState, "status")
+    LazyColumn(modifier.fillMaxSize().imePadding(),state=listState,contentPadding=PaddingValues(Spacing.normal),
         verticalArrangement=Arrangement.spacedBy(Spacing.medium)) {
         item(key="header") {
             LanHeader(stringResource(R.string.lan_header),wifiSubtitle(state.wifiAddress)) {
@@ -186,19 +198,52 @@ fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
         item(key="safety") { SafetyLine() }
         item(key="tools") {
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Spacing.small)) {
-                LanTool.entries.forEach { tool -> ChoiceChip(stringResource(labels[tool.ordinal]),state.tool==tool) { viewModel.tool(tool) } }
+                LanTool.entries.forEach { tool -> ChoiceChip(stringResource(toolLabel(tool)),state.tool==tool) { viewModel.tool(tool) } }
             }
+        }
+        if (state.tool == LanTool.SUBNET) {
+            subnetCalculator(state.subnetInput ?: state.wifiCidr, state.maskInterpretation, viewModel::subnetInput, splitPrefix) { splitPrefix = it }
+            return@LazyColumn
+        }
+        if (state.tool == LanTool.MAC_VENDOR) {
+            macVendorTool(state, viewModel)
+            return@LazyColumn
+        }
+        if (state.tool.diagnostic) {
+            item("diagnostic") { DiagnosticPanel(state, viewModel) }
+            if (state.tool == LanTool.RECORDS && state.runStatus != LanRunStatus.IDLE) item("status") { RunStatus(state) }
+            state.error?.let { item("error") { StatusBanner(stringResource(it), StatusKind.ERROR) } }
+            state.notice?.let { item("notice") { StatusBanner(stringResource(it)) } }
+            items(state.results.size) { i ->
+                val row = state.results[i]
+                SectionCard(row.address, meta = row.method, heading = false) { Text(listOf(row.name, row.detail).filter(String::isNotEmpty).joinToString(" · ")) }
+            }
+            items(state.diagnosticLines.size) { i ->
+                val (label, value) = state.diagnosticLines[i]
+                SectionCard(label, heading = false) { Text(value, style = NetKitType.body, color = colors.text) }
+            }
+            return@LazyColumn
         }
         item(key="target") { TargetPanel(state,viewModel) }
         if (state.runStatus!=LanRunStatus.IDLE || state.busy) item(key="status") { RunStatus(state) }
-        state.error?.let { resource -> item(key="error") { StatusBanner(stringResource(resource),StatusKind.ERROR) } }
+        state.error?.let { resource -> item(key="error") { val message = if (resource == R.string.lan_dns_rcode) {
+            val code = requireNotNull(state.dnsRcode)
+            stringResource(resource, code, cz.netkit.shared.lan.dnsRcodeName(code) ?: stringResource(R.string.lan_dns_unknown))
+        } else stringResource(resource)
+        StatusBanner(message, StatusKind.ERROR) } }
         state.notice?.let { resource -> item(key="notice") { StatusBanner(stringResource(resource)) } }
+        if (state.awaitingTrace) item("continue_trace") {
+            PrimaryButton(stringResource(R.string.lan_trace_continue), viewModel::continueTrace)
+        }
         if (state.traceRouteWarning) item(key="route") { StatusBanner(stringResource(R.string.lan_trace_outside_wifi),StatusKind.WARNING) }
-        if (state.tool==LanTool.PING && state.samples.isNotEmpty()) item(key="ping") { PingSummary(state) }
+        state.mtuPayload?.let { size -> item("mtu_payload") {
+            StatusBanner(stringResource(R.string.lan_mtu_result, size, size + 28))
+        } }
+        if (state.tool.pingLike && state.samples.isNotEmpty()) item(key="ping") { PingSummary(state) }
         if (hasResults) {
             if (state.tool==LanTool.TRACE) item(key="trace") { TracePanel(state.results) }
             else item(key="results") { ResultsPanel(state.results,state.tool,viewModel) }
-        } else if(!state.busy && state.error==null) item(key="empty") {
+        } else if(!state.busy && state.error==null && !state.mtuSweep) item(key="empty") {
             EmptyState(stringResource(R.string.lan_empty),if(state.tool==LanTool.TRACE) NetKitIcons.Route else NetKitIcons.Devices)
         }
         item(key="info") {
@@ -206,6 +251,34 @@ fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
                 stringResource(R.string.lan_transport)+"\n\n"+stringResource(R.string.lan_ping_window))
         }
     }
+}
+
+/** Ping and TCP ping share statistics, graph and the newest-first sample rows. */
+internal val LanUiState.keepsScreenOn get() = runStatus == LanRunStatus.RUNNING &&
+    (tool.pingLike || tool == LanTool.TRACE || tool == LanTool.PORTS)
+
+internal val LanTool.pingLike get() = this == LanTool.PING || this == LanTool.TCP_PING
+
+internal fun toolLabel(tool: LanTool): Int = when (tool) {
+    LanTool.DISCOVERY -> R.string.lan_discovery
+    LanTool.PING -> R.string.lan_ping
+    LanTool.TCP_PING -> R.string.tools48_tcp_ping
+    LanTool.TRACE -> R.string.lan_trace
+    LanTool.PORTS -> R.string.lan_ports
+    LanTool.DNS -> R.string.lan_dns
+    LanTool.MDNS -> R.string.lan_mdns
+    LanTool.SUBNET -> R.string.lan_subnet
+    LanTool.MAC_VENDOR -> R.string.tools48_mac_vendor
+    LanTool.RECORDS -> R.string.diag_records
+    LanTool.WEB -> R.string.diag_web
+    LanTool.RDAP -> R.string.diag_rdap
+}
+
+/** Short reason of a lost TCP ping sample; the row keeps the stable status name for exports. */
+internal fun tcpLossLabel(status: String): Int = when (status) {
+    "REFUSED" -> R.string.tools48_tcp_refused
+    "TIMEOUT" -> R.string.tools48_tcp_timeout
+    else -> R.string.tools48_tcp_error
 }
 
 /** "Wi-Fi · 192.168.0.30" (address in mono); the run binds to this network. */
@@ -254,7 +327,7 @@ private fun ConfirmationDialog(state: LanUiState, viewModel: LanViewModel) {
 
 /** Tool or format choice: pill on `surface2`, the selected one in accent tint; 48 dp touch target. */
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = NetKitTheme.colors
     val fill by animateColorAsState(if(selected) colors.accentSoft else colors.surface2,rememberNetKitTween(MotionToken.FAST),label="chip-fill")
     val ink by animateColorAsState(if(selected) colors.accent else colors.muted,rememberNetKitTween(MotionToken.FAST),label="chip-ink")
@@ -273,9 +346,11 @@ private fun TargetPanel(state: LanUiState, viewModel: LanViewModel) {
         Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(Spacing.small)) {
             val field=Modifier.weight(1f)
             when(state.tool) {
+                LanTool.SUBNET, LanTool.MAC_VENDOR, LanTool.RECORDS, LanTool.WEB, LanTool.RDAP -> Unit
                 LanTool.DISCOVERY -> Field(state.cidr,viewModel::cidr,R.string.lan_cidr,!state.busy,field,mono=true)
                 LanTool.MDNS -> Field(state.serviceType,viewModel::serviceType,R.string.lan_service_type,!state.busy,field,mono=true)
-                LanTool.PING,LanTool.TRACE,LanTool.PORTS,LanTool.DNS -> Field(state.host,viewModel::host,R.string.lan_host,!state.busy,field,mono=true)
+                LanTool.PING,LanTool.TCP_PING,LanTool.TRACE,LanTool.PORTS,LanTool.DNS ->
+                    TargetInput(state.host,viewModel::host,R.string.lan_host,!state.busy,TargetField.HOST,state.targets,viewModel,field)
             }
             // Same height as the outlined field next to it.
             val action=Modifier.heightIn(min=56.dp)
@@ -294,8 +369,41 @@ private fun TargetPanel(state: LanUiState, viewModel: LanViewModel) {
                 NeutralButton(stringResource(R.string.lan_preset),viewModel::preset,enabled=!state.busy,small=true)
             }
         }
+        if (state.tool==LanTool.TCP_PING) {
+            Row(horizontalArrangement=Arrangement.spacedBy(Spacing.small)) {
+                Field(state.tcpPort,viewModel::tcpPort,R.string.tools48_tcp_port,!state.busy,Modifier.weight(1f).testTag("tcp_port"),number=true,mono=true)
+                Field(state.tcpCount,viewModel::tcpCount,R.string.tools48_tcp_count,!state.busy,Modifier.weight(1f).testTag("tcp_count"),number=true)
+            }
+            Text(stringResource(R.string.tools48_tcp_help),style=NetKitType.label,color=colors.muted)
+        }
         if (state.tool !in listOf(LanTool.DNS,LanTool.MDNS)) Field(state.timeout,viewModel::timeout,R.string.lan_timeout,!state.busy,number=true)
+        if (state.tool == LanTool.PING) PingAdvanced(state, viewModel)
         if (state.tool in listOf(LanTool.DISCOVERY,LanTool.PORTS)) Field(state.concurrency,viewModel::concurrency,R.string.lan_concurrency,!state.busy,number=true)
+    }
+}
+
+@Composable
+private fun PingAdvanced(state: LanUiState, viewModel: LanViewModel) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    NeutralButton(stringResource(if (expanded) R.string.lan_ping_collapse else R.string.lan_ping_advanced),
+        { expanded = !expanded }, Modifier.testTag("ping_advanced"), small = true)
+    if (!expanded) return
+    val colors = NetKitTheme.colors
+    val fields = state.pingFields
+    val enabled = !state.busy
+    Field(fields.count, { viewModel.pingFields(fields.copy(count = it)) }, R.string.lan_ping_count, enabled, number = true)
+    Field(fields.seconds, { viewModel.pingFields(fields.copy(seconds = it)) }, R.string.lan_ping_seconds, enabled, decimal = true)
+    Text(stringResource(R.string.lan_ping_interval_help), style = NetKitType.label, color = colors.muted)
+    Field(fields.payload, { viewModel.pingFields(fields.copy(payload = it)) }, R.string.lan_ping_payload, enabled, number = true)
+    if (state.dfSupported) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(NetKitShape.nested).toggleable(fields.df, enabled, Role.Checkbox) {
+            viewModel.pingFields(fields.copy(df = it))
+        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            Checkbox(fields.df, null, enabled = enabled, colors = CheckboxDefaults.colors(
+                checkedColor = colors.accent, uncheckedColor = colors.muted, checkmarkColor = colors.accentInk))
+            Text(stringResource(R.string.lan_ping_df), style = NetKitType.body)
+        }
+        NeutralButton(stringResource(R.string.lan_mtu_sweep), { viewModel.start(mtuSweep = true) }, enabled = enabled)
     }
 }
 
@@ -313,24 +421,29 @@ private fun RouteLine(state: LanUiState) {
 }
 
 @Composable
-private fun RunStatus(state: LanUiState) {
+internal fun RunStatus(state: LanUiState) {
     val colors = NetKitTheme.colors
-    val count = state.results.size
+    val count = if (state.mtuSweep) state.progress else state.results.size
     Column(verticalArrangement=Arrangement.spacedBy(Spacing.small)) {
-        when(state.runStatus) {
-            LanRunStatus.RUNNING -> Tag(when {
-                state.total>0 -> stringResource(R.string.lan_chip_running_total,state.progress,state.total)
-                state.progress>0 -> stringResource(R.string.lan_chip_running,state.progress)
+        val status = when (state.runStatus) {
+            LanRunStatus.RUNNING -> when {
+                state.total > 0 -> stringResource(R.string.lan_chip_running_total, state.progress, state.total)
+                state.progress > 0 -> stringResource(R.string.lan_chip_running, state.progress)
                 else -> stringResource(R.string.lan_chip_running_plain)
-            },Tone.ACCENT,dot=true)
-            LanRunStatus.FINISHED -> Tag(pluralStringResource(R.plurals.lan_chip_finished,count,count),Tone.OK,dot=true)
-            LanRunStatus.CANCELLED -> Tag(pluralStringResource(R.plurals.lan_chip_cancelled,count,count),Tone.WARN,dot=true)
-            LanRunStatus.FAILED -> Tag(stringResource(R.string.lan_chip_failed),Tone.ERR,dot=true)
-            LanRunStatus.IDLE -> Unit
+            } to Tone.ACCENT
+            LanRunStatus.FINISHED -> pluralStringResource(R.plurals.lan_chip_finished, count, count) to Tone.OK
+            LanRunStatus.CANCELLED -> pluralStringResource(R.plurals.lan_chip_cancelled, count, count) to Tone.WARN
+            LanRunStatus.FAILED -> stringResource(R.string.lan_chip_failed) to Tone.ERR
+            LanRunStatus.IDLE -> null
         }
-        if (state.tool in listOf(LanTool.DISCOVERY,LanTool.PORTS) && state.runStatus!=LanRunStatus.IDLE)
+        status?.let { (label, tone) ->
+            val spoken = if (state.runStatus == LanRunStatus.RUNNING) stringResource(R.string.lan_chip_running_plain)
+                else lanSummary(state).spoken().ifEmpty { label }
+            Tag(label, tone, dot = true, modifier = Modifier.spokenStatus(spoken))
+        }
+        if (state.tool in listOf(LanTool.DISCOVERY,LanTool.PORTS,LanTool.TCP_PING) && state.runStatus!=LanRunStatus.IDLE)
             Text(stringResource(R.string.lan_probe_counts,state.probeCounts.open,state.probeCounts.refused,state.probeCounts.timeout,state.probeCounts.error),
-                style=NetKitType.label,color=colors.dim)
+                style=NetKitType.label,color=colors.muted)
         if (state.busy) LanProgress(if(state.total>0) (state.progress.toFloat()/state.total).coerceIn(0f,1f) else null)
     }
 }
@@ -357,8 +470,8 @@ private fun PingSummary(state: LanUiState) {
 
 @Composable
 private fun ResultsPanel(results: List<LanResult>, tool: LanTool, viewModel: LanViewModel) {
-    val displayed = if(tool==LanTool.PING) results.takeLast(PING_VISIBLE).asReversed() else results
-    SectionCard(stringResource(R.string.lan_results_title),meta=if(tool==LanTool.PING) stringResource(R.string.lan_ping_visible_window) else null) {
+    val displayed = if(tool.pingLike) results.takeLast(PING_VISIBLE).asReversed() else results
+    SectionCard(stringResource(R.string.lan_results_title),meta=if(tool.pingLike) stringResource(R.string.lan_ping_visible_window) else null) {
         Column {
             displayed.forEachIndexed { index, result ->
                 // Keyed so a row's open menu stays with its result while new ping samples arrive on top.
@@ -374,7 +487,7 @@ private fun ResultRow(result: LanResult, tool: LanTool, viewModel: LanViewModel,
     val colors = NetKitTheme.colors
     val mono = NetKitType.addressFor(NetKitType.label).toSpanStyle()
     val address = result.address.ifEmpty { stringResource(R.string.lan_unknown_hop) }+result.port?.let { ":$it" }.orEmpty()
-    val actions = ipv4Number(result.address)!=null
+    val actions = lanNumericAddress(result.address)!=null
     fun line(first: String?, rest: List<String>): AnnotatedString? {
         val tail = rest.filter(String::isNotEmpty)
         if (first==null && tail.isEmpty()) return null
@@ -385,7 +498,7 @@ private fun ResultRow(result: LanResult, tool: LanTool, viewModel: LanViewModel,
     }
     // The address is the title wherever there is no better one; it is mono and never cut.
     val (title,titleMono,subtitle) = when(tool) {
-        LanTool.PING -> result.sequence?.let { Triple(stringResource(R.string.lan_ping_sample,it,result.elapsedMs ?: 0),false,line(address,listOf(result.method))) }
+        LanTool.PING, LanTool.TCP_PING -> result.sequence?.let { Triple(stringResource(R.string.lan_ping_sample,it,result.elapsedMs ?: 0),false,line(address,listOf(result.method))) }
             ?: Triple(address,true,line(null,listOf(result.method)))
         LanTool.MDNS -> if (result.name.isNotEmpty()) Triple(result.name,false,line(address,listOf(result.detail,result.method)))
             else Triple(address,true,line(null,listOf(result.detail,result.method)))
@@ -395,7 +508,8 @@ private fun ResultRow(result: LanResult, tool: LanTool, viewModel: LanViewModel,
         LanRow(AnnotatedString(title),subtitle,titleStyle=if(titleMono) NetKitType.addressFor(LanRowTitle) else LanRowTitle,showDivider=showDivider) {
             val rtt = result.milliseconds
             if (rtt!=null) Text(stringResource(R.string.lan_rtt,decimal(rtt)),style=LanRowValue,color=colors.text,maxLines=1,softWrap=false)
-            else if (tool==LanTool.PING) Text(stringResource(R.string.lan_missing_value),style=LanRowValue,color=colors.err)
+            else if (tool==LanTool.PING) Text(stringResource(if (result.dfTooLarge) R.string.lan_ping_too_large else R.string.lan_missing_value),style=LanRowValue,color=colors.err)
+            else if (tool==LanTool.TCP_PING) Text(stringResource(tcpLossLabel(result.detail)),style=LanRowValue,color=colors.err,maxLines=1,softWrap=false)
             if (actions) {
                 var open by remember { mutableStateOf(false) }
                 Box {
@@ -405,7 +519,7 @@ private fun ResultRow(result: LanResult, tool: LanTool, viewModel: LanViewModel,
                             open = false
                             if(!copy(context,result.address)) viewModel.exportIpcFailed()
                         })
-                        if(tool!=LanTool.PING) DropdownMenuItem(text={ Text(stringResource(R.string.lan_ping),style=NetKitType.body) },onClick={
+                        if(!tool.pingLike) DropdownMenuItem(text={ Text(stringResource(R.string.lan_ping),style=NetKitType.body) },onClick={
                             open = false
                             viewModel.selectHost(result.address)
                         })
@@ -477,7 +591,7 @@ private fun TraceTimelineRow(item: TraceItem, first: Boolean, last: Boolean, max
                     val fill = when { item.destination -> colors.accent; responded -> colors.surface3; else -> colors.surface2 }
                     Box(Modifier.padding(top=HopTop).size(HopColumn).clip(CircleShape).background(fill),contentAlignment=Alignment.Center) {
                         Text(item.result.detail,style=NetKitType.tag,maxLines=1,softWrap=false,
-                            color=when { item.destination -> colors.accentInk; responded -> colors.text; else -> colors.dim })
+                            color=when { item.destination -> colors.accentInk; responded -> colors.text; else -> colors.muted })
                     }
                 }
                 is TraceItem.Silent -> Box(Modifier.padding(top=HopTop+HopColumn/2-Spacing.tiny).size(Spacing.small).clip(CircleShape).background(colors.dim))
@@ -492,7 +606,7 @@ private fun TraceTimelineRow(item: TraceItem, first: Boolean, last: Boolean, max
                 }
                 is TraceItem.Silent -> {
                     Text(pluralStringResource(R.plurals.lan_trace_silent,item.count,item.count),style=NetKitType.body,color=colors.muted)
-                    Text(stringResource(R.string.lan_trace_silent_range,item.firstHop,item.lastHop),style=NetKitType.label,color=colors.dim)
+                    Text(stringResource(R.string.lan_trace_silent_range,item.firstHop,item.lastHop),style=NetKitType.label,color=colors.muted)
                 }
             }
         }
@@ -500,9 +614,9 @@ private fun TraceTimelineRow(item: TraceItem, first: Boolean, last: Boolean, max
             horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(Spacing.small)) {
             val rtt = item.result.milliseconds
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(Spacing.tiny)) {
-                if (rtt!=null && item.result.method==TRACE_ECHO_METHOD) Text(stringResource(R.string.lan_trace_echo),style=NetKitType.tag,color=colors.dim)
+                if (rtt!=null && item.result.method==TRACE_ECHO_METHOD) Text(stringResource(R.string.lan_trace_echo),style=NetKitType.tag,color=colors.muted)
                 Text(rtt?.let { stringResource(R.string.lan_rtt,compact(it)) } ?: stringResource(R.string.lan_missing_value),
-                    style=LanRowValue,color=if(rtt!=null) colors.text else colors.dim,maxLines=1,softWrap=false)
+                    style=LanRowValue,color=if(rtt!=null) colors.text else colors.muted,maxLines=1,softWrap=false)
             }
             if (rtt!=null && maximum!=null && maximum>0.0) ValueBar((rtt/maximum).toFloat(),modifier=Modifier.fillMaxWidth())
         }
@@ -548,16 +662,17 @@ private fun LanExportSheet(results: List<LanResult>, format: LanExport, error: I
 }
 
 @Composable
-private fun Field(value:String,onChange:(String)->Unit,label:Int,enabled:Boolean,modifier:Modifier=Modifier,number:Boolean=false,mono:Boolean=false) {
+internal fun Field(value:String,onChange:(String)->Unit,label:Int,enabled:Boolean,modifier:Modifier=Modifier,number:Boolean=false,mono:Boolean=false,decimal:Boolean=false,
+    trailing:(@Composable () -> Unit)?=null) {
     val colors=NetKitTheme.colors
-    OutlinedTextField(value=value,onValueChange=onChange,label={Text(stringResource(label),maxLines=1,overflow=TextOverflow.Ellipsis)},enabled=enabled,
+    OutlinedTextField(value=value,onValueChange=onChange,label={Text(stringResource(label),maxLines=1,overflow=TextOverflow.Ellipsis)},enabled=enabled,trailingIcon=trailing,
         singleLine=true,modifier=modifier.fillMaxWidth(),shape=NetKitShape.nested,
         textStyle=if(mono) NetKitType.addressFor(NetKitType.value) else NetKitType.value,
         colors=OutlinedTextFieldDefaults.colors(
             focusedTextColor=colors.text,unfocusedTextColor=colors.text,disabledTextColor=colors.muted,
             focusedBorderColor=colors.accent,unfocusedBorderColor=colors.border,disabledBorderColor=colors.borderSoft,
             focusedLabelColor=colors.accent,unfocusedLabelColor=colors.muted,disabledLabelColor=colors.dim,cursorColor=colors.accent),
-        keyboardOptions=KeyboardOptions(keyboardType=if(number)KeyboardType.Number else KeyboardType.Ascii))
+        keyboardOptions=KeyboardOptions(keyboardType=if(decimal) KeyboardType.Decimal else if(number) KeyboardType.Number else KeyboardType.Ascii))
 }
 
 /**
@@ -568,11 +683,12 @@ private fun Field(value:String,onChange:(String)->Unit,label:Int,enabled:Boolean
 @Composable
 private fun PingGraph(samples:List<LanResult>) {
     val colors=NetKitTheme.colors
-    val description=stringResource(R.string.lan_graph)
+    val values = samples.map { it.milliseconds?.toFloat() }
+    val description = seriesDescription(stringResource(R.string.lan_graph), values, values.indices, stringResource(R.string.lan_unit_ms))
     val measurer=rememberTextMeasurer()
     val locale=LocalConfiguration.current.locales[0]
     val format=remember(locale) { NumberFormat.getNumberInstance(locale).apply { isGroupingUsed=false; maximumFractionDigits=2 } }
-    val tick=NetKitType.valueSmall.copy(fontSize=11.sp,lineHeight=14.sp,color=colors.dim)
+    val tick=NetKitType.valueSmall.copy(fontSize=11.sp,lineHeight=14.sp,color=colors.muted)
     val top=niceMax(((samples.mapNotNull { it.milliseconds }.maxOrNull() ?: 1.0)*1.15).toFloat())
     val ticks=listOf(0f,top/2f,top)
     val startMs=samples.firstOrNull()?.elapsedMs ?: 0L
@@ -619,13 +735,13 @@ private fun PingGraph(samples:List<LanResult>) {
             drawText(first,topLeft=Offset(left,labelY))
             drawText(lastLabel,topLeft=Offset(size.width-lastLabel.size.width,labelY))
         }
-        Text(description,style=NetKitType.label,color=colors.dim)
+        Text(description,style=NetKitType.label,color=colors.muted)
     }
 }
 private fun decimal(value:Double):String=String.format(Locale.getDefault(),"%.3f",value)
 /** Short RTT for tiles and the hop timeline; full precision stays in rows and exports. */
 private fun compact(value:Double):String=String.format(Locale.getDefault(),when { value<10.0 -> "%.2f"; value<100.0 -> "%.1f"; else -> "%.0f" },value)
-private fun copy(context:Context,text:String):Boolean {
+internal fun copy(context:Context,text:String):Boolean {
     if(!lanTextFitsIpc(text))return false
     return try {context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.lan_title),text));true}
     catch(_:Exception){false}

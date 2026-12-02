@@ -4,6 +4,16 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class LanRevisionTest {
+    @Test fun dfSizeFailureHasReadableDetailInEveryExport() {
+        val rows = appendPingResult(emptyList(), "192.0.2.1", 1, 0, null, dfTooLarge = true)
+        assertTrue(rows.single().dfTooLarge)
+        val ordinaryLoss = appendPingResult(emptyList(), "192.0.2.1", 1, 0, null)
+        for (format in LanExport.entries) {
+            assertTrue("Packet too large with DF set" in exportLan(rows, format))
+            assertFalse("Packet too large with DF set" in exportLan(ordinaryLoss, format))
+        }
+    }
+
     @Test fun confirmationBoundariesAndReasons() {
         val own=Ipv4Subnet.parse("10.0.0.0/16")!!
         val small=Ipv4Subnet.parse("10.0.0.0/24")!!

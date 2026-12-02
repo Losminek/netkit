@@ -1,9 +1,24 @@
 package cz.netkit.app.speed
 
+import cz.netkit.app.backup.ConfigFile
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.InetAddresses
+import cz.netkit.app.lan.LanBackend
+import cz.netkit.app.lan.ToolRoute
+import cz.netkit.shared.lan.Ipv4Subnet
+import cz.netkit.shared.lan.requiresTargetConfirmation
+import cz.netkit.app.settings.awaitInOwner
+import cz.netkit.shared.speed.Iperf3Options
+import cz.netkit.shared.speed.Iperf3ServerFailure
+import cz.netkit.shared.speed.Iperf3State
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.UnknownHostException
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import android.net.wifi.WifiManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,11 +59,15 @@ import cz.netkit.shared.speed.ndt7ServerView
 import cz.netkit.shared.speed.rateSeriesMbps
 import cz.netkit.shared.speed.summarizeThroughput
 import cz.netkit.shared.speed.withRecord
+import cz.netkit.shared.speed.SpeedHistoryKind
+import cz.netkit.shared.speed.withoutHistory
+import cz.netkit.shared.speed.savedIperfTarget
+import cz.netkit.shared.speed.withoutIperfTarget
+import cz.netkit.shared.speed.withoutNdt7Consent
 import cz.netkit.shared.cellular.CellRat
 import cz.netkit.shared.cellular.CellularState
 import cz.netkit.shared.cellular.primaryDbm
 import cz.netkit.shared.net.NetKind
-import java.io.File
 import java.util.Collections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -79,11 +98,15 @@ private const val CELLULAR_SETTLE_MS = 2_000L
 private const val NDT7_MESSAGES_MAX = 500
 
 /**
- * A selectable server: LibreSpeed (preset or custom base URL) or M-Lab NDT7 (located per run).
+ * A selectable server: LibreSpeed URL, NDT7 discovery or the user-entered iperf3 endpoint.
  * [id] is stable across list changes (a custom server loading later does not shift the selection).
  */
 data class SpeedServerChoice(val engine: SpeedEngine, val name: String, val baseUrl: String?, val custom: Boolean = false) {
-    val id: String get() = if (engine == SpeedEngine.NDT7) NDT7_CHOICE_ID else "librespeed:$baseUrl"
+    val id: String get() = when (engine) {
+        SpeedEngine.NDT7 -> NDT7_CHOICE_ID
+        SpeedEngine.IPERF3 -> "iperf3"
+        SpeedEngine.LIBRESPEED -> "librespeed:$baseUrl"
+    }
 }
 
 const val NDT7_CHOICE_ID = "ndt7"
@@ -107,6 +130,9 @@ enum class SpeedPhase { IDLE, PREPARING, LOCATING, LATENCY, DOWNLOAD, UPLOAD, DO
  */
 data class SpeedUiState(
     val choices: List<SpeedServerChoice> = emptyList(),
+    val iperf: Iperf3Form = Iperf3Form(),
+    val iperfTargetPrompt: String? = null,
+    val retransmits: Long? = null,
     val selectedId: String? = null,
     /** The store (consent, custom server, history) has been read; starting is gated on it. */
     val loaded: Boolean = false,
@@ -137,6 +163,13 @@ data class SpeedUiState(
     val downloadStreams: DirectionStreams? = null,
     val uploadStreams: DirectionStreams? = null,
     val consentPending: Boolean = false,
+    /** The M-Lab notice was acknowledged (stored); the Settings screen can reset it (zadání 46). */
+    val ndt7Acknowledged: Boolean = false,
+    /**
+     * The iperf3 server kept in the store (`host:port`, null = none), independent of the form being
+     * edited: Settings shows and forgets this one (zadání 46, revize kolo 1).
+     */
+    val savedIperfTarget: String? = null,
     val networkKind: NetKind? = null,
     val measuredKind: NetKind? = null,
     val meteredPrompt: MeteredPrompt? = null,
@@ -159,7 +192,7 @@ data class MeteredPrompt(val estimate: SpeedDataEstimate, val kind: NetKind, int
  * Speed test (M2): own LibreSpeed-protocol client and NDT7 (M-Lab). See docs/funkce/speedtest.md.
  *
  * Lifecycle: the screen calls `setActive(false)` on pause/dispose, which cancels a running test
- * (every socket is closed via [CallRegistry]); nothing runs in background. All traffic is bound to
+ * and releases its transport; nothing runs in background. All traffic is bound to
  * the active (default) `Network` (sockets + DNS): Wi-Fi, mobile data, ethernet or VPN (M4). On a
  * metered network the user confirms the estimated data first; losing or replacing the network
  * mid-test ends the run as NETWORK_LOST.
@@ -167,7 +200,7 @@ data class MeteredPrompt(val estimate: SpeedDataEstimate, val kind: NetKind, int
 class SpeedTestViewModel(application: Application) : AndroidViewModel(application) {
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val wifiManager = application.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-    private val store = SpeedStore(File(application.noBackupFilesDir, "speedtest.json"))
+    private val store = SpeedStore(ConfigFile.SPEED.resolve(application))
     private val userAgent = "NetKit/${BuildConfig.VERSION_NAME} (Android)"
     private val baseClient by lazy { speedHttpClient() }
 
@@ -175,6 +208,8 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
     val state: StateFlow<SpeedUiState> = _state.asStateFlow()
 
     private var data = SpeedStoreData()
+    private val lan by lazy { LanBackend(application) }
+    private var targetConsent: CompletableDeferred<Unit>? = null
     private var run: Job? = null
     private val monitor = ActiveNetworkMonitor(connectivity)
     @Volatile private var active: ActiveNetworkInfo? = null
@@ -193,7 +228,8 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val read = store.read()
             data = read.data
-            _state.update { it.copy(choices = choices(data.customUrl), history = data.records, storeCorrupt = read.corrupt, loaded = true) }
+            _state.update { it.copy(iperf = Iperf3Form(host = data.iperfHost, port = data.iperfPort.toString()),
+                choices = choices(data.customUrl), storeCorrupt = read.corrupt, loaded = true).withStore(data) }
         }
     }
 
@@ -205,6 +241,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
                 ?.let { add(SpeedServerChoice(SpeedEngine.LIBRESPEED, it.name, it.baseUrl, custom = true)) }
         }
         add(SpeedServerChoice(SpeedEngine.NDT7, "M-Lab NDT7", null))
+        add(SpeedServerChoice(SpeedEngine.IPERF3, "iperf3", null))
     }
 
     /** `false` (screen paused/left) cancels a running test immediately. */
@@ -240,6 +277,12 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         persist { it.copy(customUrl = null) }
     }
 
+    fun setIperfForm(form: Iperf3Form) {
+        _state.update { if (it.running) it else it.copy(iperf = form, meteredPrompt = null) }
+    }
+
+    fun acceptIperfTarget() { targetConsent?.complete(Unit) }
+
     fun start() = start(confirmedMetered = null)
 
     private fun start(confirmedMetered: Network?) {
@@ -247,6 +290,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         // Before the store is read the consent and custom server are unknown.
         if (current.running || !current.loaded) return
         val choice = current.selectedChoice ?: return
+        val options = if (choice.engine == SpeedEngine.IPERF3) current.iperf.options ?: return else Iperf3Options()
         if (choice.engine == SpeedEngine.NDT7 && data.ndt7ConsentMs == null) {
             _state.update { it.copy(consentPending = true) }
             return
@@ -254,7 +298,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         // O-3: always the full test, but on a metered network only after an explicit confirmation.
         val network = active ?: connectivity.readActiveNetworkInfo()
         if (network != null && network.metered && network.network != confirmedMetered) {
-            val estimate = estimateSpeedTestData(choice.engine, data.records, network.kind)
+            val estimate = estimateSpeedTestData(choice.engine, data.records, network.kind, options)
             _state.update { it.copy(meteredPrompt = MeteredPrompt(estimate, network.kind, network.network)) }
             return
         }
@@ -291,6 +335,43 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         persist { it.copy(records = emptyList()) }
     }
 
+    /** Settings (zadání 46 §3): removes one history group; false when the store could not be written. */
+    suspend fun clearHistory(kind: SpeedHistoryKind): Boolean = persistNow { it.withoutHistory(kind) }
+
+    /**
+     * Settings: forgets the stored iperf3 server and clears the form's host and port (other options
+     * stay). The write and the form change run together in the ViewModel scope (revize kolo 1).
+     */
+    suspend fun forgetIperfTarget(): Boolean = awaitInOwner(viewModelScope) {
+        writeStore { it.withoutIperfTarget() }.also { written ->
+            if (written) _state.update { if (it.running) it else it.copy(iperf = it.iperf.copy(host = "", port = "5201")) }
+        }
+    }
+
+    /** Settings: the M-Lab notice is shown again before the next NDT7 run. */
+    suspend fun resetNdt7Consent(): Boolean = persistNow { it.withoutNdt7Consent() }
+
+    /** Like [persist], but awaited: the write runs in the ViewModel scope, so leaving the caller does not cut it off. */
+    private suspend fun persistNow(transform: (SpeedStoreData) -> SpeedStoreData): Boolean =
+        awaitInOwner(viewModelScope) { writeStore(transform) }
+
+    /** One store update and the state derived from it; false (and storeCorrupt) when the write failed. */
+    private suspend fun writeStore(transform: (SpeedStoreData) -> SpeedStoreData): Boolean {
+        return try {
+            data = store.update(transform)
+            _state.update { it.copy(storeCorrupt = false).withStore(data) }
+            true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            _state.update { it.copy(storeCorrupt = true) }
+            false
+        }
+    }
+
+    private fun SpeedUiState.withStore(stored: SpeedStoreData) = copy(history = stored.records,
+        ndt7Acknowledged = stored.ndt7ConsentMs != null, savedIperfTarget = stored.savedIperfTarget())
+
     override fun onCleared() {
         run?.cancel()
         super.onCleared()
@@ -300,7 +381,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 data = store.update(transform)
-                _state.update { it.copy(history = data.records, storeCorrupt = false) }
+                _state.update { it.copy(storeCorrupt = false).withStore(data) }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -315,7 +396,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun launchRun(choice: SpeedServerChoice, confirmedMetered: Network?) {
         _state.update {
-            it.copy(phase = SpeedPhase.PREPARING, phaseProgress = null, liveMbps = null, downloadPoints = emptyList(),
+            it.copy(retransmits = null, phase = SpeedPhase.PREPARING, phaseProgress = null, liveMbps = null, downloadPoints = emptyList(),
                 uploadPoints = emptyList(), idle = null, loadedDownload = null, loadedUpload = null, download = null,
                 upload = null, ndt7Download = null, ndt7Upload = null, engine = choice.engine,
                 serverLabel = if (choice.engine == SpeedEngine.LIBRESPEED) choice.name else null,
@@ -353,15 +434,15 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
                 cellularState?.sims?.firstOrNull { it.isDataSim }?.let { sim ->
                     _state.update { it.copy(cellular = SpeedCellularContext(sim.operatorName, sim.rat, primaryDbm(sim.signal))) }
                 }
-                val client = baseClient.boundTo(network.network)
                 coroutineScope {
                     // Losing the measured network mid-test is reported as such, not as a socket error.
                     val watcher = launch { watchNetwork(network.network, network.metered, this@coroutineScope) }
                     try {
                         when (choice.engine) {
                             SpeedEngine.LIBRESPEED -> runLibreSpeed(LibreSpeedServer(choice.name, choice.baseUrl!!, hostOf(choice.baseUrl)),
-                                client, snapshot)
-                            SpeedEngine.NDT7 -> runNdt7(client, snapshot)
+                                baseClient.boundTo(network.network), snapshot)
+                            SpeedEngine.NDT7 -> runNdt7(baseClient.boundTo(network.network), snapshot)
+                            SpeedEngine.IPERF3 -> runIperf3(network, _state.value.iperf)
                         }
                     } finally {
                         watcher.cancel()
@@ -387,7 +468,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
             } finally {
                 networkLost = false
                 // Do not keep idle keep-alive connections to the test server after the run.
-                viewModelScope.launch(Dispatchers.IO) { baseClient.connectionPool.evictAll() }
+                if (choice.engine != SpeedEngine.IPERF3) viewModelScope.launch(Dispatchers.IO) { baseClient.connectionPool.evictAll() }
             }
             saveRecord(partial = !completed)
         }
@@ -576,15 +657,83 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private suspend fun runIperf3(network: ActiveNetworkInfo, form: Iperf3Form) {
+        val options = requireNotNull(form.options)
+        val route = ToolRoute.active(network, null)
+        val address = try {
+            if (InetAddresses.isNumericAddress(form.host)) InetAddresses.parseNumericAddress(form.host)
+            else {
+                val addresses = lan.resolve(route, form.host)
+                addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull() ?: throw UnknownHostException()
+            }
+        } catch (_: IOException) {
+            throw SpeedTestFailure(SpeedFailureKind.DNS)
+        }
+        val port = form.port.toInt()
+        val target = InetSocketAddress(address, port)
+        fun endpoint(host: String) = if (':' in host) "[$host]:$port" else "$host:$port"
+        val numeric = requireNotNull(address.hostAddress)
+        val range = Ipv4Subnet.parse("$numeric/32")
+        val own = connectivity.getLinkProperties(network.network)?.linkAddresses.orEmpty()
+            .filter { it.prefixLength > 0 }
+            .mapNotNull { Ipv4Subnet.parse("${it.address.hostAddress}/${it.prefixLength}") }
+        if (range == null || own.none { !requiresTargetConfirmation(range, it) }) {
+            val decision = CompletableDeferred<Unit>()
+            targetConsent = decision
+            _state.update { it.copy(iperfTargetPrompt = endpoint(numeric)) }
+            try {
+                decision.await()
+            } finally {
+                targetConsent = null
+                _state.update { it.copy(iperfTargetPrompt = null) }
+            }
+        }
+        val current = connectivity.readActiveNetworkInfo()
+        if (current?.network != network.network || (current.metered && !network.metered)) {
+            throw RunFailure(SpeedFailureKind.NETWORK_LOST, null)
+        }
+        persist { it.copy(iperfHost = form.host, iperfPort = port) }
+        val phase = if (options.reverse) SpeedPhase.DOWNLOAD else SpeedPhase.UPLOAD
+        _state.update { it.copy(serverLabel = endpoint(form.host), serverHost = numeric) }
+        val trace = ThroughputTrace()
+        val result = try {
+            Iperf3Client(network.network).measure(target, options) { point ->
+                trace.add(point.elapsedMs, point.bytes)
+                val points = chartPoints(trace.samples, capacity = options.seconds, slotMs = 1000)
+                val live = rateSeriesMbps(trace.samples).last()
+                _state.update {
+                    it.copy(phase = phase, phaseProgress = (point.elapsedMs / (options.seconds * 1000f)).coerceAtMost(1f),
+                        liveMbps = live, downloadPoints = if (options.reverse) points else emptyList(),
+                        uploadPoints = if (options.reverse) emptyList() else points)
+                }
+            }
+        } catch (e: Iperf3ServerFailure) {
+            throw SpeedTestFailure(when (e.state) {
+                Iperf3State.ACCESS_DENIED -> SpeedFailureKind.IPERF_DENIED
+                Iperf3State.SERVER_TERMINATE -> SpeedFailureKind.IPERF_TERMINATED
+                else -> SpeedFailureKind.IPERF_SERVER_ERROR
+            })
+        } catch (e: IOException) {
+            throw classifySpeedFailure(e)
+        }
+        val summary = result.summary
+        if (summary.totalBytes == 0L) throw SpeedTestFailure(SpeedFailureKind.NO_DATA)
+        val streams = DirectionStreams(options.streams, result.workingStreams)
+        _state.update {
+            if (options.reverse) it.copy(download = summary, downloadStreams = streams, retransmits = result.retransmits)
+            else it.copy(upload = summary, uploadStreams = streams, retransmits = result.retransmits)
+        }
+    }
+
     private fun saveRecord(partial: Boolean) {
         val s = _state.value
-        val download = s.download ?: return
+        if (s.download == null && s.upload == null) return
         if (s.phase == SpeedPhase.CANCELLED) return
         val record = SpeedRecord(
             timestampMs = s.startedAtMs ?: System.currentTimeMillis(),
             engine = s.engine ?: return,
             serverName = (s.serverLabel ?: s.serverHost ?: "?").take(128),
-            downloadMbps = download.mbps,
+            downloadMbps = s.download?.mbps,
             uploadMbps = s.upload?.mbps,
             idleLatencyMs = s.idle?.medianMs,
             idleJitterMs = s.idle?.jitterMs,
@@ -592,13 +741,14 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
             loadedUploadMs = s.loadedUpload?.medianMs,
             serverDownloadMbps = s.ndt7Download?.appMbps,
             serverUploadMbps = s.ndt7Upload?.appMbps,
+            retransmits = s.retransmits,
             retransPercent = s.ndt7Download?.retransPercent?.coerceIn(0.0, 100.0),
             ssid = s.wifi?.ssid?.take(128),
             frequencyMhz = s.wifi?.frequencyMhz,
             rssiDbm = s.wifi?.rssiDbm,
             rxLinkMbps = s.wifi?.rxLinkMbps,
             txLinkMbps = s.wifi?.txLinkMbps,
-            partial = partial || s.upload == null || s.streamsDegraded,
+            partial = partial || (s.engine != SpeedEngine.IPERF3 && s.upload == null) || s.streamsDegraded,
             downloadStreams = s.downloadStreams?.working,
             uploadStreams = s.uploadStreams?.working,
             plannedDownloadStreams = s.downloadStreams?.planned,
@@ -606,5 +756,12 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
             networkKind = s.measuredKind,
         )
         persist { it.withRecord(record) }
+        // Zadání 37: the result (and its Wi-Fi context) for the network status widget.
+        val wifi = s.wifi?.takeIf { record.measuredKind == NetKind.WIFI }
+        (getApplication<Application>() as? cz.netkit.app.wol.NetKitApplication)?.netStatus?.offerSpeed(
+            atMs = record.timestampMs, downloadMbps = record.downloadMbps, uploadMbps = record.uploadMbps, pingMs = record.idleLatencyMs,
+            wifi = wifi?.let { cz.netkit.shared.netstatus.NetStatusRadioReading(it.frequencyMhz, it.rssiDbm, it.rxLinkMbps, it.txLinkMbps) },
+            ssid = wifi?.ssid,
+        )
     }
 }

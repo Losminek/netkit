@@ -27,3 +27,35 @@ class SshBackgroundPolicyTest {
         assertFalse(policy.expired())
     }
 }
+
+class SshKeepAliveTest {
+    @Test fun serviceOnlyWithLiveSessionAndNotifications() {
+        assertFalse(sshServiceWanted(0, true), "no session → no service")
+        assertFalse(sshServiceWanted(2, false), "notifications denied → 5-minute fallback, no service")
+        assertTrue(sshServiceWanted(1, true))
+    }
+    @Test fun serviceKeepsSessionsPastTheDeadline() {
+        assertTrue(sshBackgroundCloses(expired = true, serviceForeground = false))
+        assertFalse(sshBackgroundCloses(expired = true, serviceForeground = true))
+        assertFalse(sshBackgroundCloses(expired = false, serviceForeground = false))
+    }
+    /** iOS calls `SshBackgroundPolicy(nowMillis)` with a function value (not a trailing lambda): keep that form. */
+    @Test fun positionalClockKeepsTheFiveMinuteDefault() {
+        var now = 0L
+        val clock: () -> Long = { now }
+        val policy = SshBackgroundPolicy(clock)
+        policy.background()
+        assertEquals(SshBackgroundPolicy.BACKGROUND_GRACE_MILLIS, policy.remainingMillis())
+        now = SshBackgroundPolicy.BACKGROUND_GRACE_MILLIS
+        assertTrue(policy.expired())
+    }
+    @Test fun shortenedGraceForInstrumentation() {
+        var now = 0L
+        val policy = SshBackgroundPolicy(graceMillis = 3000) { now }
+        policy.background()
+        assertEquals(3000L, policy.remainingMillis())
+        now = 3000
+        assertTrue(policy.expired())
+        assertFailsWith<IllegalArgumentException> { SshBackgroundPolicy(graceMillis = 0) { 0L } }
+    }
+}

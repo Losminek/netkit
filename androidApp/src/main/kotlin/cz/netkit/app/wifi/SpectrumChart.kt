@@ -42,7 +42,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -53,10 +55,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.netkit.app.R
+import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.SectionCard
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.Tone
@@ -69,6 +73,8 @@ import cz.netkit.shared.wifi.ChannelHealthEntry
 import cz.netkit.shared.wifi.SpectrumAxis
 import cz.netkit.shared.wifi.SpectrumTrace
 import cz.netkit.shared.wifi.WIFI_CHART_AP_LIMIT
+import cz.netkit.shared.wifi.PinnedAccessPoint
+import cz.netkit.shared.wifi.spectrumSelection
 import kotlin.math.floor
 
 /** Visible dBm range of the spectrum chart; peaks outside are clamped to the edge. */
@@ -77,14 +83,12 @@ private const val SPECTRUM_CEILING_DBM = -30
 private val SPECTRUM_DBM_TICKS = listOf(-50, -70, -90)
 
 /**
- * Traces drawn with the six-colour palette: the connected AP first (so it always gets the
- * accent colour), then the strongest others up to [WIFI_CHART_AP_LIMIT]. Colour and marker
- * shape follow the position in this list; the AP list reuses the same colours.
+ * Traces drawn with the six-colour palette without pins: the connected AP first (so it always
+ * gets the accent colour), then the strongest others up to [WIFI_CHART_AP_LIMIT]. With pins
+ * use [spectrumSelection] (connected → pinned → strongest). Colour and marker shape follow the
+ * position in this list; the AP list reuses the same colours.
  */
-internal fun spectrumDrawnTraces(traces: List<SpectrumTrace>): List<SpectrumTrace> {
-    val connected = traces.firstOrNull { it.accessPoint.isCurrent }
-    return (listOfNotNull(connected) + traces.filterNot { it === connected }).take(WIFI_CHART_AP_LIMIT)
-}
+internal fun spectrumDrawnTraces(traces: List<SpectrumTrace>): List<SpectrumTrace> = spectrumSelection(traces).drawn
 
 /** 20 MHz channels of the axis lying fully inside each shape (bonded span), e.g. 36–48 for 80 MHz. */
 private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List<Int>> = trace.shapes.map { shape ->
@@ -92,25 +96,51 @@ private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List
         .map { it.channel }
 }
 
+/**
+ * Axis label indices to draw from left-aligned [starts] and [widths] (ascending). The first and
+ * the last label are always drawn; an inner one is skipped when it would come closer than [gap]
+ * to the previous drawn label or to the last one.
+ */
+internal fun spectrumAxisLabelIndices(starts: List<Float>, widths: List<Float>, gap: Float): List<Int> {
+    require(starts.size == widths.size)
+    if (starts.size <= 1) return starts.indices.toList()
+    val last = starts.lastIndex
+    val drawn = mutableListOf(0)
+    var end = starts[0] + widths[0]
+    for (index in 1 until last) {
+        if (starts[index] < end + gap || starts[index] + widths[index] + gap > starts[last]) continue
+        drawn += index
+        end = starts[index] + widths[index]
+    }
+    return drawn + last
+}
+
+/** "šířka 40 MHz, střed neznámý" for a bonded AP whose shape covers only the primary 20 MHz. */
+@Composable internal fun centerUnknownNote(trace: SpectrumTrace): String? = trace.accessPoint.widthMhz
+    ?.takeIf { trace.centerUnknown }?.let { stringResource(R.string.wifi_width_center_unknown, it) }
+
 /** Channel summary for screen readers: primary channel, bonded span when wider than 20 MHz, width. */
 @Composable private fun spectrumChannelText(trace: SpectrumTrace, axis: SpectrumAxis): String {
     val ap = trace.accessPoint
     val span = spannedChannels(trace, axis).filter { it.size > 1 }.joinToString(" + ") { "${it.first()}–${it.last()}" }
-    val width = ap.widthMhz?.let {
+    val width = centerUnknownNote(trace) ?: ap.widthMhz?.let {
         if (ap.is80Plus80) stringResource(R.string.wifi_width_80_plus_80) else stringResource(R.string.wifi_width_mhz, it)
     }
     return listOfNotNull(stringResource(R.string.wifi_spectrum_channel_short, trace.primaryChannel),
         span.ifBlank { null }, width).joinToString(" · ")
 }
 
+internal fun BandSpectrum.strongestTrace(): SpectrumTrace? = traces.maxByOrNull { it.accessPoint.rssiDbm }
+
 /**
  * Spectrum card of one band (prototype `vSpectrum`): AP trapezoids on a real-frequency axis
- * drawn directly on the card, band gaps in `surface2`, `divider` grid, `dim` labels, the
+ * drawn directly on the card, band gaps in `surface2`, `divider` grid, `muted` labels, the
  * connected AP with a bolder outline and fill. Legend = marker swatch + SSID.
  * Visualisation of scan results, not an RF measurement (explained in the screen's InfoNote).
  */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun SpectrumPanel(spectrum: BandSpectrum, bandName: String, drawn: List<SpectrumTrace>) {
+@Composable internal fun SpectrumPanel(spectrum: BandSpectrum, bandName: String, drawn: List<SpectrumTrace>,
+    pinnedKeys: Set<String> = emptySet(), missingPins: List<PinnedAccessPoint> = emptyList(), onUnpin: ((String) -> Unit)? = null) {
     val colors = NetKitTheme.colors
     val palette = wifiChartPalette(colors)
     val axis = spectrum.axis
@@ -120,10 +150,16 @@ private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List
     val traceLines = drawn.mapIndexed { index, trace ->
         val line = stringResource(R.string.wifi_spectrum_trace_description, index + 1, trace.accessPoint.ssid ?: hiddenName,
             spectrumChannelText(trace, axis), trace.peakDbm)
-        if (trace.accessPoint.isCurrent) stringResource(R.string.wifi_spectrum_trace_connected, line) else line
+        val marked = if (trace.key in pinnedKeys) "$line · ${stringResource(R.string.wifi_pinned_tag)}" else line
+        if (trace.accessPoint.isCurrent) stringResource(R.string.wifi_spectrum_trace_connected, marked) else marked
     }
-    val description = (listOf(stringResource(R.string.wifi_spectrum_description, bandName, spectrum.traces.size, drawn.size,
-        SPECTRUM_FLOOR_DBM, SPECTRUM_CEILING_DBM)) + traceLines).joinToString("\n")
+    val missingLines = missingPins.map { stringResource(R.string.wifi_pin_missing, it.ssid ?: hiddenName) }
+    val outOfBand = if (axis.ticks.any { it.outOfBand && it.channel == 14 }) stringResource(R.string.wifi_spectrum_channel14_out_of_band) else null
+    val strongest = spectrum.strongestTrace()?.let { trace ->
+        stringResource(R.string.a11y_strongest, trace.accessPoint.ssid ?: hiddenName, trace.primaryChannel, trace.accessPoint.rssiDbm)
+    }
+    val description = (listOfNotNull(stringResource(R.string.wifi_spectrum_description, bandName, spectrum.traces.size, drawn.size,
+        SPECTRUM_FLOOR_DBM, SPECTRUM_CEILING_DBM), strongest, outOfBand) + traceLines + missingLines).joinToString("\n")
     SectionCard(stringResource(R.string.wifi_spectrum_chart_title),
         meta = stringResource(R.string.wifi_spectrum_chart_meta, spectrum.traces.size)) {
         SpectrumCanvas(axis, drawn, connectedIndex, palette,
@@ -132,16 +168,50 @@ private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List
         else FlowRow(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             drawn.forEachIndexed { index, trace ->
-                val connected = trace.accessPoint.isCurrent
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MarkerGlyph(index, Color(palette.series[index]))
-                    val name = trace.accessPoint.ssid ?: hiddenName
-                    Text(if (connected) stringResource(R.string.wifi_spectrum_trace_connected, name) else name,
-                        style = if (connected) NetKitType.label.copy(fontWeight = FontWeight.SemiBold) else NetKitType.label,
-                        color = if (connected) colors.text else colors.muted)
-                }
+                SpectrumLegendItem(index, trace, Color(palette.series[index]), hiddenName, pinned = trace.key in pinnedKeys)
             }
-            if (hidden > 0) Text(stringResource(R.string.wifi_spectrum_more, hidden), style = NetKitType.label, color = colors.dim)
+            if (hidden > 0) Text(stringResource(R.string.wifi_spectrum_more, hidden), style = NetKitType.label, color = colors.muted)
+        }
+        // Pinned APs absent from the newest scan: named, no marker (nothing is drawn for them), and
+        // unpinnable here — they have no list row, and would otherwise block the limit of 3 pins.
+        missingPins.forEachIndexed { index, pin ->
+            MissingPinRow(missingLines[index], pin.ssid ?: hiddenName, onUnpin?.let { unpin -> { unpin(pin.bssid) } })
+        }
+    }
+}
+
+@Composable private fun MissingPinRow(text: String, name: String, onUnpin: (() -> Unit)?) {
+    val colors = NetKitTheme.colors
+    Row(Modifier.fillMaxWidth().testTag("wifi_pin_missing"), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Text(text, Modifier.weight(1f), style = NetKitType.label, color = colors.muted)
+        if (onUnpin != null) {
+            val label = stringResource(R.string.wifi_unpin_named, name)
+            NeutralButton(stringResource(R.string.wifi_unpin), onUnpin,
+                Modifier.testTag("wifi_pin_missing_unpin").semantics { contentDescription = label }, small = true)
+        }
+    }
+}
+
+/**
+ * One legend entry: marker + SSID, and under it the "centre unknown" note. The note sits on its
+ * own line so a long SSID or a large font scale cannot squeeze it to zero width (Codex review P2);
+ * the SSID is one line with an ellipsis. The marker is centred on the SSID line.
+ */
+@Composable internal fun SpectrumLegendItem(index: Int, trace: SpectrumTrace, color: Color, hiddenName: String, pinned: Boolean = false) {
+    val colors = NetKitTheme.colors
+    val connected = trace.accessPoint.isCurrent
+    val name = trace.accessPoint.ssid ?: hiddenName
+    val lineHeight = with(LocalDensity.current) { NetKitType.label.lineHeight.toDp() }
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.height(lineHeight), contentAlignment = Alignment.Center) { MarkerGlyph(index, color) }
+        Column {
+            Text(if (connected) stringResource(R.string.wifi_spectrum_trace_connected, name) else name,
+                style = if (connected) NetKitType.label.copy(fontWeight = FontWeight.SemiBold) else NetKitType.label,
+                color = if (connected) colors.text else colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            centerUnknownNote(trace)?.let { Text(it, style = NetKitType.label, color = colors.muted) }
+            if (pinned) Text(stringResource(R.string.wifi_pinned_tag), Modifier.testTag("wifi_legend_pinned"),
+                style = NetKitType.label, color = colors.accent)
         }
     }
 }
@@ -155,8 +225,10 @@ private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List
 ) {
     val colors = NetKitTheme.colors
     val measurer = rememberTextMeasurer()
-    // docs/design.md §6: axis labels `dim` 11.
-    val labelStyle = NetKitType.label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.dim)
+    // docs/design.md §6: axis labels `muted` 11.
+    val labelStyle = NetKitType.label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.muted)
+    // Out-of-band channel (2.4 GHz channel 14): same label, muted further.
+    val outOfBandLabelStyle = labelStyle.copy(color = colors.dim)
     val tickColor = Color(palette.axis)
     Canvas(modifier) {
         val yLabels = SPECTRUM_DBM_TICKS.associateWith { measurer.measure(it.toString(), labelStyle) }
@@ -171,8 +243,9 @@ private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List
         fun y(dbm: Int) = top + (SPECTRUM_CEILING_DBM - dbm.coerceIn(SPECTRUM_FLOOR_DBM, SPECTRUM_CEILING_DBM)).toFloat() /
             (SPECTRUM_CEILING_DBM - SPECTRUM_FLOOR_DBM) * plotHeight
 
-        // Frequency ranges without any listed channel keep their real width and are shaded.
-        axis.gaps.forEach { gap ->
+        // Frequency ranges without any listed channel keep their real width and are shaded,
+        // and so is the range outside the permitted band (2.4 GHz above 2483.5 MHz).
+        (axis.gaps + axis.outOfBand).forEach { gap ->
             drawRect(colors.surface2, Offset(x(gap.lowerMhz), top), Size(x(gap.upperMhz) - x(gap.lowerMhz), plotHeight))
         }
         SPECTRUM_DBM_TICKS.forEach { dbm ->
@@ -206,16 +279,19 @@ private fun spannedChannels(trace: SpectrumTrace, axis: SpectrumAxis): List<List
             }
         }
 
-        var lastLabelEnd = Float.NEGATIVE_INFINITY
         axis.ticks.forEach { tick ->
             val tx = x(tick.frequencyMhz)
             drawLine(tickColor, Offset(tx, bottom), Offset(tx, bottom + (if (tick.labelled) 4 else 2).dp.toPx()), 1.dp.toPx())
-            if (!tick.labelled) return@forEach
-            val label = measurer.measure(tick.channel.toString(), labelStyle)
-            val lx = (tx - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
-            if (lx < lastLabelEnd + 4.dp.toPx()) return@forEach
-            drawText(label, topLeft = Offset(lx, bottom + 6.dp.toPx()))
-            lastLabelEnd = lx + label.size.width
+        }
+        val labelled = axis.ticks.filter { it.labelled }
+        val labels = labelled.map { measurer.measure(it.channel.toString(), if (it.outOfBand) outOfBandLabelStyle else labelStyle) }
+        val starts = labelled.zip(labels) { tick, label ->
+            (x(tick.frequencyMhz) - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
+        }
+        // 2 dp like the heat strip: with the 2.4 GHz margin a 5 MHz step is ~15 dp on a 411 dp phone and a
+        // two-digit label ~11.5 dp, so a 4 dp gap would drop 11 and 13 (emulator evidence, zadání 34).
+        spectrumAxisLabelIndices(starts, labels.map { it.size.width.toFloat() }, 2.dp.toPx()).forEach { index ->
+            drawText(labels[index], topLeft = Offset(starts[index], bottom + 6.dp.toPx()))
         }
     }
 }
@@ -280,13 +356,13 @@ internal fun heatCells(channels: List<ChannelHealthEntry>): List<ChannelHealthEn
  * band gaps as dashed outlines, a dot above the connected channel and a `text` outline around
  * the selected one. Tap or drag selects a channel; each cell is also a selectable node for
  * screen readers. Below it the [labelled] channel numbers. Scrolls horizontally with a fade
- * when the cells would be narrower than 8 dp (6 GHz).
+ * when the cells would be narrower than 8 dp.
  */
 @Composable internal fun HeatStrip(cells: List<ChannelHealthEntry?>, labelled: Set<Int>, selectedChannel: Int?, onSelect: (Int) -> Unit) {
     val colors = NetKitTheme.colors
     val select by rememberUpdatedState(onSelect)
     val measurer = rememberTextMeasurer()
-    val labelStyle = NetKitType.label.copy(fontSize = 10.5.sp, color = colors.dim)
+    val labelStyle = NetKitType.label.copy(fontSize = 10.5.sp, color = colors.muted)
     val selectLabel = stringResource(R.string.wifi_spectrum_health_details)
     val cellDescriptions = cells.map { entry ->
         entry?.let {
@@ -296,7 +372,10 @@ internal fun heatCells(channels: List<ChannelHealthEntry>): List<ChannelHealthEn
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val n = cells.size.coerceAtLeast(1)
-        val needed = HEAT_CELL_MIN_WIDTH * n + HEAT_CELL_GAP * (n - 1)
+        // Row rounds each gap separately. Reserve the same pixels for drawing and hit testing.
+        val needed = with(LocalDensity.current) {
+            (HEAT_CELL_MIN_WIDTH.roundToPx() * n + HEAT_CELL_GAP.roundToPx() * (n - 1)).toDp()
+        }
         val scrolls = needed > maxWidth
         val stripWidth = if (scrolls) needed else maxWidth
         val scroll = rememberScrollState()
@@ -304,7 +383,7 @@ internal fun heatCells(channels: List<ChannelHealthEntry>): List<ChannelHealthEn
             Column(Modifier.then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier).width(stripWidth)) {
                 Box(Modifier.fillMaxWidth().height(HEAT_TOP + HEAT_CELL_HEIGHT + 2.dp)
                     .pointerInput(cells) {
-                        val gap = HEAT_CELL_GAP.toPx()
+                        val gap = HEAT_CELL_GAP.roundToPx().toFloat()
                         fun pick(x: Float) {
                             val cell = (size.width - gap * (cells.size - 1)) / cells.size
                             val index = floor(x / (cell + gap)).toInt().coerceIn(0, cells.lastIndex)
@@ -313,7 +392,7 @@ internal fun heatCells(channels: List<ChannelHealthEntry>): List<ChannelHealthEn
                         detectTapGestures { pick(it.x) }
                     }
                     .then(if (scrolls) Modifier else Modifier.pointerInput(cells) {
-                        val gap = HEAT_CELL_GAP.toPx()
+                        val gap = HEAT_CELL_GAP.roundToPx().toFloat()
                         detectHorizontalDragGestures { change, _ ->
                             val cell = (size.width - gap * (cells.size - 1)) / cells.size
                             val index = floor(change.position.x / (cell + gap)).toInt().coerceIn(0, cells.lastIndex)
@@ -321,7 +400,7 @@ internal fun heatCells(channels: List<ChannelHealthEntry>): List<ChannelHealthEn
                         }
                     })) {
                     Canvas(Modifier.matchParentSize()) {
-                        val gap = HEAT_CELL_GAP.toPx()
+                        val gap = HEAT_CELL_GAP.roundToPx().toFloat()
                         val cell = (size.width - gap * (cells.size - 1)) / cells.size
                         val top = HEAT_TOP.toPx()
                         val height = HEAT_CELL_HEIGHT.toPx()
@@ -362,7 +441,7 @@ internal fun heatCells(channels: List<ChannelHealthEntry>): List<ChannelHealthEn
                     }
                 }
                 Canvas(Modifier.fillMaxWidth().height(16.dp).clearAndSetSemantics { }) {
-                    val gap = HEAT_CELL_GAP.toPx()
+                    val gap = HEAT_CELL_GAP.roundToPx().toFloat()
                     val cell = (size.width - gap * (cells.size - 1)) / cells.size
                     var lastEnd = Float.NEGATIVE_INFINITY
                     cells.forEachIndexed { index, entry ->

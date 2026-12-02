@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WoL widget (zadání 36 §2.6): no periodic updates (updatePeriodMillis 0, the widget has no live
+     data); it redraws after its own action and after the device list changes in the app. -->
+<!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="cz.netkit.app.wol.widget.WolWidgetConfigActivity"
+    android:description="@string/wol_widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="180dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable"
+    tools:ignore="UnusedAttribute" />

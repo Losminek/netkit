@@ -69,6 +69,7 @@ func errorKey(_ error: SshViewModel.ErrorKind) -> String {
     case .algorithm: "ssh.error.algorithm"
     case .unsupportedCredential: "ssh.error.unsupported_credential"
     case .interactiveUnsupported: "ssh.interactive.unsupported"
+    case .proxyJumpUnsupported: "ssh.proxyjump.unsupported"
     case .hostChanged: "ssh.error.host.changed"
     case .hostRejected: "ssh.error.host.rejected"
     case .timeout: "ssh.error.timeout"

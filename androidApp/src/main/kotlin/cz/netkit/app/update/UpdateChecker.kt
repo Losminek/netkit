@@ -14,7 +14,6 @@ import cz.netkit.shared.update.UpdateParseResult
 import cz.netkit.shared.update.UpdateSource
 import cz.netkit.shared.update.UpdateUrlPolicy
 import cz.netkit.shared.update.checkForUpdate
-import cz.netkit.shared.update.isUpdateCheckDue
 import cz.netkit.shared.update.parseLatestJson
 import java.io.File
 import java.io.IOException
@@ -94,8 +93,6 @@ internal class UpdateChecker(context: Context) {
             else -> null
         }
     }
-
-    fun isDue(nowMs: Long = System.currentTimeMillis()): Boolean = isUpdateCheckDue(lastCheckMs(), nowMs)
 
     /** The last valid manifest, re-validated against the current policy. */
     fun cached(): UpdateInfo? = preferences.getString(KEY_LAST_BODY, null)?.let { body ->

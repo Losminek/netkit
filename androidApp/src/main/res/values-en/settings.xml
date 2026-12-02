@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_write_failed">Settings could not be saved; they apply until the app is closed.</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_detail">Android stores the choice; it is also in System settings → Apps → NetKit → Language.</string>
+    <string name="settings_language_open">System language settings</string>
+    <string name="settings_language_open_detail">App language in Android</string>
+    <string name="settings_language_open_failed">The system language settings could not be opened.</string>
+    <string name="settings_language_unsupported">Choosing the app language needs Android 13 or later. Here NetKit follows the system language: English for an English system, Czech otherwise.</string>
+    <string name="settings_measure">Measurements</string>
+    <string name="settings_keep_screen">Keep the display on during measurements</string>
+    <string name="settings_keep_screen_detail">Walk log, speed and iperf3, ping, TCP ping, traceroute, port scans and a connected terminal. When the display turns off, NetKit ends the measurement; it does not run in the background.</string>
+    <string name="settings_privacy">Consents and online queries</string>
+    <string name="settings_online">Online queries</string>
+    <string name="settings_online_detail">Public IP and provider on Overview (Cloudflare, Team Cymru DNS), RDAP in Tools and public IP in the network status widget.</string>
+    <string name="settings_lan_consent">Automatic LAN discovery</string>
+    <string name="settings_lan_consent_detail">Forgets the answers for all networks; the app asks again.</string>
+    <string name="settings_ndt7_consent">M-Lab notice (NDT7)</string>
+    <string name="settings_ndt7_acknowledged">Acknowledged, not shown before a test</string>
+    <string name="settings_ndt7_pending">Shown before an NDT7 test</string>
+    <string name="settings_forget">Forget</string>
+    <string name="settings_show_again">Show again</string>
+    <string name="settings_data">History and targets</string>
+    <string name="settings_history_speed">Speed history (LibreSpeed, NDT7)</string>
+    <string name="settings_history_iperf">iperf3 history</string>
+    <plurals name="settings_history_count">
+        <item quantity="one">%d record</item>
+        <item quantity="other">%d records</item>
+    </plurals>
+    <string name="settings_iperf_target">Last iperf3 server</string>
+    <string name="settings_iperf_target_none">None</string>
+    <string name="settings_target_history">Clear target history</string>
+    <string name="settings_confirm_targets">Delete %1$s from target history? Favourites will be kept.</string>
+    <string name="settings_delete">Delete</string>
+    <string name="settings_confirm_delete_title">Delete history?</string>
+    <string name="settings_confirm_delete_text">%1$s: %2$s. This cannot be undone.</string>
+    <string name="settings_confirm_lan_title">Forget consents?</string>
+    <string name="settings_confirm_lan_text">Automatic device discovery asks again on every network. Manual discovery keeps working.</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_done">Done</string>
+    <string name="settings_failed">Could not save</string>
+    <string name="about_updates_in_settings">The update check is in Settings</string>
+</resources>

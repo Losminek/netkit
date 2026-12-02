@@ -1,8 +1,8 @@
 <resources>
-    <string name="tab_ssh">SSH</string>
+    <string name="tab_ssh">Terminal</string>
     <string name="tab_wol">WoL</string>
     <string name="lan_title">LAN scanner</string>
-    <string name="ssh_title">SSH</string>
+    <string name="ssh_title">SSH and consoles</string>
     <string name="wol_title">Wake-on-LAN</string>
     <string name="retry">Retry</string>
     <string name="add_device">Add device</string>

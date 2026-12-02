@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -42,7 +43,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,14 +69,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.BuildConfig
@@ -83,6 +86,7 @@ import cz.netkit.app.overview.ratText
 import cz.netkit.app.overview.signed
 import cz.netkit.shared.cellular.CellRat
 import cz.netkit.app.ui.InfoNote
+import cz.netkit.app.ui.KeepScreenOn
 import cz.netkit.app.ui.KeyValue
 import cz.netkit.app.ui.KeyValueRow
 import cz.netkit.app.ui.KeyValueRows
@@ -93,6 +97,9 @@ import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.ScreenHeader
 import cz.netkit.app.ui.SectionCard
 import cz.netkit.app.ui.Spacing
+import cz.netkit.app.ui.speedSummary
+import cz.netkit.app.ui.spoken
+import cz.netkit.app.ui.OffscreenRunSummary
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
 import cz.netkit.app.ui.Tag
@@ -115,6 +122,7 @@ import cz.netkit.shared.speed.SPEED_DOWNLOAD_STREAMS
 import cz.netkit.shared.speed.SPEED_HISTORY_MAX
 import cz.netkit.shared.speed.SPEED_SAMPLE_MS
 import cz.netkit.shared.speed.SPEED_UPLOAD_STREAMS
+import cz.netkit.shared.speed.SpeedDataEstimate
 import cz.netkit.shared.speed.SpeedEngine
 import cz.netkit.shared.speed.SpeedRecord
 import cz.netkit.shared.speed.bufferbloatGrade
@@ -139,6 +147,8 @@ import java.util.Locale
 @Composable
 fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Zadání 46 §4: a running LibreSpeed, NDT7 or iperf3 test keeps the display on.
+    KeepScreenOn(state.running)
     val context = LocalContext.current
     LifecycleResumeEffect(Unit) {
         viewModel.setActive(true)
@@ -146,10 +156,15 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
         onPauseOrDispose { if (context.findActivity()?.isChangingConfigurations != true) viewModel.setActive(false) }
     }
     var customDialog by rememberSaveable { mutableStateOf(false) }
+    var shareOpen by rememberSaveable { mutableStateOf(false) }
+    val shareRecord = shareableRecord(state)
     val finished = !state.running && state.engine != null
 
+    val listState = rememberLazyListState()
+    OffscreenRunSummary(state.running, speedSummary(state).spoken(), listState, "measure")
     LazyColumn(
         modifier.fillMaxSize().testTag("speed_screen"),
+        state = listState,
         contentPadding = PaddingValues(Spacing.normal),
         verticalArrangement = Arrangement.spacedBy(Spacing.normal),
     ) {
@@ -160,7 +175,9 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
             val network = stringResource(state.networkKind?.let(::netKindLabel) ?: R.string.net_kind_none)
             ScreenHeader(stringResource(R.string.speed_title), stringResource(R.string.speed_subtitle_network, network), trailing = live)
         }
-        item(key = "measure") { MeasurementCard(state, onStart = viewModel::start, onStop = viewModel::stop) }
+        item(key = "measure") {
+            MeasurementCard(state, onStart = viewModel::start, onStop = viewModel::stop, onShare = shareRecord?.let { { shareOpen = true } })
+        }
         if (state.storeCorrupt) item(key = "store") { StatusBanner(stringResource(R.string.speed_store_failed), StatusKind.WARNING) }
         state.failure?.let { failure ->
             item(key = "failure") {
@@ -179,8 +196,16 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
         if (finished && (state.idle != null || state.loadedDownload != null || state.loadedUpload != null)) {
             item(key = "latency") { LatencyCard(state) }
         }
-        if (finished && (state.downloadPoints.isNotEmpty() || state.uploadPoints.isNotEmpty())) {
+        if ((finished || state.engine == SpeedEngine.IPERF3) && (state.downloadPoints.isNotEmpty() || state.uploadPoints.isNotEmpty())) {
             item(key = "trace") { TraceCard(state) }
+        }
+        val retransmits = state.retransmits
+        if (state.phase == SpeedPhase.DONE && state.engine == SpeedEngine.IPERF3 && retransmits != null) {
+            item(key = "iperf_retransmits") {
+                SectionCard(stringResource(R.string.iperf_server_view)) {
+                    KeyValueRows(listOf(KeyValue(stringResource(R.string.iperf_retransmits), retransmits.toString())))
+                }
+            }
         }
         if (finished && state.engine == SpeedEngine.NDT7 && (state.ndt7Download != null || state.ndt7Upload != null)) {
             item(key = "ndt7") { Ndt7Card(state) }
@@ -192,10 +217,20 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
         item(key = "servers") {
             ServerCard(state, onSelect = viewModel::select, onAdd = { customDialog = true }, onRemove = viewModel::removeCustomServer)
         }
+        if (state.selectedChoice?.engine == SpeedEngine.IPERF3) item(key = "iperf_settings") {
+            Iperf3Settings(state.iperf, state.loaded && !state.running, viewModel::setIperfForm)
+        }
         item(key = "history") { HistoryCard(state.history, enabled = !state.running, onClear = viewModel::clearHistory) }
         item(key = "note") { InfoNote(stringResource(R.string.speed_note_summary), stringResource(R.string.speed_note_detail)) }
     }
 
+    state.iperfTargetPrompt?.let { target ->
+        NetKitDialog("iperf_target", viewModel::stop, stringResource(R.string.lan_confirm_title),
+            confirm = { PrimaryButton(stringResource(R.string.lan_confirm), viewModel::acceptIperfTarget) },
+            dismiss = { NeutralButton(stringResource(R.string.speed_custom_cancel), viewModel::stop) }) {
+            Text(stringResource(R.string.iperf_confirm, target))
+        }
+    }
     if (state.consentPending) {
         NetKitDialog(
             tag = "speed_consent",
@@ -208,6 +243,7 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
         ) { Text(stringResource(R.string.speed_consent_text), style = NetKitType.body, color = NetKitTheme.colors.muted) }
     }
     state.meteredPrompt?.let { prompt -> MeteredDialog(prompt, onAccept = viewModel::acceptMetered, onDismiss = viewModel::dismissMetered) }
+    if (shareOpen && shareRecord != null) SpeedShareDialog(shareRecord, onDismiss = { shareOpen = false })
     if (customDialog) {
         CustomServerDialog(onDismiss = { customDialog = false }, onSubmit = { text ->
             viewModel.setCustomServer(text).also { if (it == null) customDialog = false }
@@ -218,41 +254,43 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
 // --- Measurement card ---------------------------------------------------------------------------
 
 @Composable
-private fun phaseColor(phase: SpeedPhase): Color {
+private fun phaseColor(state: SpeedUiState): Color {
     val colors = NetKitTheme.colors
-    return when (phase) {
-        SpeedPhase.IDLE, SpeedPhase.CANCELLED -> colors.dim
+    return when (state.phase) {
+        SpeedPhase.IDLE, SpeedPhase.CANCELLED -> colors.muted
         SpeedPhase.PREPARING, SpeedPhase.LOCATING, SpeedPhase.LATENCY -> colors.accent
-        SpeedPhase.DOWNLOAD, SpeedPhase.DONE -> colors.info
+        SpeedPhase.DOWNLOAD -> colors.info
+        SpeedPhase.DONE -> if (state.uploadOnlyResult) colors.violet else colors.info
         SpeedPhase.UPLOAD -> colors.violet
         SpeedPhase.FAILED -> colors.err
     }
 }
 
+private val SpeedUiState.uploadOnlyResult get() = download == null && upload != null
+
 @StringRes
-private fun phaseLabel(phase: SpeedPhase): Int = when (phase) {
+private fun phaseLabel(state: SpeedUiState): Int = when (state.phase) {
     SpeedPhase.IDLE -> R.string.speed_phase_idle
     SpeedPhase.PREPARING -> R.string.speed_phase_preparing
     SpeedPhase.LOCATING -> R.string.speed_phase_locating
     SpeedPhase.LATENCY -> R.string.speed_phase_latency
     SpeedPhase.DOWNLOAD -> R.string.speed_phase_download
     SpeedPhase.UPLOAD -> R.string.speed_phase_upload
-    SpeedPhase.DONE -> R.string.speed_phase_done
+    SpeedPhase.DONE -> if (state.uploadOnlyResult) R.string.speed_phase_done_upload else R.string.speed_phase_done
     SpeedPhase.FAILED -> R.string.speed_phase_failed
     SpeedPhase.CANCELLED -> R.string.speed_phase_cancelled
 }
 
 @Composable
-private fun MeasurementCard(state: SpeedUiState, onStart: () -> Unit, onStop: () -> Unit) {
+internal fun MeasurementCard(state: SpeedUiState, onStart: () -> Unit, onStop: () -> Unit, onShare: (() -> Unit)? = null) {
     val colors = NetKitTheme.colors
     val phase = state.phase
-    // Live value of the running direction; after a finished test the final download (prototype "Hotovo · stahování").
     val shown: Double? = when (phase) {
         SpeedPhase.DOWNLOAD, SpeedPhase.UPLOAD -> state.liveMbps
-        SpeedPhase.DONE -> state.download?.mbps
+        SpeedPhase.DONE -> state.download?.mbps ?: state.upload?.mbps
         else -> null
     }
-    val color = phaseColor(phase)
+    val color = phaseColor(state)
     val unit = stringResource(R.string.speed_unit_mbps)
     Panel(Modifier.testTag("speed_result")) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -262,7 +300,9 @@ private fun MeasurementCard(state: SpeedUiState, onStart: () -> Unit, onStop: ()
                 color = if (phase == SpeedPhase.FAILED) colors.dim else color,
                 description = stringResource(R.string.speed_dial_description, shown?.let(::mbpsText) ?: stringResource(R.string.speed_no_value)),
             )
-            SpeedReadout(shown?.toFloat(), unit, stringResource(phaseLabel(phase)), color, Modifier.testTag("speed_phase"))
+            val phaseText = stringResource(phaseLabel(state))
+            SpeedReadout(shown?.toFloat(), unit, phaseText, color, Modifier.testTag("speed_phase"),
+                statusDescription = speedSummary(state).spoken().ifEmpty { phaseText })
         }
         PhaseTiles(state)
         if (state.running) {
@@ -270,13 +310,16 @@ private fun MeasurementCard(state: SpeedUiState, onStart: () -> Unit, onStop: ()
         } else {
             PrimaryButton(
                 stringResource(if (phase == SpeedPhase.IDLE) R.string.speed_start else R.string.speed_restart), onStart,
-                Modifier.fillMaxWidth().testTag("speed_start"), enabled = state.loaded && state.selectedChoice != null,
+                Modifier.fillMaxWidth().testTag("speed_start"), enabled = state.loaded && state.selectedChoice != null &&
+                    (state.selectedChoice?.engine != SpeedEngine.IPERF3 || state.iperf.options != null),
             )
+            // Zadání 47 §4: share the stored result of this run as text.
+            onShare?.let { NeutralButton(stringResource(R.string.speed_share), it, Modifier.fillMaxWidth().testTag("speed_share")) }
         }
     }
 }
 
-private class PhaseTileData(val label: String, val value: String?, val unit: String, val color: Color, val active: Boolean,
+private class PhaseTileData(val label: String, val value: AnnotatedString, val color: Color, val active: Boolean,
     val progress: Float?, val tag: String?)
 
 /** Latency / download / upload in a row of three; stacked as label–value rows on a narrow card or large font. */
@@ -285,18 +328,35 @@ private fun PhaseTiles(state: SpeedUiState) {
     val colors = NetKitTheme.colors
     val ms = stringResource(R.string.speed_unit_ms)
     val mbps = stringResource(R.string.speed_unit_mbps)
+    val missing = stringResource(R.string.speed_no_value)
+    val unitStyle = NetKitType.unit.toSpanStyle().copy(color = colors.muted)
+    fun reading(number: String?, unit: String) = buildAnnotatedString {
+        append(number ?: missing)
+        append(' ')
+        withStyle(unitStyle) { append(unit) }
+    }
     val tiles = listOf(
-        PhaseTileData(stringResource(R.string.speed_tile_latency), state.idle?.medianMs?.let(::msText), ms, colors.accent,
+        PhaseTileData(stringResource(R.string.speed_tile_latency), reading(state.idle?.medianMs?.let(::msText), ms), colors.accent,
             state.phase == SpeedPhase.LATENCY, null, null),
-        PhaseTileData(stringResource(R.string.speed_download), state.download?.mbps?.let(::mbpsText), mbps, colors.info,
+        PhaseTileData(stringResource(R.string.speed_download), reading(state.download?.mbps?.let(::mbpsText), mbps), colors.info,
             state.phase == SpeedPhase.DOWNLOAD, state.phaseProgress, "speed_download"),
-        PhaseTileData(stringResource(R.string.speed_upload), state.upload?.mbps?.let(::mbpsText), mbps, colors.violet,
+        PhaseTileData(stringResource(R.string.speed_upload), reading(state.upload?.mbps?.let(::mbpsText), mbps), colors.violet,
             state.phase == SpeedPhase.UPLOAD, state.phaseProgress, "speed_upload"),
     )
-    val fontScale = LocalDensity.current.fontScale
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Three labels like "Odesílání" need ~280 dp at font scale 1.0; below that the row would break words.
-        if (maxWidth >= 280.dp * fontScale) {
+        val innerWidth = with(density) {
+            (constraints.maxWidth - Spacing.small.roundToPx() * (tiles.size - 1)) / tiles.size - 2 * Spacing.medium.roundToPx()
+        }
+        val fits = tiles.all {
+            measurer.measure(it.value, NetKitType.metric, softWrap = false).size.width <= innerWidth &&
+                measurer.measure(it.label, NetKitType.tag, softWrap = false).size.width <= innerWidth
+        }
+        // Keep a running test stacked after its first overflow, including when scrolled off screen.
+        var holdColumn by key(state.startedAtMs, state.running, constraints.maxWidth) { rememberSaveable { mutableStateOf(false) } }
+        if (state.running && !fits && !holdColumn) SideEffect { holdColumn = true }
+        if (fits && !holdColumn) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 tiles.forEach { PhaseTile(it, stacked = false, Modifier.weight(1f).fillMaxHeight()) }
             }
@@ -311,23 +371,18 @@ private fun PhaseTiles(state: SpeedUiState) {
 @Composable
 private fun PhaseTile(tile: PhaseTileData, stacked: Boolean, modifier: Modifier) {
     val colors = NetKitTheme.colors
-    val value = buildAnnotatedString {
-        append(tile.value ?: stringResource(R.string.speed_no_value))
-        append(' ')
-        withStyle(SpanStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.muted, letterSpacing = 0.sp)) { append(tile.unit) }
-    }
     Box(modifier.clip(NetKitShape.nested).background(colors.surface2)
         .then(if (tile.tag != null) Modifier.testTag(tile.tag) else Modifier).semantics(mergeDescendants = true) {}) {
         val padding = Modifier.padding(Spacing.medium)
         if (stacked) {
             Row(padding.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 Text(tile.label, Modifier.weight(1f), style = NetKitType.tag, color = colors.muted)
-                Text(value, style = NetKitType.metric, color = colors.text)
+                Text(tile.value, softWrap = false, maxLines = 1, style = NetKitType.metric, color = colors.text)
             }
         } else {
             Column(padding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tile.label, style = NetKitType.tag, color = colors.muted)
-                Text(value, style = NetKitType.metric, color = colors.text)
+                Text(tile.value, softWrap = false, maxLines = 1, style = NetKitType.metric, color = colors.text)
             }
         }
         if (tile.active) PhaseProgressLine(tile.progress, tile.color, Modifier.align(Alignment.BottomStart))
@@ -421,7 +476,7 @@ private fun gradeText(grade: BufferbloatGrade): String = when (grade) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TraceCard(state: SpeedUiState) {
+internal fun TraceCard(state: SpeedUiState) {
     val colors = NetKitTheme.colors
     val dash = stringResource(R.string.speed_no_value)
     val unit = stringResource(R.string.speed_unit_mbps)
@@ -442,7 +497,7 @@ private fun TraceCard(state: SpeedUiState) {
                 up.takeIf { it.isNotEmpty() }?.let { ChartLine(upLabel, it, colors.violet, dashed = true) },
             ),
             capacity = maxOf(down.size, up.size, 2),
-            sampleIntervalMs = SPEED_SAMPLE_MS,
+            sampleIntervalMs = if (state.engine == SpeedEngine.IPERF3) 1000L else SPEED_SAMPLE_MS,
             range = null,
             ticks = null,
             unitLabel = unit,
@@ -520,7 +575,11 @@ private fun ContextCard(state: SpeedUiState) {
     SectionCard(stringResource(R.string.speed_context_section)) {
         KeyValueRows(listOfNotNull(
             KeyValue(stringResource(R.string.speed_context_engine), stringResource(
-                if (state.engine == SpeedEngine.NDT7) R.string.speed_engine_ndt7 else R.string.speed_engine_librespeed)),
+                when (state.engine) {
+                    SpeedEngine.IPERF3 -> R.string.iperf_title
+                    SpeedEngine.NDT7 -> R.string.speed_engine_ndt7
+                    else -> R.string.speed_engine_librespeed
+                })),
             KeyValue(stringResource(R.string.speed_context_server), listOfNotNull(state.serverLabel,
                 state.serverHost?.takeIf { it != state.serverLabel }).joinToString("\n").ifEmpty { dash }),
             state.ispText?.let { KeyValue(stringResource(R.string.speed_context_isp), it, monospace = true) },
@@ -552,11 +611,12 @@ private fun ServerCard(state: SpeedUiState, onSelect: (String) -> Unit, onAdd: (
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             state.choices.forEachIndexed { index, choice ->
                 ServerOption(
-                    title = choice.name,
+                    title = if (choice.engine == SpeedEngine.IPERF3) stringResource(R.string.iperf_title) else choice.name,
                     subtitle = when (choice.engine) {
                         SpeedEngine.LIBRESPEED -> stringResource(R.string.speed_server_librespeed,
                             SPEED_DOWNLOAD_STREAMS.toString(), SPEED_UPLOAD_STREAMS.toString())
                         SpeedEngine.NDT7 -> stringResource(R.string.speed_server_ndt7)
+                        SpeedEngine.IPERF3 -> stringResource(R.string.iperf_load)
                     },
                     custom = choice.custom,
                     selected = choice.id == selectedId,
@@ -623,7 +683,8 @@ private fun HistoryCard(history: List<SpeedRecord>, enabled: Boolean, onClear: (
         } else {
             Column(Modifier.fillMaxWidth()) {
                 history.forEachIndexed { index, record ->
-                    val label = listOfNotNull(historyTime(record.timestampMs), record.serverName, stringResource(netKindLabel(record.measuredKind)),
+                    val label = listOfNotNull(historyTime(record.timestampMs),
+                        "iperf3".takeIf { record.engine == SpeedEngine.IPERF3 }, record.serverName, stringResource(netKindLabel(record.measuredKind)),
                         partial.takeIf { record.partial })
                         .joinToString(" · ")
                     val value = stringResource(R.string.speed_history_row, record.downloadMbps?.let(::mbpsText) ?: dash,
@@ -734,7 +795,7 @@ private fun CustomServerDialog(onDismiss: () -> Unit, onSubmit: (String) -> Libr
 @Composable
 private fun MeteredDialog(prompt: MeteredPrompt, onAccept: () -> Unit, onDismiss: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    val megabytes = remember(prompt.estimate.megabytes, locale) { NumberFormat.getIntegerInstance(locale).format(prompt.estimate.megabytes) }
+    val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     NetKitDialog(
         tag = "speed_metered",
         onDismiss = onDismiss,
@@ -743,10 +804,19 @@ private fun MeteredDialog(prompt: MeteredPrompt, onAccept: () -> Unit, onDismiss
         dismiss = { NeutralButton(stringResource(R.string.speed_metered_decline), onDismiss, Modifier.testTag("speed_metered_decline")) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            Text(stringResource(if (prompt.kind == NetKind.CELLULAR) R.string.speed_metered_cellular else R.string.speed_metered_other, megabytes),
-                Modifier.testTag("speed_metered_estimate"), style = NetKitType.body, color = NetKitTheme.colors.text)
-            Text(stringResource(if (prompt.estimate.fromHistory) R.string.speed_metered_from_history else R.string.speed_metered_default),
-                style = NetKitType.label, color = NetKitTheme.colors.muted)
+            val estimate = prompt.estimate
+            val message = when (estimate) {
+                SpeedDataEstimate.Unlimited -> stringResource(R.string.iperf_metered_unlimited)
+                is SpeedDataEstimate.PayloadUpperBound -> stringResource(R.string.iperf_metered_limit, number.format(estimate.megabytes))
+                is SpeedDataEstimate.Approximate -> stringResource(
+                    if (prompt.kind == NetKind.CELLULAR) R.string.speed_metered_cellular else R.string.speed_metered_other,
+                    number.format(estimate.megabytes))
+            }
+            Text(message, Modifier.testTag("speed_metered_estimate"), style = NetKitType.body, color = NetKitTheme.colors.text)
+            if (estimate is SpeedDataEstimate.Approximate) {
+                Text(stringResource(if (estimate.fromHistory) R.string.speed_metered_from_history else R.string.speed_metered_default),
+                    style = NetKitType.label, color = NetKitTheme.colors.muted)
+            }
         }
     }
 }
@@ -776,6 +846,10 @@ private fun failureText(kind: SpeedFailureKind, code: Int?): String = when (kind
     SpeedFailureKind.NOT_LIBRESPEED -> stringResource(R.string.speed_error_not_librespeed)
     SpeedFailureKind.NO_CAPACITY -> stringResource(R.string.speed_error_no_capacity)
     SpeedFailureKind.NO_SERVER -> stringResource(R.string.speed_error_no_server)
+    SpeedFailureKind.IPERF_DENIED -> stringResource(R.string.iperf_denied)
+    SpeedFailureKind.IPERF_TERMINATED -> stringResource(R.string.iperf_terminated)
+    SpeedFailureKind.IPERF_SERVER_ERROR -> stringResource(R.string.iperf_server_error)
+    SpeedFailureKind.IPERF_LIMIT_EXCEEDED -> stringResource(R.string.iperf_limit_exceeded)
     SpeedFailureKind.NO_DATA -> stringResource(R.string.speed_error_no_data)
 }
 

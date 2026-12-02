@@ -337,7 +337,7 @@ final class WolPersistenceTests: XCTestCase {
                                targetMode: .custom, customTarget: "192.0.2.1", port: 9,
                                probeHost: "192.0.2.2", probePort: KotlinInt(value: 22), note: "Test",
                                createdAt: 1000, updatedAt: 2000, repeatCount: 3, repeatIntervalMs: 250,
-                               probeEnabled: true, probeDelaySeconds: 20)
+                               probeEnabled: true, probeDelaySeconds: 20, secureOnRequired: false)
         XCTAssertTrue(store.save(devices: [device]))
         let result = store.load()
         XCTAssertNil(result.failure)

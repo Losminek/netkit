@@ -1,7 +1,9 @@
 package cz.netkit.app.lan
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -9,12 +11,15 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.core.content.edit
 import cz.netkit.shared.lan.DiscoveryConsent
 import cz.netkit.shared.lan.LanNetworkIdentity
+import cz.netkit.shared.lan.LanNetworkInfo
 import cz.netkit.shared.lan.lanNetworkConsentKey
 import cz.netkit.shared.lan.normalizeWifiSsid
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,7 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal data class LanDeviceNetworkFacts(val gateway: String?, val ssid: String?)
+internal data class LanDeviceNetworkFacts(val gateway: String?, val ssid: String?, val info: LanNetworkInfo? = null)
 
 /**
  * Reads the default IPv4 gateway (must lie in the Wi-Fi subnet) and the SSID of the selected
@@ -36,7 +41,25 @@ internal class LanDeviceNetworkReader(context: Context) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val wifiManager = context.applicationContext.getSystemService(WifiManager::class.java)
 
-    suspend fun read(wifi: LanWifi): LanDeviceNetworkFacts = LanDeviceNetworkFacts(gateway(wifi), ssid(wifi))
+    suspend fun read(wifi: LanWifi): LanDeviceNetworkFacts = LanDeviceNetworkFacts(gateway(wifi), ssid(wifi), info(wifi))
+
+    /** "Info o síti" (zadání 39 §2.2): LinkProperties only, no packet is sent. */
+    fun info(wifi: LanWifi): LanNetworkInfo? {
+        val link = connectivity.getLinkProperties(wifi.network) ?: return null
+        val gateways = link.routes.filter { it.isDefaultRoute }.mapNotNull { route ->
+            route.gateway?.takeUnless { it.isAnyLocalAddress }?.hostAddress
+        }
+        val ipv6 = link.linkAddresses.filter { it.address is Inet6Address }.mapNotNull { address ->
+            address.address.hostAddress?.let { "$it/${address.prefixLength}" }
+        }
+        val dhcpSupported = Build.VERSION.SDK_INT >= 30
+        val dhcp = if (dhcpSupported) dhcpServer(link) else null
+        return LanNetworkInfo(link.interfaceName, wifi.address, wifi.prefix, gateways, link.dnsServers.mapNotNull { it.hostAddress },
+            link.domains, dhcpSupported, dhcp, link.mtu, ipv6)
+    }
+
+    @RequiresApi(30)
+    private fun dhcpServer(link: LinkProperties): String? = link.dhcpServerAddress?.hostAddress
 
     private fun gateway(wifi: LanWifi): String? = connectivity.getLinkProperties(wifi.network)?.routes.orEmpty()
         .filter { it.isDefaultRoute }
@@ -119,9 +142,22 @@ internal class LanDeviceConsentStore(context: Context) {
         return written
     }
 
+    /**
+     * Settings (zadání 46 §3): forgets the consent of every network, stored and session-only.
+     * The install key and the last-discovery times stay. Returns false when the disk write failed.
+     */
+    @Synchronized
+    @SuppressLint("UseKtx") // The commit() result is the return value; the KTX edit {} hides it.
+    fun forgetAllConsents(): Boolean {
+        session.clear()
+        val editor = preferences.edit()
+        preferences.all.keys.filter { it.startsWith(CONSENT) }.forEach(editor::remove)
+        return editor.commit()
+    }
+
     fun lastDiscovery(key: String): Long? = preferences.getLong(LAST + key, -1L).takeIf { it >= 0 }
 
-    fun markDiscovery(key: String, elapsedMs: Long) { preferences.edit().putLong(LAST + key, elapsedMs).apply() }
+    fun markDiscovery(key: String, elapsedMs: Long) { preferences.edit { putLong(LAST + key, elapsedMs) } }
 
     private fun fromHex(text: String): ByteArray? =
         if (text.length % 2 != 0) null else runCatching { ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }.getOrNull()

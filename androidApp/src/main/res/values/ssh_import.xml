@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ssh_import_profiles">Importovat profily</string>
+    <string name="ssh_import_profiles">Importovat SSH profily</string>
     <string name="ssh_import_title">Import profilů</string>
     <string name="ssh_import_summary">Nové: %1$d · změněné: %2$d · beze změny: %3$d · přeskočené: %4$d</string>
     <string name="ssh_import_source">Zdroj: %1$s</string>
@@ -15,7 +15,7 @@
     <string name="ssh_cancel_import">Zrušit</string>
     <string name="ssh_share_public">Sdílet veřejný klíč</string>
     <string name="ssh_share_unavailable">Žádná aplikace pro sdílení ani výběr souboru není k dispozici.</string>
-    <string name="ssh_skip_proxy_jump">ProxyJump</string>
+    <string name="ssh_skip_proxy_jump">ProxyJump (jump host nenalezen nebo cyklus)</string>
     <string name="ssh_skip_proxy_command">ProxyCommand</string>
     <string name="ssh_skip_match">Match</string>
     <string name="ssh_skip_wildcard">vzor</string>

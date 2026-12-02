@@ -101,7 +101,7 @@ class SshProfileImportTest {
         assertEquals(1, planned.updatedProfiles.size)
         assertTrue(planned.newProfiles.isEmpty())
         val result = applySshImportPlan(current, planned)
-        assertEquals(existing.copy(host = "192.168.0.10", port = 22, username = "root", secretRef = null), result.profiles.first())
+        assertEquals(existing.copy(host = "192.168.0.10", port = 22, username = "root", secretRef = null, group = "Homelab"), result.profiles.first())
         assertEquals(caseDifferent, result.profiles.last())
         val unchanged = plan(result)
         assertEquals(1, unchanged.unchangedProfiles.size)
@@ -118,7 +118,7 @@ class SshProfileImportTest {
             val current = SshData(profiles = listOf(existing))
             val planned = plan(current, incoming)
             val entry = planned.updatedProfiles.single()
-            assertEquals(changed.copy(secretRef = null), entry.after)
+            assertEquals(changed.copy(secretRef = null, group = "Homelab"), entry.after)
             assertEquals("secret-ref", entry.detachedSecretRef)
             assertEquals(listOf("secret-ref"), planned.detachedSecretRefs)
             assertEquals(entry.after, applySshImportPlan(current, planned).profiles.single())
@@ -126,7 +126,7 @@ class SshProfileImportTest {
     }
 
     @Test fun unchangedTargetKeepsPasswordAndOtherRowsDetachNothing() {
-        val existing = SshProfile("saved", "proxmox", "192.168.0.10", username = "root", secretRef = "secret-ref")
+        val existing = SshProfile("saved", "proxmox", "192.168.0.10", username = "root", secretRef = "secret-ref", group = "Homelab")
         val unchanged = plan(SshData(profiles = listOf(existing)))
         assertEquals(existing, unchanged.unchangedProfiles.single().after)
         assertNull(unchanged.unchangedProfiles.single().detachedSecretRef)
@@ -185,8 +185,10 @@ class SshProfileImportTest {
         assertEquals(1, result.schema)
         val json = Json { encodeDefaults = true }
         val root = json.parseToJsonElement(json.encodeToString(SshData.serializer(), result)).jsonObject
-        assertEquals(setOf("schema", "profiles", "hostKeys", "keys", "rejectedHostKeys"), root.keys)
-        assertEquals(setOf("id", "name", "host", "port", "username", "authentication", "secretRef", "keyRef", "startupCommand", "keepaliveSeconds"),
+        // Zadání 41 adds local store fields (snippets, jump link, forwards); group is persistent, source and skipped are preview-only.
+        assertEquals(setOf("schema", "profiles", "hostKeys", "keys", "rejectedHostKeys", "snippets"), root.keys)
+        assertEquals(setOf("id", "name", "host", "port", "username", "authentication", "secretRef", "keyRef", "startupCommand", "keepaliveSeconds",
+            "jumpProfileId", "localForwards", "dynamicForwardPort", "dynamicForwardNoAuth", "group"),
             root.getValue("profiles").jsonArray.single().jsonObject.keys)
         assertEquals(result, json.decodeFromString(SshData.serializer(), root.toString()))
     }

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch, Mock
-from m1_provision import Provisioner, fixture_evidence
+from m1_provision import Provisioner, fixture_evidence, notification_permission_commands
 
 
 class ProvisionTests(unittest.TestCase):
@@ -14,7 +14,28 @@ class ProvisionTests(unittest.TestCase):
         self.assertTrue(fixture_evidence('ssh', 'AUTH_OK:PASSWORD AUTH_OK:KEY AUTH_OK:INTERACTIVE SSH_RESIZE SSH_SESSION_CLOSED SSH_INPUT_BYTES:1 SSH_COMMAND_OK AUTH_FAILED')[0])
         self.assertFalse(fixture_evidence('ssh-legacy', 'AUTH_OK:PASSWORD SSH_SESSION_CLOSED')[0])
         self.assertFalse(fixture_evidence('lan', 'TCP_BANNER_SENT SILENT_ACCEPTED')[0])
+        forward = 'SSH_DIRECT_TCPIP:18084 SSH_DIRECT_TCPIP:22223 SSH_DIRECT_TCPIP_DENIED TCP_ECHO_BYTES:16 SSH_COMMAND_OK SSH_SESSION_CLOSED'
+        self.assertTrue(fixture_evidence('ssh-forward', forward)[0])
+        self.assertFalse(fixture_evidence('ssh-forward', forward.replace('SSH_DIRECT_TCPIP:22223', ''))[0])
+        self.assertTrue(fixture_evidence('ssh-snippet-log', 'AUTH_OK:PASSWORD SSH_COMMAND_OK SSH_SESSION_CLOSED')[0])
+        xterm = ('AUTH_OK:PASSWORD SSH_RESIZE SSH_XTERM_SENT:netkit-xterm-colors SSH_XTERM_SENT:netkit-xterm-alt '
+                 'SSH_XTERM_SENT:netkit-xterm-main SSH_SESSION_CLOSED')
+        self.assertTrue(fixture_evidence('ssh-xterm', xterm)[0])
+        self.assertFalse(fixture_evidence('ssh-xterm', xterm.replace('SSH_XTERM_SENT:netkit-xterm-main', ''))[0])
         self.assertTrue(fixture_evidence('lan', 'TCP_BANNER_SENT SILENT_ACCEPTED SILENT_EOF')[0])
+
+    def test_notification_permission_only_for_background_phase_and_flags_reset(self):
+        granted = notification_permission_commands('ssh-background')
+        self.assertEqual(granted[-1], ['shell', 'pm', 'grant', 'cz.netkit.app', 'android.permission.POST_NOTIFICATIONS'])
+        for phase in ('ssh-background-denied', 'ssh-sftp', 'ssh-ui', 'wifi'):
+            commands = notification_permission_commands(phase)
+            self.assertEqual(commands[-1][2], 'revoke', phase)
+            self.assertEqual(commands[0][2:4], ['clear-permission-flags', 'cz.netkit.app'])
+            self.assertIn('user-fixed', commands[0])
+        sftp = 'AUTH_OK:PASSWORD SFTP_SESSION_STARTED SFTP_LIST SFTP_ESCAPE_DENIED SFTP_DOWNLOAD SFTP_UPLOAD_BYTES:200000 SFTP_HARDLINK SFTP_HARDLINK_EXISTS SFTP_REMOVE SFTP_MKDIR SFTP_RMDIR SFTP_HANG_READ SSH_SESSION_CLOSED'
+        self.assertTrue(fixture_evidence('ssh-sftp', sftp)[0])
+        self.assertFalse(fixture_evidence('ssh-sftp', sftp.replace('SFTP_ESCAPE_DENIED', ''))[0])
+        self.assertTrue(fixture_evidence('ssh-background', 'AUTH_OK:PASSWORD SSH_COMMAND_OK SSH_SESSION_CLOSED')[0])
 
     def test_guard_refuses_shared_avd_before_any_mutation(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -11,13 +11,13 @@ class NetBiosParserTest {
     private fun response(
         id: Int = 0x1234, flags: Int = 0x8400, qd: Int = 0, an: Int = 1, type: Int = 0x21, klass: Int = 1,
         entries: List<Entry>, rawNames: List<ByteArray>? = null, countOverride: Int? = null, rdLengthOverride: Int? = null,
-        pointerName: Boolean = false,
+        pointerName: Boolean = false, statistics: ByteArray = ByteArray(46),
     ): ByteArray {
         val rr = if (pointerName) byteArrayOf(0xC0.toByte(), 0x0C) else netBiosNodeStatusRequest(0).copyOfRange(12, 46)
         val names = entries.mapIndexed { index, entry ->
             (rawNames?.get(index) ?: nameBytes(entry.name)) + byteArrayOf(entry.suffix.toByte(), (entry.flags shr 8).toByte(), entry.flags.toByte())
         }.fold(ByteArray(0)) { acc, bytes -> acc + bytes }
-        val rdata = byteArrayOf((countOverride ?: entries.size).toByte()) + names + ByteArray(46)
+        val rdata = byteArrayOf((countOverride ?: entries.size).toByte()) + names + statistics
         val rdLength = rdLengthOverride ?: rdata.size
         val header = byteArrayOf((id shr 8).toByte(), id.toByte(), (flags shr 8).toByte(), flags.toByte(),
             0, qd.toByte(), 0, an.toByte(), 0, 0, 0, 0)
@@ -120,5 +120,34 @@ class NetBiosParserTest {
         // Trailing padding is trimmed; maximum 15 characters.
         val long = parseNetBiosNodeStatus(response(entries = listOf(Entry("ABCDEFGHIJKLMNOPQ", 0x00, 0x0400))), 0x1234)
         assertEquals("ABCDEFGHIJKLMNO", long?.name)
+    }
+
+    private fun mac(vararg octets: Int) = ByteArray(6) { octets[it].toByte() } + ByteArray(40)
+
+    @Test fun unitIdBecomesMacOnlyWhenUnicastAndNonZero() {
+        // Locally administered unicast test MAC (02:…); Windows puts the adapter MAC here.
+        val windows = assertNotNull(parseNetBiosNodeStatus(response(entries = typical, statistics = mac(0x02, 0x00, 0x5E, 0x10, 0xAB, 0xCD)), 0x1234))
+        assertEquals("02:00:5E:10:AB:CD", windows.mac)
+        assertEquals("NAS-DOMA", windows.name)
+        // Samba usually reports zeros: no MAC suggestion.
+        assertNull(parseNetBiosNodeStatus(response(entries = typical), 0x1234)?.mac)
+        // Multicast / broadcast bit → null.
+        assertNull(parseNetBiosNodeStatus(response(entries = typical, statistics = mac(0x01, 0x00, 0x5E, 0x00, 0x00, 0x01)), 0x1234)?.mac)
+        assertNull(parseNetBiosNodeStatus(response(entries = typical, statistics = mac(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)), 0x1234)?.mac)
+    }
+
+    @Test fun truncatedStatisticsKeepNamesWithoutMac() {
+        // RDATA (and packet) end 3 bytes into UNIT_ID: names are complete, MAC is not trusted.
+        val short = assertNotNull(parseNetBiosNodeStatus(response(entries = typical, statistics = byteArrayOf(0x02, 0x00, 0x5E)), 0x1234))
+        assertEquals("NAS-DOMA", short.name)
+        assertNull(short.mac)
+        // Exactly 6 bytes of statistics are enough for the UNIT_ID.
+        assertEquals("02:00:5E:10:AB:CD", parseNetBiosNodeStatus(response(entries = typical,
+            statistics = byteArrayOf(0x02, 0x00, 0x5E, 0x10, 0xAB.toByte(), 0xCD.toByte())), 0x1234)?.mac)
+        // A packet cut inside the declared RDATA is still rejected as a whole.
+        val full = response(entries = typical, statistics = mac(0x02, 0x00, 0x5E, 0x10, 0xAB, 0xCD))
+        assertNull(parseNetBiosNodeStatus(full.copyOf(full.size - 10), 0x1234))
+        assertEquals(listOf(null, null, "02:00:5E:10:AB:CD"), listOf(ByteArray(5), ByteArray(6), byteArrayOf(2, 0, 0x5E, 0x10, 0xAB.toByte(), 0xCD.toByte()))
+            .map { netBiosUnitIdMac(it) })
     }
 }

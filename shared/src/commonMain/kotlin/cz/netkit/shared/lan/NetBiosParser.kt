@@ -17,8 +17,18 @@ private const val NAME_ENTRY_BYTES = 18
 /** One NODE_NAME entry. [suffix] is the 16th byte (0x00 workstation, 0x20 server, ...). */
 data class NetBiosName(val name: String, val suffix: Int, val group: Boolean)
 
-/** [name] = unique workstation (0x00) or server (0x20) name; [group] = workgroup/domain (group 0x00). */
-data class NetBiosInfo(val name: String?, val group: String?, val names: List<NetBiosName>)
+/**
+ * [name] = unique workstation (0x00) or server (0x20) name; [group] = workgroup/domain (group 0x00).
+ * [mac] = UNIT_ID of the statistics (RFC 1002 4.2.18), `AA:BB:CC:DD:EE:FF`, only when present,
+ * non-zero and unicast; Windows reports the adapter MAC there, Samba usually zeros.
+ */
+data class NetBiosInfo(val name: String?, val group: String?, val names: List<NetBiosName>, val mac: String? = null)
+
+/** UNIT_ID bytes as a unicast MAC, or null for all zeros, a multicast/broadcast bit or a wrong length. */
+fun netBiosUnitIdMac(bytes: ByteArray): String? {
+    if (bytes.size != 6 || bytes.all { it.toInt() == 0 } || bytes[0].toInt() and 1 != 0) return null
+    return bytes.joinToString(":") { (it.toInt() and 255).toString(16).padStart(2, '0').uppercase() }
+}
 
 /** 50-byte NBSTAT query for the wildcard name `*` (unicast, no recursion). */
 fun netBiosNodeStatusRequest(transactionId: Int): ByteArray {
@@ -70,6 +80,7 @@ fun parseNetBiosNodeStatus(packet: ByteArray, transactionId: Int, length: Int = 
     if (u16(cursor) != NBSTAT_TYPE || u16(cursor + 2) != IN_CLASS) return null
     val rdLength = u16(cursor + 8)
     cursor += 10
+    val rdataEnd = cursor + rdLength
     if (rdLength < 1 || cursor + rdLength > length) return null
     val count = u8(cursor)
     if (count == 0 || 1 + count * NAME_ENTRY_BYTES > rdLength) return null
@@ -95,5 +106,8 @@ fun parseNetBiosNodeStatus(packet: ByteArray, transactionId: Int, length: Int = 
     val workstation = names.firstOrNull { !it.group && it.suffix == 0x00 } ?: names.firstOrNull { !it.group && it.suffix == 0x20 }
     val group = names.firstOrNull { it.group && it.suffix == 0x00 }
     if (workstation == null && group == null) return null
-    return NetBiosInfo(workstation?.name, group?.name, names)
+    // STATISTICS start with the 6-byte UNIT_ID; a response cut inside RDATA keeps its names but no MAC.
+    val statistics = cursor + count * NAME_ENTRY_BYTES
+    val mac = if (statistics + 6 <= rdataEnd) netBiosUnitIdMac(packet.copyOfRange(statistics, statistics + 6)) else null
+    return NetBiosInfo(workstation?.name, group?.name, names, mac)
 }

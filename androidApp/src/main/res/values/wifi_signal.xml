@@ -81,4 +81,12 @@
     <!-- Zápatí: jediná vysvětlivka obrazovky -->
     <string name="wifi_signal_sources_summary">Odkud data pocházejí a jaké mají limity</string>
     <string name="wifi_signal_sources_detail">RSSI a vyjednanou rychlost (PHY) hlásí ovladač Wi-Fi a obnovuje je obvykle jednou za několik sekund, proto se hodnota v grafu může opakovat. Mobilní signál (RSRP, RSRQ, SINR) posílá modem jen při změně o 2 dB a nejvýš jednou za 3 s, graf je proto schodovitý. Příjem a odesílání se počítají z čítačů celého zařízení (Wi-Fi, mobilní data, VPN, tethering). Latence se měří ICMP echem jednou za sekundu na bránu Wi-Fi a na zvolený cíl přes aktivní síť, DNS každých 10 s přes resolver aktivní sítě. Veřejnou IP vrací Cloudflare (1.1.1.1/cdn-cgi/trace) a poskytovatele Team Cymru přes DNS; obě služby tak vidí vaši veřejnou IP. Zjišťování vypnete v nabídce karty Připojení. Vše běží jen tehdy, když je obrazovka otevřená a aplikace v popředí. Historie drží posledních 15 minut jen v paměti. Svislé čáry v grafu značí roaming a přepnutí datové SIM (modrá), ztrátu paketů (červená) a změnu kanálu nebo standardu (oranžová).</string>
+    <string name="wifi_mlo_title">Wi-Fi 7 · MLO</string>
+    <string name="wifi_mlo_address">AP MLD · %1$s</string>
+    <string name="wifi_mlo_band_60">60 GHz</string>
+    <string name="wifi_mlo_dbm">%1$d dBm</string>
+    <string name="wifi_mlo_active">aktivní</string>
+    <string name="wifi_mlo_idle">nečinná</string>
+    <string name="wifi_mlo_unassociated">neasociovaná</string>
+    <string name="wifi_mlo_link">Linka %1$d · %2$s · %3$s · kanál %4$s\nRSSI %5$s · šířka AP ze skenu %6$s</string>
 </resources>

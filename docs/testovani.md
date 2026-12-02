@@ -428,9 +428,24 @@ tabulce. Žádný takový přesun není telefonní PASS.
 ## 10. Izolovaný M1 runner na emulátoru
 
 `tools/run_m1_checks.py` spouští jednu fázi na explicitním emulátoru:
-`ui`, `wifi-denied`, `wifi`, `wifi-freshness`, `lan`, `lan-confirm`, `lan-discovery`,
+`ui`, `wifi-denied`, `wifi`, `wifi-freshness`, `wifi-spectrum`, `wifi-extensions`, `lan`, `lan-confirm`, `lan-discovery`,
 `lan-icmp-rtt`, `ssh`, `ssh-ui`, `ssh-reconnect`, `ssh-rotated`, `ssh-legacy`, `ssh-lifecycle`,
-`wol-e2e`, `wol-ime-matrix`. Poslední dvě fáze podléhají rozpočtu R2 v §7.
+`wol-e2e`, `wol-ime-matrix`, `wol-widget-intent`, `netstatus-widget`, `cell-detail`. Fáze `wol-e2e` a `wol-ime-matrix` podléhají rozpočtu R2 v §7.
+`cell-detail` (zadání 53) jako jediná fáze před instrumentací odebere aplikaci na emulátoru
+`READ_PHONE_STATE`, `ACCESS_FINE_LOCATION` a `ACCESS_COARSE_LOCATION` (`pm revoke`, zapsáno v `adb-commands.log`;
+odebrání uvnitř instrumentace by zabilo její proces). Fáze ověří rozbalený „Detail buňky“ bez oprávnění
+(vysvětlení, obě tlačítka, žádný dotaz), oprávnění udělí přes `UiAutomation`, a na syntetické LTE buňce modemu
+emulátoru (skutečné `requestCellInfoUpdate`, žádná podvržená data) pořídí snímky CS a EN; sbalení údaje SIM zahodí.
+Po fázi zůstanou oprávnění udělená.
+`wol-widget-intent` (zadání 36, revize kola 3) vyžaduje na ploše emulátoru umístěný WoL widget: drží
+PendingIntent starého vykreslení pro zařízení A, překreslí widget na B a ověří, že starý intent nepošle nic
+a aktuální pošle 3 pakety B (posluchač v testu na vlastní Wi-Fi adrese emulátoru).
+
+`netstatus-widget` (zadání 37) nepotřebuje umístěný widget: ověří obnovení widgetu stavu sítě (žádný záznam
+kontroly polohy v `dumpsys appops`, žádný paket UID aplikace, pod 10 s, nové RSSI/kanál a nezměněné SSID;
+obě kontroly mají pozitivní kontrolu) a složí skutečný widget přes Glance pro malý/střední layout a stavy
+čerstvé, staré, bez dat, SSID zapnuto/vypnuto a zamčená obrazovka (PNG v `m1-evidence`). Fáze uděluje
+aplikaci `ACCESS_FINE_LOCATION` (jen emulátor).
 
 Výchozí `m1_provision.py run-all --phases` je přesně
 `ui,lan,lan-confirm,wifi,wifi-denied,ssh,ssh-ui,ssh-rotated,ssh-legacy,wol-e2e`.
@@ -481,7 +496,15 @@ jen s důvodem a markerem `THROTTLED_CONFIRMED`; aktuální instrumentace nemá
 spolehlivý důkaz throttlingu, proto prázdná data/chyba scanu vedou k FAIL.
 `wifi-freshness` vykresluje produkční UI nad označenými syntetickými daty (pět
 stavů stáří/cache, šest grafických stylů a řádek výrobce OUI pod SSID se syntetickým
-seznamem a BSSID, od 1.1.0); není důkaz RF scanu ani OEM throttlingu.
+seznamem a BSSID, od 1.1.0); není důkaz RF scanu ani OEM throttlingu. `wifi-spectrum` (zadání 34)
+vykresluje kartu spektra 2,4 GHz se syntetickými AP na kanálech 1, 13, 13/40 MHz a 6/40 MHz bez středu
+a detail AP se „střed neznámý“ (osa 1–14 s okrajem, stín nad 2483,5 MHz); také jen UI.
+`wifi-extensions` (zadání 38) vykresluje se syntetickými AP spektrum s připojeným, dvěma připnutými
+a jedním připnutým AP mimo sken, detail připnutého AP, regionální poznámku CZ, kartu Sítě seskupenou
+podle SSID, kartu záznamu obchůzky (dialog značky, souhrn) a exportuje CSV i JSON přes **skutečný
+systémový výběr souboru** (DocumentsUI, tlačítko Uložit); soubor přečte zpět, porovná, zkontroluje
+escapování SSID s čárkou, uvozovkami a novým řádkem a smaže ho. Zápis volá stejné
+`exportWifiScan` a `writeExportDocument` jako aplikace, ViewModel se neověřuje. Jen UI, ne RF.
 `lan-icmp-rtt` měří dvacet ICMP odpovědí hostu a uvádí jednotlivé RTT i min/avg/max.
 `lan-confirm` ověřuje skutečný ViewModel, zamítnutí změněného cíle a sondu až po
 potvrzení; `lan-discovery` měří 127.0.0.0/24, nikoli fyzickou LAN. `ssh-ui`
@@ -612,12 +635,21 @@ Testovací telefon (Android 15, HyperOS), tmavý i světlý režim systému. Vý
 | M3-08 | Rychlost: Spustit test (zelina). | Ciferník s ryskami, ručička nepřekrývá popisky, hodnota **pod** ciferníkem; fáze latence → stahování → odesílání s linkou průběhu; po testu latence pod zátěží a Průběh. | NOT RUN |
 | M3-09 | Spektrum: 2,4 a 5 GHz, Zdraví kanálů, klepněte na buňku. | Čipy pásem se vejdou; tečka u pásma připojeného AP; tepelný pás místo seznamu, detail kanálu pod pásem; klepnutí na síť ji rozbalí (BSSID, OUI, Moje AP jen v rozbalení). | NOT RUN |
 | M3-10 | Spektrum: vyberte jiné pásmo, pak znovu pásmo s tečkou. | Návrat k automatické volbě pásma připojeného AP. | NOT RUN |
-| M3-11 | Zařízení: seznam a detail NASu. | Porty jako mřížka „N ze 105“, identifikace jen zjištěné údaje + „Nezjištěno: …“, akce Trasa a SSH. | NOT RUN |
+| M3-11 | Zařízení: seznam a detail NASu. | Porty jako mřížka „N ze 110“, identifikace jen zjištěné údaje + „Nezjištěno: …“, akce Trasa a SSH. | NOT RUN |
 | M3-12 | SSH: profily, klíč, relace s barevným výstupem (`ls --color`). | Terminál JetBrains Mono, tmavý i ve světlém režimu; „Připojit“ funguje jako dřív. | NOT RUN |
 | M3-13 | WoL: ⋮ → Importovat, vyberte CSV z aplikace Wake On Lan (Mike Webb). | Náhled 9 zařízení, poznámka „Skupina: Frýdek/doma“, případné varování SecureOn; po potvrzení se zařízení probudí a kontrola portu odpovídá nastavení. | NOT RUN |
 | M3-14 | Nastavení → Displej → Velikost písma na maximum, šířka displeje / zobrazení „větší“. | Nic se neořízne: popisky spodní lišty celé, karty metrik se přepnou na řádky, „Wake-on-LAN“ se neláme uprostřed slova. | NOT RUN |
 | M3-15 | Vývojářské možnosti → Měřítko animace = vypnuto. | Hodnoty skočí rovnou na cíl, pulz „živě“ ani prstenec WoL neběží, aplikace funguje. | NOT RUN |
 | M3-16 | Venku na slunci (jas max). | Čitelné hodnoty a stavy ve světlém i tmavém režimu. | NOT RUN |
+
+#### Síťařské nástroje na telefonu ve vlastní síti
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| LAN-35-01 | Přes vlastní PPPoE nebo tunel se známým IPv4 MTU a odpovídajícím cílem zkuste s DF payload `MTU − 28`, poté o bajt více. Spusťte hledání MTU. Porovnejte s trasou, kde se zpráva ICMP frag-needed filtruje. | Na první trase projde hraniční velikost a další sonda ohlásí příliš velký paket. Na druhé trase ukáže měření po opakovaných timeoutech nad potvrzeným payloadem odhad s upozorněním na možnou PMTUD black hole. | NOT RUN |
+| LAN-35-02 | Na stejné trase s MTU pod 1500 spusťte sérii pingů s vypnutým DF a payloadem 1472 B. | Při povolené fragmentaci a průchodu fragmentů přichází echo. Při jejich zahození se započítá ztráta a běh pokračuje další sondou. | NOT RUN |
+| LAN-35-03 | Na vlastní trase s pěti úvodními filtrovanými hopy a další odpovídající bránou spusťte traceroute. Vyčkejte, klepněte na Pokračovat a při druhém běhu během pauzy na Zastavit. | Po TTL 5 trasa počká. Pokračování přidá TTL 6 ke stejným pěti řádkům. Zastavení ponechá dosavadní hopy. | NOT RUN |
+| LAN-35-04 | Na vlastním resolveru porovnejte neexistující doménu, existující jméno bez A/AAAA a řízenou odpověď SERVFAIL. | UI rozliší NXDOMAIN (3), NOERROR bez záznamu a SERVFAIL (2), pokud resolver RCODE předá. Při chybě resolveru bez DNS odpovědi ukáže samostatnou diagnostiku. | NOT RUN |
 
 Doplnění 1.1.0 (výrobce z offline IEEE OUI):
 
@@ -723,7 +755,8 @@ verzi/commit APK, jazyk, písmo/zobrazení, výsledek a případný screenshot.
 ## 1.1.0 — dialog aktualizace a limit skenů (2026-11-02)
 
 Automatické výsledky a přesné příkazy jsou v interním záznamu.
-Fyzické testy provádí Daniel; následující body jsou **NOT RUN**:
+
+**Orientační test na telefonu 2026-11-02 (správce): PASS.** Vydaná 1.1.0 (APK SHA-256 `5852618b…3031`) je nainstalovaná přes 1.0.x na testovacím telefonu. Vše vypadá dobře a funguje. Jednotlivé kroky níže a OUI-01–04 nebyly potvrzené zvlášť, proto zůstávají **NOT RUN**:
 
 - [ ] Testovací telefon (HyperOS): 4 přijaté ruční skeny, postupné ubývání odhadu a obnova po 120 s;
   při nule tlačítko stále funguje, „asi“ odpovídá odhadu, nikoli příslibu systému.
@@ -743,3 +776,460 @@ Fyzické testy provádí Daniel; následující body jsou **NOT RUN**:
   Start do 60 min používá platnou cache; další návrat z pozadí po 24 h obnoví kartu bez dialogu.
 - [ ] Přerušit start přechodem do pozadí; start zůstane čekající, úspěšná ruční kontrola ho dokončí.
   Při posunu hodin zpět je automatická kontrola opět splatná.
+
+## 15. Zkratky, dlaždice a WoL widget — fyzický checklist (zadání 36)
+
+Emulátorové ověření a jeho limity jsou v interním reportu 40 (zadání 36). Na telefonu
+(HyperOS launcher, testovací telefon) zbývá:
+
+- [ ] Dlouhý stisk ikony NetKit ukáže zkratky Signál, Spektrum, Ping a Podsítě (kalkulačka) a každá otevře správnou obrazovku.
+- [ ] SSH profil → ⋮ → „Přidat na plochu“: HyperOS nabídne připnutí; zkratka otevře potvrzení
+      připojení a bez „Potvrdit“ se nepřipojí. Totéž pro WoL zařízení (otevře WoL se zvýrazněním).
+- [ ] Smazání profilu / zařízení: zkratka na ploše zešedne a klepnutí ukáže hlášku launcheru.
+- [ ] Dlaždice „Signál Wi-Fi“ v liště: přidání v editaci lišty, klepnutí otevře Přehled; na zamčené
+      obrazovce nejdřív odemknutí; dlaždice neukazuje SSID ani jiná data.
+- [ ] Widget „Probudit (WoL)“: přidání na plochu otevře výběr zařízení; „Probudit“ probudí PC
+      v domácí síti; stav „Odesláno HH:MM“; při vypnuté Wi-Fi „Není Wi-Fi“; tmavý režim čitelný.
+- [ ] Widget po přejmenování zařízení ukáže nový název; po smazání „Zařízení smazáno, klepněte pro výběr“.
+- [ ] Zařízení → detail Windows PC v LAN: „Přidat do WoL“ předvyplní MAC z NetBIOS (porovnat
+      s `ipconfig /all`); u zařízení s uloženým WoL (`probeHost` = IP) „Probudit (WoL)“ PC probudí.
+
+## 16. Zadání 38 — Wi-Fi rozšíření: fyzický checklist (2026-12-01)
+
+Automatické výsledky a emulátorová evidence jsou v interním záznamu. Vše níže **NOT RUN**.
+Jen vlastní síť a vlastní AP.
+
+- [ ] Spektrum: dlouhý stisk slabého AP → hláška „Připnuto do grafu“, AP je v grafu hned za
+  připojeným i když je nejslabší; v legendě „připnuto“. Přepínač v detailu AP dělá totéž.
+  Čtvrté připnutí ohlásí limit 3 a nic nevyřadí.
+- [ ] Nový sken (ruční i pasivní): připnutí zůstává podle BSSID. Vypnout připnutý AP (nebo odejít
+  z dosahu) a skenovat: legenda pásma ukáže „SSID · nenalezen v posledním skenu“. Zavření aplikace
+  (odstranění z posledních) připnutí zruší.
+- [ ] Připnutý AP mimo poslední sken: v kartě spektra „Odepnout“ ho odebere a uvolní místo pro další připnutí.
+- [ ] „Seskupit podle SSID“ na domácí síti s více AP / pásmy (mesh): řádek skupiny ukazuje počet AP,
+  pásma s kanály a nejsilnější RSSI; rozbalení ukáže jednotlivá AP. Skryté sítě zůstanou zvlášť.
+  Filtr SSID a řazení platí, graf ukazuje dál vybrané pásmo.
+- [ ] Export skenu: ikona v kartě Sítě → dialog s varováním o identifikátorech sítí → CSV do
+  Stažených; soubor otevřít v tabulkovém procesoru (LibreOffice / Google Sheets): diakritika, SSID
+  s čárkou nebo uvozovkami v jedné buňce, RSSI jako číslo. Totéž JSON. Zrušení výběru souboru nic
+  nevytvoří a nehlásí chybu.
+- [ ] Záznam obchůzky v Přehledu: Spustit, projít byt/dům (aspoň jeden roaming mezi AP), přidat
+  2 značky (diakritika, 40 znaků je maximum), Zastavit: souhrn sedí (roamingy, nejslabší RSSI,
+  ztracené pingy brány). Export CSV i JSON, kontrola časů (UTC) a značek.
+  Odpojit bránu (nebo odejít z dosahu) na pár sekund: každý ztracený ping v souhrnu má v CSV
+  vzorek s `gateway_lost=true` (timeout se zapíše do následujícího vzorku).
+- [ ] Během záznamu přepnout na jinou záložku nebo aplikaci → záznam se zastaví s hláškou
+  o odchodu z Přehledu; nic neběží na pozadí (žádná notifikace, žádná služba).
+- [ ] Zdraví kanálů 2,4 GHz se SIM v síti (CZ): poznámka „Region CZ (EU): kanály 2,4 GHz 1–13“;
+  výběr kanálu 14 ukáže „není povolen“. V režimu letadlo / bez SIM poznámka chybí. Doporučení
+  kanálu se nemění.
+- [ ] Rotace a tmavý režim: dialog exportu, dialog značky, karta záznamu a skupiny čitelné.
+
+## 17. iperf3 na loopbacku a v emulátoru
+
+1. **JVM a vlastní server.** Z kořene repa spusťte
+   `./gradlew --no-daemon --dependency-verification strict :androidApp:testDebugUnitTest --tests '*Iperf3ClientTest'`.
+   Běžný přenos testuje Python fixture na dynamickém portu 127.0.0.1.
+   Upload i reverse trvají 3 s, mají dva streamy a limit 2 Mbit/s na stream. Test porovná souhrn
+   uploadu s počtem bajtů a časem přijímače. Při Stop očekává fixture CLIENT_TERMINATE. Další testy
+   pokrývají timeout, EOF, neplatný stav a neúplné údaje po SERVER_ERROR. JVM fixture zkontroluje
+   CLIENT_TERMINATE při překročení limitu o jediný bajt během reverse i po TEST_END.
+   Při uploadu se 100 kbit/s očekává celý blok do první sekundy a vrátí souhrn bez end_time,
+   aby test ověřil přechod na klientské čítače. Testy rámování Python fixture lze spustit přímo
+   příkazem `python3 -I tools/testsrv/test_iperf3_fixture.py`.
+2. **Interop.** Na build-hostu ověřte `command -v iperf3`. Chybějící binárku zaznamenejte jako
+   NOT RUN. Pokud je přítomná, zaznamenejte verzi a spusťte v samostatném terminálu
+   `iperf3 -s -B 127.0.0.1 -p 55201`. Test ověří upload, Stop uprostřed uploadu a následný reverse. Poté zopakuje Stop uprostřed reverse
+   bez limitu s 8 streamy a dokončí nový běh se stejnými 8 streamy. Spusťte
+   `NETKIT_IPERF3_INTEROP_PORT=55201 ./gradlew --no-daemon --dependency-verification strict :androidApp:testDebugUnitTest --tests '*Iperf3ClientTest.installedServerInterop' --rerun-tasks`.
+   Na konci ukončete vlastní testovací server. Porovnejte počty streamů, Mbit/s a retransmise s výstupem serveru.
+3. **Emulátor.** Použijte vlastní AVD podle [toolchainu §6](toolchain.md), port 5556.
+   V aplikaci vyberte Přehled → Rychlost → iperf3. Nastavte host `10.0.2.2`, port 55201,
+   dva streamy, 10 s a limit 2 Mbit/s na stream. Na hostu spusťte
+   `python3 -I tools/testsrv/iperf3_fixture.py --port 55201` a do 30 s stiskněte Spustit test.
+   Ověřte graf s jednosekundovými vzorky, výsledek kolem 4 Mbit/s a jediný směr v historii.
+   Fixture obsluhuje jeden běh. Pro reverse jej spusťte znovu a přepněte směr. V souhrnu reverse
+   očekávejte tři syntetické retransmise. Uložte graf a souhrn, podle potřeby po posunu obrazovky,
+   pomocí `adb -s emulator-5556 exec-out screencap -p` do dvou PNG v `artifacts/`.
+4. **Potvrzení cíle bez síťové zátěže.** Zadejte dokumentační adresu `192.0.2.1`, stiskněte
+   Spustit test a v dialogu s IP a portem zvolte Zrušit. Ověřte zastavený test a historii.
+   Po novém otevření aplikace má formulář obsahovat poslední spuštěný server a port.
+
+### Fyzický checklist iperf3 (správce, vlastní server)
+
+- [ ] Spusťte měření postupně přes Wi-Fi, mobilní data a VPN pokrývající aplikaci. Na směrovači nebo serveru podle rozhraní, trasy či zdrojové adresy ověřte, že řídicí spojení i všechny datové streamy používají zvolenou síť.
+- [ ] Porovnejte upload i reverse proti skutečnému `iperf3 -s` s údajem `receiver` z iperf3 CLI na stejné trase. Zachovejte směr, počet streamů, délku i limit a zapište obě rychlosti a verzi serveru.
+- [ ] Během přenosu stiskněte Stop a spusťte další běh proti stejnému serveru. Ověřte dokončení nového běhu a jediný nový záznam v historii.
+- [ ] Na vlastní Wi-Fi spusťte reverse s 8 streamy a prázdným limitem. Ověřte ukončení po zvolené době, výměnu výsledků bez timeoutu a hodnotu stahování v historii.
+- [ ] Při výsledku ≥ 1 000 Mbit/s (rychlá Wi-Fi nebo LAN k vlastnímu serveru) ověřte, že dlaždice Latence/Stahování/Odesílání přejdou do sloupce bez oříznutí čísla. Při ~4 Mbit/s (limit 2 × 2 Mbit/s) zůstanou tři vedle sebe. Emulátor dá jen ~480 Mbit/s.
+- [ ] LibreSpeed nebo NDT7 na rychlé lince: jakmile se hodnota stahování během fáze odesílání nevejde do řádku, karta přejde do sloupce a do konce běhu se nevrací do řádku (žádné poskakování). U iperf3 dlaždice během běhu ukazují „—“, takže tuto hysterezi neověří.
+
+## 18. SSH produktivita — snippety, log, `-L`/`-D`, ProxyJump (zadání 41)
+
+**Emulátor (izolované AVD `netkit-api35`, `emulator-5556`, loopback fixture):** fáze
+`ssh-forward` (`-L` echo přes tunel, naslouchání jen 127.0.0.1 ověřené odmítnutím na
+externím IPv4, obsazený port → stav *port obsazený*, SOCKS5 IPv4/doména/BIND/odmítnutý
+cíl, uvolnění portů po zavření, ProxyJump s TOFU pro každý skok, změněný klíč cíle,
+cyklus) a `ssh-snippet-log` (odeslání snippetu z panelu UI, log přes výsledek
+`CREATE_DOCUMENT`, čistý text bez escape sekvencí). Spuštění:
+`tools/m1_provision.py provision|run-all|cleanup` s `--phases ssh-forward,ssh-snippet-log`
+(fixture: echo 18084, druhý SSH 22223, `direct-tcpip` jen na tyto porty). Výsledky a SHA APK:
+interní report 45. Emulátor neověří skutečný systémový dialog
+výběru souboru (nahrazen monitorem instrumentace), použití proxy jinou aplikací, reálný
+jump host ani výkon logu na telefonu — to je níže.
+
+Pouze správce na fyzickém telefonu, jen vlastní servery. Zapsat verzi/commit APK, jazyk,
+výsledek a případný screenshot.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| SSH41-01 | Snippety: vytvořit globální snippet (s Enter) a snippet jen pro jeden profil (bez Enter); připojit oba profily. | Panel nad klávesami ukazuje globální + vlastní snippety daného profilu; klepnutí pošle text, Enter jen u zapnuté volby; IME ani Ctrl/Alt se nerozbijí. | NOT RUN |
+| SSH41-02 | Uložit snippet s textem `snmp-server community …`. | Varování „Vypadá jako heslo“ s volbou Uložit přesto / Zrušit. | NOT RUN |
+| SSH41-03 | Menu relace → Zaznamenávat do souboru → upozornění → vybrat soubor v systémovém dialogu (Stažené/NAS přes SAF); spustit pár příkazů, `ls --color`, progress (např. `wget`) a Zastavit záznam. | Soubor má hlavičku a patičku s časem, čistý text bez barev a `^[[`; progress bar jako poslední stav řádku. | NOT RUN |
+| SSH41-04 | Log nechat běžet a ukončit relaci (`exit`); v jiném běhu cílový soubor během zápisu smazat. | Konec relace log uzavře s patičkou; chyba zápisu ukáže hlášku, relace běží dál. | NOT RUN |
+| SSH41-05 | Profil s `-L 8080 → router:80` (vlastní router); připojit, Kopírovat 127.0.0.1:8080, otevřít v prohlížeči telefonu. | Webové rozhraní routeru přes tunel; po zavření relace adresa nefunguje. | NOT RUN |
+| SSH41-06 | Stejný místní port ve dvou profilech, připojit oba. | Druhá relace ukáže *port obsazený*, shell funguje. | NOT RUN |
+| SSH41-07 | Profil s `-D 1080`; v aplikaci se SOCKS5 proxy s přihlášením nastavit 127.0.0.1:1080, uživatele `netkit` a heslo zkopírované u relace. Zkusit i špatné heslo a aplikaci bez přihlášení. | Se správným heslem se stránky z vnitřní sítě načtou; špatné heslo nebo klient bez přihlášení je odmítnut. Nové spojení relace má nové heslo. | NOT RUN |
+| SSH41-12 | Import souboru, který mění text existujícího snippetu. | Náhled ukáže před → po, Importovat je aktivní až po zaškrtnutí; snippet po importu nemá Enter. | NOT RUN |
+| SSH41-08 | ProxyJump: profil bastion + vnitřní server s jump hostem = bastion; první připojení. | Dva dialogy otisku (nejdřív bastion, pak cíl s jeho endpointem); dialog hesla jmenuje skok; shell cíle funguje. | NOT RUN |
+| SSH41-09 | Ve vlastní síti změnit klíč vnitřního serveru (nebo zapomenout jen bastion) a připojit znovu. | Změněný klíč cíle → tvrdé varování, žádné přihlášení k cíli; zapomenutý bastion → nové TOFU jen pro bastion. | NOT RUN |
+| SSH41-10 | Export profilů se snippety a jump hostem, import do čisté testovací instalace; import PC skriptem s `ProxyJump bastion`. | Jump odkaz i snippety obnoveny; `ProxyJump a,b` nebo `user@host` v PC configu je „Přeskočené (ProxyJump…)“. | NOT RUN |
+| SSH41-11 | CS i EN, velké písmo: editor profilu (jump, -L, -D), karta Snippety, stav forwardů, dialog logu. | Vše čitelné, akce dostupné, nic za klávesnicí. | NOT RUN |
+
+## 19. Zadání 53 — detail mobilní buňky: fyzický checklist (2026-12-01)
+
+Emulátorová evidence (syntetická LTE buňka, CS/EN, bez oprávnění) je v reportu 58. Vše níže **NOT RUN**.
+Testovací telefon, dual SIM; data, která detail ukáže (ID buňky, TAC), nikam nefotit ani nesdílet mimo test.
+
+- [ ] M53-1 Bez polohy nebo bez oprávnění k telefonu: rozbalit „Detail buňky“ → vysvětlení a tlačítka
+  „Povolit polohu“ / „Povolit telefon“; systémové dialogy se otevřou až po klepnutí. Po povolení
+  a návratu do aplikace se detail načte sám. Po trvalém odmítnutí tlačítko „Nastavení aplikace“.
+- [ ] M53-2 LTE (SIM 1): obsluhující buňka „LTE · Bx · frekvence“ se štítkem Hlavní; EARFCN, PCI, ECI
+  s rozpadem eNB, TAC, šířka kanálu, TA (při datech), RSRP/RSRQ/SINR. Porovnat s jinou aplikací
+  (např. NetMonster / Network Cell Info) nebo servisním menu `*#*#4636#*#*`: pásmo a EARFCN sedí,
+  RSRP v rozmezí ±3 dB.
+- [ ] M53-3 5G NSA: hlavní LTE kotva + sekundární „5G NR · n78 …“ (je-li modem hlásí jako
+  `SECONDARY_SERVING`); jinak NR v sousedních buňkách. Zapsat, co HyperOS reálně vydá (PCI, NR-ARFCN,
+  NCI často chybí v NSA).
+- [ ] M53-4 5G SA (pokud operátor nabízí): hlavní „5G NR · n…“ s NR-ARFCN, PCI, NCI, TAC, SS-RSRP/RSRQ/SINR;
+  TA jen na Androidu 14+ při aktivních datech. Pásmo „(odhad)“ jen bez `getBands`.
+- [ ] M53-5 Sousední buňky: seřazené od nejsilnější, nejvýš 16, bez duplicit; při chůzi se pořadí mění.
+- [ ] M53-6 Druhá SIM (bez dat): vlastní „Detail buňky“ s jejími buňkami (ne kopie SIM 1).
+- [ ] M53-7 Obnova a zátěž: detail se mění nejvýš jednou za ~5 s; po sbalení, přechodu na jinou záložku
+  nebo do pozadí se dotazy zastaví (logcat bez chyb, žádné zahřívání). Rychlé sbalení/rozbalení
+  nevyvolá častější dotazy.
+- [ ] M53-8 Vypnutá služba polohy (oprávnění zůstává): text „Systém nevrátil žádné buňky…“, nic nespadne.
+- [ ] M53-9 Jen lokálně: po zavření a novém otevření aplikace je detail sbalený bez starých hodnot;
+  export / sdílení / diagnostický report (zadání 47) cell ID, TAC ani PCI neobsahují.
+- [ ] M53-10 Režim letadlo a hlavní mobilní karta (bez Wi-Fi): detail pod měřidlem i u druhé SIM; v letadle
+  se řádek „Detail buňky“ neukáže. Rotace a tmavý režim čitelné, TalkBack přečte „Detail buňky, Sbaleno/Rozbaleno“.
+
+## 20. LAN rozšíření a SecureOn — fyzický checklist (zadání 39)
+
+Pouze správce na fyzickém telefonu (testovací telefon) ve **vlastní** síti a na vlastních zařízeních.
+Zapsat verzi/commit APK, jazyk, síť (IPv4/IPv6 od ISP, router) a výsledek. Emulátor neumí
+skutečný DHCP server ani IPv6 od routeru, reálnou SNMP/NTP/DNS infrastrukturu ani SecureOn kartu.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| L39-01 | Zařízení v síti na /24 s desítkami hostů: rychle posouvat během hledání a po něm. | Plynulý posun; řádek pod prstem neposkakuje, když hledání doplňuje hosty nad ním; detail se otevře na klepnutí. | NOT RUN |
+| L39-02 | Rozbalit „Info o síti“ na domácí Wi-Fi (Android 15). | IPv4/prefix, brána, DNS, doména (pokud ji DHCP dává), DHCP server = router, MTU (číslo nebo „neznámé“), IPv6 adresy podle rozsahu, pokud síť IPv6 má. Porovnat s routerem (Winbox, DHCP lease). | NOT RUN |
+| L39-03 | Na IPv6 síti: Nástroje → Ping na link-local routeru (`fe80::…%wlan0` z Winboxu) a na globální adresu routeru. | Link-local bez potvrzení, odpovědi; globální adresa v prefixu Wi-Fi bez důvodu „mimo Wi-Fi“ (jen „neprivátní“). | NOT RUN |
+| L39-04 | Kontrola portů na IPv6 adresu routeru (22, 80, 443, 8291). | Otevřené porty jako u IPv4; s cizí zónou (`%rmnet0`) chybová hláška, žádný pád. | NOT RUN |
+| L39-05 | DNS nástroj na jméno s A i AAAA (vlastní doména nebo router). | Řádky `A` i `AAAA`; na síti bez IPv6 se AAAA i tak zobrazí. Traceroute na IPv6 → hláška „jen IPv4“. | NOT RUN |
+| L39-06 | Detail routeru (MikroTik se zapnutým SNMP v2c, vlastní komunita): Identifikovat služby s komunitou. | sysName a sysDescr (RouterOS); NTP stratum/ref, pokud router běží jako NTP server; DNS verze nebo „neuvádí“. Pole komunity je maskované. | NOT RUN |
+| L39-07 | Totéž se špatnou komunitou a s prázdným polem. | Špatná → „neodpovídá“ po ≈ 3 s; prázdná → „přeskočeno (bez komunity)“. Po zavření a otevření detailu je pole prázdné (komunita se neukládá). | NOT RUN |
+| L39-08 | Identifikovat služby u hosta, který není DNS server a nemá TCP 53. | DNS „přeskočeno …“; žádný dotaz na port 53 (volitelně ověřit Torch na routeru). | NOT RUN |
+| L39-09 | WoL zařízení s kartou se SecureOn (pokud je k dispozici): nastavit heslo, probudit z aplikace i z widgetu na ploše. | Karta se probudí; s chybným heslem ne. Bez karty aspoň ověřit sniffrem, že paket má 108 B. | NOT RUN |
+| L39-10 | Export WoL JSON i Webb CSV se zařízením se SecureOn; otevřít soubory. | Heslo v souboru není (ani hex); úprava zařízení heslo neukáže, jen „uložené“; odebrání funguje. | NOT RUN |
+
+## 21. Widget stavu sítě — fyzický checklist (zadání 37)
+
+Emulátorová evidence je v reportu 41. Na telefonu (HyperOS launcher, testovací telefon) vše **NOT RUN**:
+
+- [ ] Přidání widgetu „Stav sítě“ otevře nastavení (SSID a veřejná IP vypnuté); bez měření ukáže
+      „Zatím bez měření / Otevři NetKit pro měření“. Velikost 2×1 i po roztažení na 4×2 čitelná, nic se neořezává.
+- [ ] Otevřít Přehled na domácí Wi-Fi, po ≥ 30 s odejít: widget ukáže RSSI, kanál, pásmo, link,
+      bránu a „Signál před mm:ss“; stáří na ploše běží samo (bez otevření aplikace).
+- [ ] Zabít aplikaci (odstranit z posledních / HyperOS „vyčistit“), pak klepnout na ikonu obnovení:
+      do pár sekund nové RSSI a „Obnoveno před 00:0x“, SSID se nezmění; v liště **nesvítí** indikátor polohy
+      a Nastavení → Soukromí → Správce oprávnění / historie polohy NetKit neukazuje přístup v tu chvíli.
+- [ ] Klepnutí na tělo widgetu otevře Přehled.
+- [ ] Doběhnutý speedtest se do widgetu (4×2) propíše s časem.
+- [ ] Volba SSID: zapnout v nastavení widgetu (dlouhý stisk → nastavení, pokud HyperOS rekonfiguraci
+      nabízí), otevřít Přehled → SSID v hlavičce. Pak v systému odebrat NetKitu polohu → při
+      nejbližším obnovení/otevření SSID zmizí a nevrátí se ani po návratu do Přehledu bez polohy.
+      Vypnutí volby SSID smaže hned.
+- [ ] Volba veřejné IP: zobrazí poslední IP z Přehledu; vypnutí zjišťování v Přehledu ji z widgetu smaže.
+- [ ] Restart telefonu: widget po startu ukáže poslední snímek (stáří od měření, ne od restartu);
+      bez otevření aplikace se nic neměří. Po 24 h bez měření šedý stav „Otevři NetKit pro měření“
+      (při nejbližším překreslení, např. klepnutím na obnovení).
+- [ ] Tmavý režim: texty i stáří čitelné. Jazyk widgetu odpovídá jazyku aplikace (emulátor:
+      systém EN, aplikace CS — widget kreslený launcherem byl anglicky, viz report 41).
+## 22. Systém a nastavení — jazyk, zpět, Nastavení, displej (zadání 46)
+
+Emulátor (fáze `system-settings`, CS i EN, `tools/run_m1_checks.py --phase system-settings
+--language cs|en`): zpět ze záložek na Přehled, z formuláře WoL, editoru SSH, O aplikaci a licencí,
+Nastavení a odchod z Přehledu; Nastavení — motiv (pixel pozadí + soubor), displej během měření,
+online dotazy, zapomenutí souhlasů LAN a NDT7, mazání historií a cíle iperf3 proti skutečným
+úložištím, karta aktualizací, odkaz z O aplikaci, přepnutí jazyka z UI (aktivita se znovu vytvoří);
+`KeepScreenOn` pod produkčním `SettingsHost` (příznak view i `KEEP_SCREEN_ON` okna v `dumpsys`).
+Emulátor neověří systémové gesto zpět s animací (test posílá klávesu Zpět), skutečné zhasnutí
+displeje po časovém limitu ani systémovou stránku jazyka aplikace na HyperOS. Emulátor
+našel a po opravě ověřil češtinu znovu vytvořené aktivity při jazyku aplikace `cs` na systému `en_US`
+(generované `values-cs`, `docs/funkce/nastaveni.md`). Výsledky
+a SHA APK: interní report 51.
+
+Pouze správce na fyzickém telefonu (testovací telefon). Zapsat verzi/commit APK, jazyk systému, výsledek.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| SYS46-01 | Přehled → ⋯ → Nastavení → Jazyk: English; pak Čeština; pak Systém. | Aplikace se přepne hned (krátké znovuvytvoření), Nastavení zůstane otevřené; „Systém“ vrátí jazyk telefonu. | NOT RUN |
+| SYS46-02 | Systémové Nastavení → Aplikace → NetKit → Jazyk (nebo tlačítko „Systémové nastavení jazyka“). | NetKit nabízí jen Čeština a English; volba se projeví v aplikaci a v segmentu jazyka v Nastavení. | NOT RUN |
+| SYS46-03 | Gesto zpět (tah od okraje) na záložkách Spektrum, Zařízení, SSH, WoL. | Náhled animace zpět, přepne na Přehled; aplikace se nezavře. Na Přehledu gesto ukáže animaci „domů“ a aplikace odejde. | NOT RUN |
+| SYS46-04 | Gesto zpět ve formuláři WoL (i s otevřenou klávesnicí), v editoru SSH, v detailu zařízení LAN, v O aplikaci → licence, v Nastavení, v připojeném terminálu SSH. | Vždy zavře jen danou podobrazovku/klávesnici (terminál se zeptá na zavření relace), teprve další zpět jde na Přehled. | NOT RUN |
+| SYS46-05 | Nastavení → Motiv: Tmavý, Světlý, Systém; přepnout systémový tmavý režim. | Barvy celé aplikace i ikony stavové a navigační lišty odpovídají volbě; „Systém“ sleduje telefon. Po restartu aplikace zůstane volba bez probliknutí. | NOT RUN |
+| SYS46-06 | Displej zapnutý během měření = zapnuto; systémový limit zhasnutí 15 s; spustit rychlostní test (LibreSpeed) a iperf3 na vlastní server, ping s počtem 60, průběžný TCP ping, delší traceroute a kontrolu portů ve vlastní síti, záznam obchůzky, připojený terminál bez psaní. | Displej po celou dobu běhu nezhasne; po skončení/zastavení zhasne podle limitu. | NOT RUN |
+| SYS46-07 | Totéž s vypnutou volbou. | Displej zhasne po 15 s a běžící měření skončí (aplikace na pozadí neměří). | NOT RUN |
+| SYS46-08 | Nastavení → Automatické hledání v LAN → Zapomenout; otevřít Zařízení ve vlastní Wi-Fi. | Dotaz „Je to vaše síť?“ se zobrazí znovu. | NOT RUN |
+| SYS46-09 | Zobrazit znovu u M-Lab (NDT7), pak test NDT7. | Před testem se znovu zobrazí upozornění M-Lab. | NOT RUN |
+| SYS46-10 | Smazat historii rychlosti a historii iperf3, zapomenout server iperf3. | Potvrzení s počtem záznamů; v Rychlosti zmizí jen odpovídající záznamy; formulář iperf3 je prázdný. | NOT RUN |
+| SYS46-11 | Online dotazy vypnout v Nastavení, vrátit na Přehled. | Karta cesty neukazuje veřejnou IP ani poskytovatele; zapnutí v Nastavení i na kartě je jedna volba. | NOT RUN |
+| SYS46-12 | O aplikaci → Aktualizace → Nastavení; Zkontrolovat teď. | Karta aktualizací je v Nastavení a funguje jako dřív. | NOT RUN |
+| SYS46-13 | CS i EN, velké písmo (systém 130 %): celé Nastavení. | Segmenty čitelné, texty se nezalamují do nečitelna, tlačítka dostupná. | NOT RUN |
+| SYS46-14 | Systémový jazyk telefonu English (jen angličtina); v NetKitu Nastavení → Jazyk: Čeština; pak otočit telefon, odejít na plochu a vrátit se, zavřít NetKit zpět z Přehledu a otevřít znovu. | Celá aplikace zůstane česky ve všech krocích (žádné anglické texty po znovuvytvoření obrazovky). | NOT RUN |
+| SYS46-15 | Systémové jazyky Čeština + English (dva jazyky v seznamu), v NetKitu Jazyk: Systém. | NetKit je česky (dřív hrozilo, že druhý jazyk seznamu přebije češtinu). | NOT RUN |
+| SYS46-16 | Uložit dva cíle v Nástrojích, jeden označit jako oblíbený. V Nastavení zvolit Vymazat historii cílů, poprvé zrušit a podruhé potvrdit. | Po zrušení oba cíle zůstanou v historii. Po potvrzení je počet nula a oblíbený cíl zůstane i po opětovném otevření Nástrojů. | NOT RUN |
+| SYS46-17 | Umístit oba widgety, připojit relaci s názvem shodným s hostem a přepnout jazyk CS ↔ EN při běžící relaci. | Texty widgetů, název a popis kanálu i běžící oznámení včetně akce mají nový jazyk. Místo adresy se zobrazí „Relace 1“ / „Session 1“. | NOT RUN |
+## 23. SSH na pozadí a SFTP (zadání 42) a opravy kódu 41
+
+**Emulátor (izolované AVD `netkit-api35`, `emulator-5556`, loopback fixture):**
+
+- `ssh-background` — `POST_NOTIFICATIONS` udělené runnerem (`m1_provision.py` předem smaže
+  příznaky user-set/user-fixed): služba `SshSessionService` na popředí, oznámení `VISIBILITY_PRIVATE`
+  s veřejnou verzí bez hostu/uživatele/názvu, aplikace na pozadí 3× déle než zkrácený limit (hook
+  3 s místo 5 min), relace žije a odpoví na `netkit-check`, „Odpojit vše“ z lišty (záloha:
+  `PendingIntent` akce) ukončí relace, službu i oznámení.
+- `ssh-background-denied` — oprávnění odebrané: dotaz se objeví při prvním připojení, test ho
+  odmítne; varování o limitu, žádná služba, po zkráceném limitu na pozadí se relace zavře.
+- `ssh-sftp` — `SftpClient` nad skutečnou relací JSch proti SFTP sandboxu fixture (realpath,
+  `..` normalizace serverem, symlink ven odmítnut, stažení se SHA-256, zrušení, nahrání a zpět,
+  existující cíl nedotčen, zrušené nahrání uklidí dočasný soubor, publish bez přepsání, přejmenování,
+  složky, mazání přesné položky včetně `star*.txt`), pak prohlížeč v UI (výpis, odkaz na složku,
+  nahoru, stažení přes výsledek `CREATE_DOCUMENT`, smazání s potvrzením) se screenshoty.
+- `ssh-forwards-panel` — oprava 41: profil s 8× `-L` a `-D`, s otevřenou klávesnicí má terminál
+  výšku a nekryje ho IME; rozbalení detailů tunelů zavře klávesnici, detaily mají max. 120 dp a vlastní scroll a psaní je znovu sbalí.
+
+Spuštění: `tools/m1_provision.py provision|run-all|cleanup` s
+`--phases ssh-background,ssh-background-denied,ssh-sftp,ssh-forwards-panel`. Výsledky a SHA APK:
+interní report 46. Emulátor neověří chování výrobce (HyperOS omezování služeb),
+skutečný systémový výběr souboru, OpenSSH server s reálným souborovým systémem ani velké přenosy.
+
+Pouze správce na fyzickém telefonu (testovací telefon), jen vlastní servery. Zapsat verzi/commit APK,
+jazyk, výsledek a případný screenshot.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| SSH42-01 | Čistá instalace, první připojení k vlastnímu serveru. | Po potvrzení připojení systémový dotaz na oznámení (jen jednou). | NOT RUN |
+| SSH42-02 | Povolit oznámení; připojit 2 relace; zamknout telefon, podívat se na zamčenou obrazovku. | Oznámení „2 aktivní relace terminálu“; na zamčené obrazovce jen „NetKit: relace terminálu běží“, žádný host/IP/uživatel. | NOT RUN |
+| SSH42-03 | Relace otevřená, aplikace na pozadí **≥ 15 min** (displej zhasnutý, telefon na baterii, bez nabíječky); pak zpět. | Relace stále připojená, příkaz projde. Zapsat, zda HyperOS službu neukončil (případně nastavení baterie „Bez omezení“). | NOT RUN |
+| SSH42-04 | V oznámení klepnout na text; jindy na „Odpojit vše“. | Text otevře záložku SSH (nic nespustí); „Odpojit vše“ zavře relace a oznámení zmizí. | NOT RUN |
+| SSH42-05 | Zamítnout oznámení (nastavení aplikace), připojit, aplikace na pozadí > 5 min. | Nad terminálem varování o 5min limitu s tlačítkem do nastavení; po 5 min na pozadí relace zavřená. | NOT RUN |
+| SSH42-06 | Zavřít aplikaci z přehledu posledních s otevřenou relací. | Relace i oznámení skončí (známé omezení). | NOT RUN |
+| SSH42-07 | SFTP na vlastní server (OpenSSH): menu relace → Soubory; procházet, symlink na složku, o úroveň výš až do `/`. | Cesta se mění podle serveru, odkazy označené, `/` je konec. | NOT RUN |
+| SSH42-08 | Stáhnout soubor ~100 MB do Stažené a na NAS přes SAF; během stahování přepnout do jiné aplikace. | Průběh, dokončení i na pozadí, kontrolní součet souhlasí (`sha256sum` na serveru vs. telefon). | NOT RUN |
+| SSH42-09 | Nahrát soubor; nahrát znovu stejný název; nahrávání zrušit uprostřed. | 1. projde; 2. „Položka s tímto názvem už existuje“, původní soubor beze změny; 3. na serveru nezůstane `.netkit-upload-*.part` ani částečný soubor. | NOT RUN |
+| SSH42-10 | Přejmenovat soubor na existující název; vytvořit složku, smazat neprázdnou a prázdnou složku. | Přejmenování odmítnuto bez přepsání; neprázdná složka chyba, prázdná smazána (vždy s potvrzením). | NOT RUN |
+| SSH42-11 | SFTP na MikroTik RouterOS (vlastní) a případně vlastní NAS. | Výpis a stažení fungují; pokud server nenabízí hardlink a nabízí posix-rename, nahrání hlásí „nepodporováno“ (zapsat, který server). | NOT RUN |
+| SSH42-12 | CS i EN, velké písmo: prohlížeč, dialogy, oznámení. | Čitelné, nic za klávesnicí. | NOT RUN |
+| SSH41-13 | Oprava 41: profil s 8× `-L` a `-D`, připojit, otevřít klávesnici. | Nad terminálem jen řádek „9 tunelů“; terminál viditelný; rozbalení ukáže detaily ve scrollovatelném panelu; varování „SOCKS bez přihlášení“ viditelné i sbalené. | NOT RUN |
+| SSH41-14 | Oprava 41: log relace do cloudového poskytovatele (např. Disk Google) bez sítě. | Do ~15 s hláška o chybě zápisu, nový log lze spustit. | NOT RUN |
+## 24. Terminál xterm-256color (zadání 43)
+
+**Automaticky (JVM, `commonTest`):** `TerminalXtermTest` — SGR 16/256/truecolor (i `38:2::r:g:b`),
+atributy, alternativní obrazovka `?47`/`?1047`/`?1049` s obnovou kurzoru a atributů, DECSTBM
+a DECOM, IL/DL/ICH/DCH/ECH, široké a kombinující znaky, resize, DEC Special Graphics, titulek
+OSC 0/2, bracketed paste, limit sekvence 256 znaků, fuzz (náhodné znaky, osamocené surrogate,
+změny velikosti) a propustnost 10 MB (řádek `TERMINAL_THROUGHPUT` ve výstupu testu).
+
+**Emulátor:** fáze `ssh-xterm` (`tools/m1_provision.py run-all --phases ssh-xterm`): skutečná
+relace přes UI a JSch proti loopback fixture; příkazy fixture `netkit-xterm-colors`,
+`netkit-xterm-alt` a `netkit-xterm-main` posílají předpřipravené bajty (ekvivalent `printf`,
+fixture nic nespouští). Ověří se snímek bufferu buňku po buňce (256 pozadí, truecolor, atributy),
+alternativní obrazovka s titulkem, čárovou grafikou, scroll regionem a širokými znaky, titulek
+v hlavičce a návrat primární obrazovky; snímky `ssh-xterm-colors.png`, `ssh-xterm-alt.png`,
+`ssh-xterm-main.png`. Emulátor neověří skutečné aplikace (`vim`, `htop`, `mc`, `tmux`), čitelnost
+na displeji telefonu ani výkon dlouhého výpisu na telefonu — to je níže.
+
+Pouze správce na fyzickém telefonu, jen vlastní servery. Zapsat verzi APK, jazyk,
+výsledek a případný screenshot.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| SSH43-01 | Na vlastním serveru `echo $TERM`, `tput colors`; skript s `printf '\e[48;5;%dm  ' {0..255}` a řádkem truecolor (`printf '\e[38;2;255;100;0mTRUE\e[0m'`). | `xterm-256color`, `256`; mřížka 256 barev bez posunu, truecolor oranžová. | NOT RUN |
+| SSH43-02 | `vim` (syntax on, `:split`, `:q`), `less` dlouhého souboru, `man ls`. | Celoobrazovkový režim bez zbytků; po ukončení se vrátí původní výpis a prompt; PgUp/PgDn a šipky fungují. | NOT RUN |
+| SSH43-03 | `htop` a `mc` (F1–F12 z lišty Další klávesy, rámečky). | Rámečky jsou souvislé čáry (ne písmena `q`/`x`), barvy sedí, F-klávesy reagují. | NOT RUN |
+| SSH43-04 | `tmux` se dvěma panely pod sebou, v jednom `top`, ve druhém psát; `printf '\e]2;test-titulek\a'`. | Panely se nepřepisují (scroll region); titulek je v hlavičce terminálu za názvem profilu v uvozovkách. | NOT RUN |
+| SSH43-05 | `echo $'čeština 中文 😀 é'`, ve `vim` vložit široké znaky a mazat je. | Široké znaky zabírají dvě buňky, kurzor a mazání nesedí mimo; diakritika se neztratí. | NOT RUN |
+| SSH43-06 | V běžícím `vim`/`htop` otočit telefon a otevřít/zavřít klávesnici. | Obsah se překreslí na nový rozměr (window-change), nic nezamrzne. | NOT RUN |
+| SSH43-07 | V bash 5+ (bracketed paste zapnutý) vložit přes menu Vložit `echo a; echo b` a odeslat záložním polem. | Text se objeví na řádku a nespustí se do stisku Enter; víceřádkový text se dál potvrzuje a nové řádky se nahradí mezerou. | NOT RUN |
+| SSH43-08 | Velikost písma (menu ⋮ menší/větší) v `htop`. | Mřížka (sloupce × řádky v hlavičce) se přepočítá a `htop` se překreslí. | NOT RUN |
+| SSH43-09 | `seq 1 2000000` nebo `cat` souboru ~10 MB; během výpisu posouvat a Ctrl+C. | Aplikace reaguje, Ctrl+C výpis zastaví, historie nejvýše 5000 řádků. | NOT RUN |
+| SSH43-10 | Světlý i tmavý režim aplikace, CS i EN. | Terminál zůstává tmavý a čitelný (paleta s kontrastem), lišta kláves čitelná. | NOT RUN |
+
+## 25. Telnet a USB-OTG — fyzický checklist (zadání 44)
+
+JVM test `TelnetConsoleWireTest.loopbackFixture` spouští stdlib fixture na 127.0.0.1 s efemérním portem.
+Stejnou výměnu lze v sandboxu pustit přes roury testem `pipeFixture`. `UsbConsoleWireTest` používá falešný
+port. Elektrické chování převodníků a systémový dialog USB patří na telefon.
+
+| Kontrola na vlastním zařízení | Očekávaný výsledek | Stav |
+|---|---|---|
+| Telnet, dvě uložené konfigurace, reconnect, následná změna hostu/portu | Varování se potlačí jen pro potvrzený profil na původním cíli. Heslo zadat až při výzvě protistrany. | NOT RUN |
+| USB OTG, postupně FTDI / CP210x / CH34x / PL2303 / CDC-ACM, také víceportový adaptér | Správný port, zamítnutí oprávnění zavře pokus, nové připojení s povolením umožní číst i psát. | NOT RUN |
+| Oba presety na odpovídající konzoli, parita, stop bity, RTS/CTS na podporovaném a nepodporovaném adaptéru | Čitelný obousměrný přenos, nepodporovaná konfigurace otevření odmítne. | NOT RUN |
+| BREAK na izolované testovací lince s analyzátorem nebo druhým adaptérem | Viditelný přibližně 250ms impuls, linka se uvolní a opět přenáší data. | NOT RUN |
+| Vytáhnout kabel během čtení i zápisu a opět připojit | Relace skončí čistě jako konec spojení (EOF), bez chybového banneru „Chyba USB“ — i při psaní (oprava P3 při integraci 2.0); záložka zachová výstup. Nový pokus znovu vybírá zařízení. | NOT RUN |
+| Souvislý výpis ze zařízení při 115200 Bd a 921600 Bd, postupně FTDI a CP210x (např. `show running-config` / `export verbose` / `dmesg` ≥ 100 kB, nebo generátor znaků na druhém adaptéru) | Výpis je úplný a bez ztracených či zdvojených znaků (porovnat se zdrojem, např. kontrolním součtem); riziko ztráty dat u `bulkTransfer` s časovým limitem. | NOT RUN |
+| Souběžně SSH, Telnet, USB; přepnout na pozadí s povoleným a zamítnutým oznámením | Společný počet relací, „Odpojit vše“ zavře všechny transporty. Bez služby se uplatní limit 5 minut. | NOT RUN |
+## 26. TalkBack při měření — fyzický checklist (zadání 49)
+
+Všechny fyzické kroky pro testovací telefon mají stav **NOT RUN**. Vyzkoušet s TalkBack v CS i EN,
+ve světlém i tmavém motivu a se zvětšeným písmem. Síťové testy směřovat na vlastní zařízení.
+
+- [ ] V Přehledu a v Nástrojích přejít gestem po nadpisech mezi pojmenovanými kartami. Ověřit, že gesto přeskočí datové řádky DNS, Web/TLS a RDAP. Akci v záhlaví zaměřit a aktivovat samostatně.
+- [ ] Spustit konečný ping, traceroute, DNS a sken portů. Počkat na dokončení i při čtení výsledků níže v seznamu. Porovnat oznámené počty a průměr s obrazovkou. Zkusit také ping bez odpovědi a zrušený běh.
+- [ ] Ve skenu zařízení porovnat oznámený počet s počtem ve štítku, včetně telefonu a ponechaných starších položek. Vyzkoušet ping a sken portů v detailu zařízení. Zaměřit chybový banner.
+- [ ] U rychlostního testu a iperf3 (běžný i reverzní směr) ověřit, že se ozve dokončení s hodnotou každého měřeného směru. Zkontrolovat nulu a chybějící směr, pokud nastanou.
+- [ ] Zaměřit graf signálu, rychlosti a spektra. Posunout okno rozbaleného grafu a porovnat jeho krajní hodnoty. U spektra porovnat nejsilnější AP v pásmu při připnutí slabší sítě.
+- [ ] Zkontrolovat přepínače, sousední kanály v pásu zdraví a tlačítka rozbaleného grafu. V pásmu 2,4 GHz vybrat sousední kanál gestem TalkBack a dvojklepem. Po vypnutí TalkBack vyzkoušet výběr tažením v celém pásu bez posunu. U širšího pásma, které přesahuje displej, vybrat kanál i po vodorovném posunu. Zkontrolovat čitelnost popisků os.
+
+Emulátorová fáze `accessibility` přepíná jazyk pouze uvnitř testovací kompozice. Ověřuje uzly
+Compose ve stromu přístupnosti Androidu. Runner stáhne 12 PNG (šest scén v každém jazyce)
+do adresáře zadaného přes `--output-dir`. Poslech skutečného hlasového výstupu patří k fyzickému checklistu.
+
+## 27. Adaptivní navigace a Wi-Fi 7 MLO (zadání 52)
+
+Fáze `landscape-mlo` vyžaduje izolovaný emulátor API 35 s běžící M1 SSH fixture a oběma debug APK odpovídajícími ověřovanému commitu. Na build-hostu pod stávajícím zámkem `/tmp/netkit-emu.lock` ji spusť pro každý jazyk s vlastním run ID a cílovým adresářem. Ověřené snímky se z privátního úložiště aplikace kopírují do `--output-dir`.
+
+```bash
+(
+set -e
+for lang in cs en; do
+    run_id=$(python3 -I -c 'import uuid; print(uuid.uuid4().hex)')
+    python3 -I tools/run_m1_checks.py --adb "$ANDROID_HOME/platform-tools/adb" --serial emulator-5556 \
+        --phase landscape-mlo --language "$lang" --run-id "$run_id" --git-sha "$(git rev-parse HEAD)" \
+        --output-dir "artifacts/landscape-mlo/$lang-$run_id"
+done
+)
+```
+
+Na emulátoru zkontroluj 13 PNG pro každý jazyk. Portrét telefonu má spodní navigaci. Telefon na šířku i tablet mají postranní navigaci a dostupných všech pět cílů. Snímek terminálu používá připojenou SSH fixture. MLO snímek vykresluje produkční kartu se dvěma syntetickými linkami. Fáze obnovuje původní přepis rozlišení, zámek otáčení a jazyk aplikace.
+
+**Fyzický checklist pro správce (testovací telefon)**
+
+- [ ] Otočit telefon ve všech pěti cílech v CS a EN. Zkontrolovat zachování výběru, čitelnost popisků a dostupnost poslední položky postranní navigace.
+- [ ] Během SSH relace otočit telefon, otevřít a zavřít IME, porovnat `stty size` na vlastním hostu s rozměry v titulku. Přes nabídku zobrazit klávesy a přejít na Profily. Připojení musí zůstat použitelné.
+- [ ] Na vlastním MLO AP porovnat s řadičem ID linek, pásma, kanály a jejich stav. Zkontrolovat RSSI po jednotlivých linkách a šířku proti čerstvému výsledku skenu. Při chybějícím výsledku má být u šířky pomlčka.
+- [ ] Odebrat přesnou polohu, potom samostatně vypnout systémovou polohu. Po návratu do Přehledu musí zmizet AP MLD i šířka. Po obnovení ověřit návrat dostupných údajů.
+- [ ] Přepnout na AP bez MLO a odpojit Wi-Fi. Karta předchozího spojení musí zmizet. Zapsat model AP, verzi Androidu a rozdíly proti řadiči.
+
+## 28. Sdílení výsledků — fyzický checklist (zadání 47)
+
+Emulátorová evidence (fáze `share-results`) je v reportu 52. Na telefonu (testovací telefon) vše **NOT RUN**:
+
+- [ ] Přehled → ⋮ → Diagnostický report: přepínače SSID/BSSID/veřejná IP vypnuté; náhled bez SSID,
+      BSSID, veřejné IP a bez globální IPv6 telefonu (domácí síť s IPv6 od ISP). Zapnutí „Zahrnout
+      veřejnou IP“ je doplní.
+- [ ] Sdílet → např. Gmail/Telegram: dorazí stejný text jako v náhledu; Uložit → soubor `.txt` i `.json`
+      ve Stažených (HyperOS výběr souborů), obsah sedí.
+- [ ] Na mobilních datech (Wi-Fi vypnutá): report bez sekce Wi-Fi a bez brány; s VPN nad Wi-Fi se
+      IPv4 aktivní sítě nebere z Wi-Fi.
+- [ ] Report neobsahuje nic z „Detailu buňky“ (ECI/TAC/PCI/EARFCN), ani když je detail rozbalený.
+- [ ] Dlouhý stisk IPv4, Brány, DNS, BSSID, uzlu veřejné IP a AP (kanál): HyperOS ukáže potvrzení
+      schránky; u BSSID a veřejné IP náhled skrytý (tečky); vložení do jiné aplikace funguje.
+- [ ] Zařízení → ikona stažení → varování → CSV/JSON/TXT do Stažených; CSV otevřít v tabulce (žádný vzorec).
+- [ ] Rychlost: po doběhnutém LibreSpeed/NDT7 i iperf3 „Sdílet výsledek“ → SSID výchozí vypnuté,
+      zapnutí přidá řádek SSID; text dorazí do zvolené aplikace.
+- [ ] CS i EN (jazyk aplikace): texty dialogů a popisky reportu přeložené.
+
+## 29. Cíle nástrojů, TCP ping, MAC → výrobce — fyzický checklist (zadání 48)
+
+Pouze správce na fyzickém telefonu (testovací telefon) ve **vlastní** síti a na vlastních zařízeních.
+Emulátor (fáze `tools-targets`) ověřil UI v CS/EN, TCP ping na loopback a tabulku MAC se
+syntetickými daty; neověřil reálnou Wi-Fi, mobilní data ani skutečné výpisy prvků.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| T48-01 | Ping na bránu, pak Traceroute, Porty a TCP ping: otevřít ikonu hodin u pole cíle. | Brána je v „Naposledy použité“ ve všech čtyřech; Web/TLS ji nenabízí, RDAP jen veřejné IP/ASN. | NOT RUN |
+| T48-02 | Přidat bránu k oblíbeným s popiskem, zavřít a znovu spustit aplikaci. | Oblíbená s popiskem zůstává nahoře; „Vymazat historii“ smaže jen naposledy použité. | NOT RUN |
+| T48-03 | Web/TLS na URL s `?token=…`, pak otevřít historii. | V historii je URL bez query; po výslovném přidání k oblíbeným zůstane celá URL. | NOT RUN |
+| T48-04 | TCP ping na router port 8291 (Winbox) a 443 na veřejný web, počet 10, na Wi-Fi i mobilních datech. | ≈1 vzorek/s, min/avg/max/jitter odpovídají PC (`tcping`/`hping3 -S`), štítek sítě odpovídá; veřejný cíl vyžádá potvrzení. | NOT RUN |
+| T48-05 | TCP ping na zavřený port routeru a na firewallem zahazovaný port. | Zavřený: „odmítnuto“ (RST) jako ztráta; zahazovaný: „vypršelo“ po časovém limitu; Zastavit ukončí běh hned. | NOT RUN |
+| T48-06 | Na routeru firewall log / Torch během TCP pingu s počtem 5. | Vždy nejvýše jedno spojení naráz, 5 SYN celkem, nic po Zastavit. | NOT RUN |
+| T48-07 | Vložit skutečný výpis `/interface bridge host print` (MikroTik) a `show mac address-table` (Cisco/Huawei, pokud je k dispozici). | Všechny MAC z výpisu, výrobce u známých OUI, telefony s náhodnou MAC jako „lokální“, multicast označený; export CSV otevřít v tabulkovém editoru. | NOT RUN |
+| T48-08 | Vložit text větší než 64 KiB nebo s více než 2000 řádky. | Hláška o limitu, žádné zamrznutí UI. | NOT RUN |
+
+## 30. Zámek SSH a skupiny profilů (zadání 50)
+
+Fáze `ssh-lock` runneru M1 vyžaduje AVD API 35 s již nastaveným zámkem obrazovky. Ověřuje vstup zkratkou, zrušení skutečné systémové výzvy, odepřené akce, hledání a řazení. Ukládá snímky zámku, výsledku hledání a řazení v CS i EN. Pro následný průchod aplikací instrumentace simuluje úspěšný výsledek ověření. Následující kroky ověří systémový dialog a transporty na zařízení.
+
+| Krok pro správce | Očekávaný výsledek | Stav |
+|---|---|---|
+| Zapnout Zámek SSH, potvrdit otiskem. Poté zopakovat odemčení přes PIN a se zrušením výzvy. | Úspěch otevře SSH. Zrušení uchová zámek. Správa klíčů i přepnutí zámku jsou chráněné. | NOT RUN |
+| Nastavit 0 minut. Vyzkoušet SSH včetně zkratky, Telnet, USB konzoli a návrat přes oznámení relace. | Každé připojení vyžádá ověření. Zkratka navíc vyžádá potvrzení cíle. | NOT RUN |
+| Nastavit 1 minutu. Překročit limit s otevřeným terminálem a znovu během výběru cíle exportu nebo přenosu SFTP. | Obsah se skryje. Další akce a zápis exportu vyžádají odemčení. Autorizovaný přenos může doběhnout. | NOT RUN |
+| Otevřít správu klíčů a detail SOCKS5. Vyzkoušet kopírování po vypršení, rotaci v dialogu a opětovné spuštění aplikace po zániku procesu. | Citlivé údaje jsou přístupné až po ověření. Rotace nebo zrušení promptu samy neudělí přístup. | NOT RUN |
+| Přiřadit stejnou skupinu SSH, Telnet a USB profilu. Hledat podle hostu, uživatele a skupiny. Přesunout dva řádky při aktivním filtru, úspěšně se připojit a změnit řazení. | Ruční pořadí i poslední použití přežijí restart. Export/import v2 přenese skupinu SSH profilu. | NOT RUN |
+
+## 31. Konfigurační záloha (zadání 51)
+
+Správce na testovacím telefonu s vlastní testovací konfigurací:
+
+- [ ] V CS i EN otevřít Nastavení → Záloha. Ověřit biometrickou bránu včetně expirace při návratu ze SAF.
+- [ ] Vytvořit šifrovanou zálohu přes systémový výběr souboru, vyzkoušet zrušení dialogu, nesprávné heslo a následně správné heslo.
+- [ ] Vyzkoušet varování před čitelným exportem. Zkontrolovat sekce, příznak SecureOn a absenci lokálních referencí, hesel, komunit a privátních klíčů.
+- [ ] Ověřit náhled na druhé testovací instalaci, volbu jednotlivých sekcí a zrušení bez zápisu. U důvěry zkontrolovat otisk nezávisle.
+- [ ] Potvrdit obnovu, znovu otevřít aplikaci a ověřit skupiny, terminály, snippety, forwardy, místní historii, servery, motiv, jazyk a displej. Zopakovat s jedinou vybranou sekcí.
+- [ ] Ověřit odmítnutí konfliktního otisku a zabezpečení SOCKS. U obnovené WoL karty vyžadující SecureOn ověřit aplikaci i widget před a po novém zadání hesla.
+- [ ] Zkusit nedostupný dokument a poškozený JSON. U probíhající terminálové relace ověřit blokování potvrzení a zachování relace.
+- [ ] Otočit telefon hned po „Vytvořit zálohu“ (během odvození klíče): výběr souboru se otevře jednou a bez pádu (revize 51, kolo 1).
+
+## 2.0.0 — souhrnný fyzický test vydaného APK (D30, 2026-12-02)
+
+2.0.0 vychází bez předchozího fyzického testu (D30). Správce testuje oficiální podepsané APK
+z GitHub Releases na testovacím telefonu (HyperOS, Android 15), jen ve vlastní síti a na vlastních
+zařízeních. Nález řeší opravná verze 2.0.x. Emulátorové a automatické výsledky jsou v interním
+záznamu. Podrobné kroky jsou v odkazovaných oddílech; zde jen pořadí a minimum. Vše **NOT RUN**.
+
+**Instalace a vydání**
+
+- [ ] Na telefonu s 1.1.0: startovní dialog nabídne 2.0.0 s českou i anglickou poznámkou;
+      „Stáhnout“ otevře ověřenou stránku (dosud otevřený bod oddílu 1.1.0).
+- [ ] APK nainstalovat přes 1.1.0 (stejný podpisový certifikát, viz `docs/distribuce.md` §2);
+      WoL zařízení, SSH profily, uložená hesla a klíče i historie rychlosti zůstanou.
+- [ ] O aplikaci ukazuje verzi 2.0.0 (20000); Licence open source obsahují položku Unicode
+      Character Database s plným zněním Unicode License V3 (D32) a NOTICE s její atribucí.
+
+**Nejdřív to, co emulátor neověří (HyperOS, pozadí, hardware)**
+
+- [ ] Zkratky, dlaždice Signál Wi-Fi a WoL widget: §15.
+- [ ] Widget stavu sítě: §21.
+- [ ] SSH na pozadí, oznámení, odpojení všech relací a SFTP: §23.
+- [ ] Telnet a USB-OTG konzole (vlastní převodník): §25.
+- [ ] Zámek SSH s otiskem a PIN, skupiny profilů: §30.
+- [ ] Konfigurační záloha a obnova: §31.
+- [ ] Detail mobilní buňky (dual SIM, nic nesdílet): §19.
+
+**Funkce s reálnou sítí**
+
+- [ ] Wi-Fi rozšíření (připnutí, skupiny SSID, export, obchůzka): §16; MLO a adaptivní navigace: §27.
+- [ ] LAN rozšíření, info o síti, SecureOn: §20; cíle nástrojů, TCP ping, výrobce podle MAC: §29.
+- [ ] iperf3 proti vlastnímu serveru: §17 (fyzický checklist iperf3).
+- [ ] SSH produktivita (snippety, log, `-L`/`-D`, ProxyJump): §18; terminál xterm-256color: §24.
+- [ ] Systém a nastavení (jazyk, Zpět, displej, mazání historií): §22.
+- [ ] Sdílení výsledků a diagnostický report (veřejné adresy jen s volbou): §28.
+- [ ] TalkBack při měření: §26.
+
+**Zápis.** Ke každému bodu verze, SHA-256 instalovaného APK (z `SHA256SUMS` releasu) a PASS / FAIL;
+FAIL s krokem a snímkem bez identifikátorů sítě (SSID, BSSID, veřejná IP, ID buňky).

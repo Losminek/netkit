@@ -9,10 +9,12 @@ in one app. Kotlin and Jetpack Compose, Czech and English UI, no account, ads or
 
 - Overview of the active network, Wi-Fi signal and mobile connection (dual SIM).
 - Wi-Fi spectrum, channels, security and live signal charts.
-- LAN device discovery, ping, DNS, TCP ports and traceroute.
-- SSH profiles with host key verification and a terminal (limited VT/ANSI, not a full xterm).
-- Wake-on-LAN with JSON/CSV import and export.
-- Speed tests via LibreSpeed or M-Lab NDT7, with history.
+- LAN device discovery, ping, DNS records, TCP ports, traceroute, subnet calculator, Web/TLS and RDAP.
+- SSH profiles with host key verification, cleartext Telnet, and USB serial consoles share a terminal. USB adapters include FTDI, CP210x, CH34x, PL2303 and CDC-ACM.
+- SSH sessions in the background, SFTP, snippets, local and SOCKS5 forwarding, ProxyJump and an optional lock.
+- Wake-on-LAN with JSON/CSV import and export, home screen widgets, shortcuts and a Quick Settings tile.
+- Speed tests via LibreSpeed, M-Lab NDT7 or your own iperf3 server, with history.
+- Configuration backup to a single file, password-encrypted by default.
 - Optional public IP and provider lookup (Cloudflare, Team Cymru).
 
 **Scan only networks you own or are explicitly allowed to test.** External services see your

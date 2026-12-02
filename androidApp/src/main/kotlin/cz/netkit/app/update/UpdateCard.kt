@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -47,12 +49,12 @@ internal fun UpdateCard(info: UpdateInfo, onDismiss: () -> Unit, modifier: Modif
     Panel(modifier.testTag("update_card")) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
-                Text(stringResource(R.string.update_available_title, info.versionName), style = NetKitType.panelTitle, color = colors.text)
+                Text(stringResource(R.string.update_available_title, info.versionName), Modifier.semantics { heading() }, style = NetKitType.panelTitle, color = colors.text)
                 info.released?.let { localDate(it) }?.let {
                     Text(stringResource(R.string.update_released, it), style = NetKitType.label, color = colors.muted)
                 }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp).testTag("update_dismiss")) {
+            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).testTag("update_dismiss")) {
                 Icon(NetKitIcons.Close, stringResource(R.string.update_dismiss), Modifier.size(18.dp), tint = colors.muted)
             }
         }

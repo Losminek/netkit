@@ -40,6 +40,19 @@ PHASE_MARKERS: dict[str, tuple[str, ...]] = {
         "LAN_CONFIRM:ACTUAL_RESULT_PUBLISHED:PASS",
         "PHASE:lan-confirm:PASS",
     ),
+    "lan-tools": (
+        "PHASE:lan-tools:START",
+        "LAN:SUBNET:PASS",
+        "LAN:SUBNET:MASK_0:PASS",
+        "LAN:SUBNET:WILDCARD_32:PASS",
+        "LAN:DF_SUPPORTED:",
+        "PHASE:lan-tools:PASS",
+    ),
+    "lan-trace-pause": (
+        "PHASE:lan-trace-pause:START",
+        "LAN:TRACE:RESUME_CANCEL:PASS",
+        "PHASE:lan-trace-pause:PASS",
+    ),
     "ssh-rotated": (
         "PHASE:ssh-rotated:START",
         "SSH:SERVER_ROTATION_REJECTED:PASS",
@@ -116,6 +129,241 @@ PHASE_MARKERS["lan-icmp-rtt"] = ("PHASE:lan-icmp-rtt:START", "LAN_ICMP_RTT:20_RE
 
 PHASE_MARKERS["wifi-freshness"] = ("PHASE:wifi-freshness:START", *("WIFI:FRESHNESS:" + name + ":UI_VERIFIED" for name in ("fresh", "aging", "within-five-minutes", "expired", "cache")), "WIFI:CHART:SYNTHETIC_SIX_STYLES:UI_VERIFIED", "WIFI:VENDOR:list:UI_VERIFIED", "WIFI:VENDOR:detail:UI_VERIFIED", "PHASE:wifi-freshness:PASS")
 
+PHASE_MARKERS["wol-widget-intent"] = ("PHASE:wol-widget-intent:START", "WOL_WIDGET:PLACED_WIDGET:PASS", "WOL_WIDGET:STALE_INTENT_REFUSED:PASS", "WOL_WIDGET:CURRENT_INTENT_SENT:PASS", "PHASE:wol-widget-intent:PASS")
+
+NETSTATUS_RENDER_CASES = ("fresh-small", "fresh-medium-ssid", "fresh-medium-no-ssid", "lockscreen-medium", "stale-small",
+                          "stale-medium", "nodata-small", "nodata-medium")
+PHASE_MARKERS["netstatus-widget"] = ("PHASE:netstatus-widget:START", "NETSTATUS:LOCATION_CONTROL_NOTED:PASS",
+                                     "NETSTATUS:REFRESH_UNDER_10S:PASS", "NETSTATUS:REFRESH_NO_LOCATION_OP:PASS",
+                                     "NETSTATUS:REFRESH_NO_TRAFFIC:PASS", "NETSTATUS:TRAFFIC_CONTROL_COUNTED:PASS",
+                                     "NETSTATUS:REFRESH_RADIO_UPDATED_SSID_KEPT:PASS",
+                                     *(f"NETSTATUS:RENDER:{name}:PASS" for name in NETSTATUS_RENDER_CASES),
+                                     "PHASE:netstatus-widget:PASS")
+
+PHASE_MARKERS["wifi-spectrum"] = ("PHASE:wifi-spectrum:START", "WIFI:SPECTRUM:AXIS24:UI_VERIFIED", "WIFI:SPECTRUM:CENTER_UNKNOWN:UI_VERIFIED", "WIFI:SPECTRUM:LEGEND_LONG_SSID_FONT_1_3:UI_VERIFIED", "PHASE:wifi-spectrum:PASS")
+
+# Zadání 39. Prefix markers (ending in ':') accept the measured value or a documented NOT_POSSIBLE.
+PHASE_MARKERS["lan-list"] = ("PHASE:lan-list:START", "LAN_LIST:FIRST_FRAME_MS:legacy=", "LAN_LIST:LAZY_VISIBLE_ITEMS:",
+                             "LAN_LIST:SCROLL_END_ROW_254:PASS", "LAN_LIST:ANCHOR_KEPT_ON_INSERT:PASS",
+                             "LAN_LIST:254_ROWS_TESTTAGS:PASS", "PHASE:lan-list:PASS")
+PHASE_MARKERS["lan-v39"] = ("PHASE:lan-v39:START", "LAN_INFO:SDK:", "LAN_INFO:CARD:PASS", "LAN_IPV6:PING_LOOPBACK_VM:PASS",
+                            "LAN_IPV6:TRACE_REFUSED:PASS", "LAN_IPV6:PING_OWN_LINK_LOCAL:", "LAN_IPV6:TCP_LOOPBACK_OPEN:PASS",
+                            "LAN_IPV6:AAAA_LOCALHOST:", "PHASE:lan-v39:PASS")
+PHASE_MARKERS["lan-udp"] = ("PHASE:lan-udp:START", "LAN_UDP:SNMP:PASS", "LAN_UDP:NTP:PASS", "LAN_UDP:DNS_VERSION:PASS",
+                            "LAN_UDP:WRONG_COMMUNITY_SILENT:PASS", "PHASE:lan-udp:PASS")
+PHASE_MARKERS["wol-secureon"] = ("PHASE:wol-secureon:START", "WOL_SECUREON:STORED_NOT_EXPORTED:PASS",
+                                 "WOL_SECUREON:SENT_TO_HOST_LISTENER:PASS", "PHASE:wol-secureon:PASS")
+ACCESSIBILITY_LANGUAGES = ("cs", "en")
+ACCESSIBILITY_SCREENSHOTS = tuple(
+    f"accessibility-{language}-{scene}.png" for language in ACCESSIBILITY_LANGUAGES
+    for scene in ("ping", "lan", "speed", "iperf", "charts", "spectrum")
+)
+PHASE_MARKERS["accessibility"] = (
+    "PHASE:accessibility:START",
+    *(f"ACCESSIBILITY:{language}:{check}:PASS" for language in ACCESSIBILITY_LANGUAGES
+      for check in ("HEADING_STATUS_TARGET", "OFFSCREEN", "LAN_RESULTS", "speed", "iperf", "CHARTS", "SPECTRUM")),
+    "PHASE:accessibility:PASS",
+)
+PHASE_SCREENSHOTS: dict[str, tuple[str, ...]] = {
+    "accessibility": ACCESSIBILITY_SCREENSHOTS,
+    "lan-list": ("lan-list-top.png", "lan-list-middle.png"),
+    "lan-v39": ("lan-network-info.png",),
+}
+
+PHASE_MARKERS["ssh-forward"] = (
+    "PHASE:ssh-forward:START",
+    "SSH_FWD:FORWARDS_STATUS:PASS",
+    "SSH_FWD:LISTEN_LOOPBACK_ONLY:PASS",
+    "SSH_FWD:LOCAL_ECHO:PASS",
+    "SSH_FWD:HALF_CLOSE_REPLY:PASS",
+    "SSH_FWD:SOCKS_AUTH_REQUIRED:PASS",
+    "SSH_FWD:PORT_IN_USE_REPORTED:PASS",
+    "SSH_FWD:SOCKS_CONNECT_ECHO:PASS",
+    "SSH_FWD:SOCKS_DOMAIN_ECHO:PASS",
+    "SSH_FWD:SOCKS_BIND_REJECTED:PASS",
+    "SSH_FWD:SOCKS_DENIED_TARGET:PASS",
+    "SSH_FWD:CLOSE_RELEASES_PORTS:PASS",
+    "SSH_JUMP:PER_HOP_TOFU:PASS",
+    "SSH_JUMP:TARGET_SHELL:PASS",
+    "SSH_JUMP:TARGET_CHANGED_KEY_REJECTED:PASS",
+    "SSH_JUMP:CYCLE_REJECTED:PASS",
+    "PHASE:ssh-forward:PASS",
+)
+
+PHASE_MARKERS["ssh-snippet-log"] = (
+    "PHASE:ssh-snippet-log:START",
+    "SSH_SNIPPET:BAR_VISIBLE:PASS",
+    "SSH_LOG:WARNING_SHOWN:PASS",
+    "SSH_LOG:SAF_DESTINATION:PASS",
+    "SSH_SNIPPET:SENT_FROM_BAR:PASS",
+    "SSH_LOG:SAF_FILE_PLAIN_TEXT:PASS",
+    "PHASE:ssh-snippet-log:PASS",
+)
+
+# Zadání 42: SSH session foreground service (AC-001), SFTP against the fixture (AC-003) and the
+# review-of-41 tunnel panel with the keyboard open.
+PHASE_MARKERS["ssh-background"] = (
+    "PHASE:ssh-background:START",
+    "SSH_BG:GRACE_MS:3000",
+    "SSH_BG:PERMISSION_STATE:granted",
+    "SSH_BG:SERVICE_FOREGROUND:PASS",
+    "SSH_BG:NOTIFICATION_PRIVATE:PASS",
+    "SSH_BG:SESSION_SURVIVES_BACKGROUND:PASS",
+    "SSH_BG:DISCONNECT_ALL_STOPS_SERVICE:PASS",
+    "PHASE:ssh-background:PASS",
+)
+PHASE_MARKERS["ssh-background-denied"] = (
+    "PHASE:ssh-background-denied:START",
+    "SSH_BG:GRACE_MS:3000",
+    "SSH_BG:PERMISSION_STATE:denied",
+    "SSH_BG:PERMISSION_ASKED_AT_CONNECT:PASS",
+    "SSH_BG:LIMIT_BANNER:PASS",
+    "SSH_BG:NO_SERVICE_WITHOUT_NOTIFICATIONS:PASS",
+    "SSH_BG:FALLBACK_LIMIT_CLOSES:PASS",
+    "PHASE:ssh-background-denied:PASS",
+)
+PHASE_MARKERS["ssh-sftp"] = (
+    "PHASE:ssh-sftp:START",
+    "SFTP:HOME_REALPATH:PASS",
+    "SFTP:LIST:PASS",
+    "SFTP:DOTDOT_NORMALIZED_BY_SERVER:PASS",
+    "SFTP:SYMLINKS_RESOLVED_IN_SANDBOX:PASS",
+    "SFTP:DOWNLOAD_SHA256:PASS",
+    "SFTP:DOWNLOAD_CANCEL:PASS",
+    "SFTP:UPLOAD_ROUNDTRIP:PASS",
+    "SFTP:UPLOAD_EXISTING_TARGET_UNTOUCHED:PASS",
+    "SFTP:UPLOAD_CANCEL_REMOVES_TEMP:PASS",
+    "SFTP:PUBLISH_NEVER_OVERWRITES:PASS",
+    "SFTP:RENAME_NO_OVERWRITE:PASS",
+    "SFTP:MKDIR_AND_NAMES:PASS",
+    "SFTP:DELETE_EXACT_ENTRY:PASS",
+    "SFTP:CHANNELS_RELEASED:PASS",
+    "SFTP:CANCEL_HANGING_PEER:PASS",
+    "SFTP:IO_TIMEOUT_HANGING_PEER:PASS",
+    "SFTP:CLOSE_DURING_OPEN_RELEASES:PASS",
+    "SFTP_UI:BROWSER_LISTED:PASS",
+    "SFTP_UI:NAVIGATE_LINK_AND_UP:PASS",
+    "SFTP_UI:SAF_DOWNLOAD:PASS",
+    "SFTP_UI:DELETE_CONFIRMED:PASS",
+    "PHASE:ssh-sftp:PASS",
+)
+PHASE_MARKERS["ssh-forwards-panel"] = (
+    "PHASE:ssh-forwards-panel:START",
+    "SSH_FWD_UI:TERMINAL_VISIBLE_WITH_IME:PASS",
+    "SSH_FWD_UI:DETAILS_BOUNDED_SCROLLED:PASS",
+    "PHASE:ssh-forwards-panel:PASS",
+)
+# Separate from main's PHASE_SCREENSHOTS (zadání 39; names with .png): a merged second definition overrode it.
+SSH42_SCREENSHOTS: dict[str, tuple[str, ...]] = {
+    "ssh-background": ("ssh-bg-notification",),
+    "ssh-background-denied": ("ssh-bg-permission", "ssh-bg-limited"),
+    "ssh-sftp": ("sftp-browser", "sftp-delete-confirm"),
+    "ssh-forwards-panel": ("ssh-forwards-ime", "ssh-forwards-expanded"),
+}
+# Zadání 43: xterm output over the real SSH session (256 colours, alternate screen, title, restore).
+PHASE_MARKERS["ssh-xterm"] = (
+    "PHASE:ssh-xterm:START",
+    "SSH_XTERM:COLORS_256:PASS",
+    "SSH_XTERM:ALT_SCREEN:PASS",
+    "SSH_XTERM:TITLE_SHOWN:PASS",
+    "SSH_XTERM:ALT_RESTORED:PASS",
+    "PHASE:ssh-xterm:PASS",
+)
+
+# Zadání 38: pins, ESS groups, scan export through SAF (file read back), walk card, regional note.
+PHASE_MARKERS["wifi-extensions"] = ("PHASE:wifi-extensions:START", "WIFI:PIN:ORDER:UI_VERIFIED", "WIFI:PIN:MISSING:UI_VERIFIED",
+                                    "WIFI:PIN:DETAIL:UI_VERIFIED", "WIFI:PIN:MISSING_UNPIN:UI_VERIFIED", "WIFI:REGION:NOTE:UI_VERIFIED", "WIFI:ESS_GROUPS:UI_VERIFIED",
+                                    "WIFI:EXPORT:CSV:SAF_FILE_VERIFIED", "WIFI:EXPORT:JSON:SAF_FILE_VERIFIED",
+                                    "WIFI:WALK:MARK:UI_VERIFIED", "WIFI:WALK:SUMMARY:UI_VERIFIED", "PHASE:wifi-extensions:PASS")
+
+# Zadání 46: predictive back, Settings (theme, consents, histories, updates, language) and KeepScreenOn.
+PHASE_MARKERS["system-settings"] = (
+    "PHASE:system-settings:START",
+    "SYSTEM:BACK:TAB_TO_OVERVIEW:PASS", "SYSTEM:BACK:WOL_EDITOR:PASS", "SYSTEM:BACK:SSH_EDITOR:PASS",
+    "SYSTEM:BACK:ABOUT_LICENSES:PASS", "SYSTEM:BACK:SETTINGS:PASS", "SYSTEM:BACK:OVERVIEW_LEAVES_APP:PASS",
+    "SYSTEM:SETTINGS:OPENED:UI_VERIFIED", "SYSTEM:THEME:DARK:PIXEL_AND_STORE_VERIFIED", "SYSTEM:THEME:LIGHT:PIXEL_VERIFIED",
+    "SYSTEM:THEME:SYSTEM:RESTORED", "SYSTEM:KEEP_SCREEN:SWITCH:STORE_VERIFIED", "SYSTEM:ONLINE:TOGGLE:PREFS_VERIFIED",
+    "SYSTEM:RESET:LAN_CONSENT:PREFS_VERIFIED", "SYSTEM:RESET:NDT7_CONSENT:STORE_VERIFIED",
+    "SYSTEM:CANCELLED_CALLER:LAN_CONSENT:STATE_AND_PREFS_VERIFIED",
+    "SYSTEM:IPERF_TARGET:STORED_NOT_FORM:UI_VERIFIED", "SYSTEM:CANCELLED_CALLER:IPERF_TARGET:STATE_AND_STORE_VERIFIED",
+    "SYSTEM:DELETE:TARGET_HISTORY:FAVORITES_PRESERVED", "SYSTEM:LANGUAGE:SSH_CHANNEL:VERIFIED",
+    "SYSTEM:DELETE:SPEED_HISTORY:STORE_VERIFIED", "SYSTEM:DELETE:IPERF_HISTORY:STORE_VERIFIED",
+    "SYSTEM:FORGET:IPERF_TARGET:STORE_VERIFIED", "SYSTEM:UPDATES:IN_SETTINGS:UI_VERIFIED",
+    "SYSTEM:ABOUT:SETTINGS_LINK:UI_VERIFIED", "SYSTEM:LANGUAGE:UI_SWITCH:PASS",
+    "SYSTEM:KEEP_SCREEN:IDLE:OFF", "SYSTEM:KEEP_SCREEN:RUNNING:ON", "SYSTEM:KEEP_SCREEN:SETTING_OFF:OFF",
+    "SYSTEM:KEEP_SCREEN:SETTING_ON:ON", "SYSTEM:KEEP_SCREEN:OVERLAP:ON", "SYSTEM:KEEP_SCREEN:RELEASED:OFF",
+    "SYSTEM:KEEP_SCREEN:WINDOW_FLAG:VERIFIED",
+    "PHASE:system-settings:PASS",
+)
+SYSTEM_SETTINGS_SCREENSHOTS = ("settings-menu", "settings-top", "settings-dark", "settings-privacy", "settings-confirm-lan",
+                               "settings-data", "settings-confirm-delete", "settings-data-cleared", "settings-updates",
+                               "about-settings-link")
+# Phases that take the app language (cs/en) as an instrumentation argument.
+LANGUAGE_PHASES = ("lan-tools", "system-settings", "landscape-mlo")
+PHASE_MARKERS["landscape-mlo"] = ("PHASE:landscape-mlo:START", "LAYOUT:landscape:TABS:PASS", "LAYOUT:tablet:TABS:PASS",
+                                  "LAYOUT:TERMINAL:PASS", "MLO:SYNTHETIC:PASS", "PHASE:landscape-mlo:PASS")
+LANDSCAPE_SHOTS = ("portrait", *(f"{layout}-{tab}" for layout in ("landscape", "tablet")
+                                 for tab in ("signal", "wifi", "lan", "ssh", "wol")), "landscape-terminal", "mlo-synthetic")
+
+
+def landscape_shots(language: str) -> tuple[str, ...]:
+    return tuple(f"{name}-{language}.png" for name in LANDSCAPE_SHOTS)
+
+
+# Zadání 53: cell detail on the emulator's synthetic LTE cell; the runner revokes the permissions first
+# (revoking inside the instrumentation would kill its own process).
+PHASE_MARKERS["cell-detail"] = ("PHASE:cell-detail:START", "CELL:DETAIL:NO_REQUEST_WITHOUT_PERMISSION:PASS",
+                                "CELL:DETAIL:PERMISSION:UI_VERIFIED", "CELL:DETAIL:LTE:band=",
+                                "CELL:DETAIL:LTE:cs:UI_VERIFIED", "CELL:DETAIL:LTE:en:UI_VERIFIED",
+                                "CELL:DETAIL:FORGET_ON_COLLAPSE:PASS", "PHASE:cell-detail:PASS")
+CELL_DETAIL_SCREENSHOTS = ("cell-detail-permission-cs", "cell-detail-cs", "cell-detail-en")
+CELL_DETAIL_REVOKED = ("android.permission.READ_PHONE_STATE", "android.permission.ACCESS_FINE_LOCATION",
+                       "android.permission.ACCESS_COARSE_LOCATION")
+
+# Zadání 47: long-press copy, diagnostic report (share + SAF text/JSON), device export, speed share; CS and EN.
+PHASE_MARKERS["share-results"] = ("PHASE:share-results:START", "SHARE:COPY:IPV4:PASS", "SHARE:COPY:BSSID_SENSITIVE:PASS",
+                                  "SHARE:COPY:cs:UI_VERIFIED", "SHARE:REPORT:DEFAULTS_OFF:PASS", "SHARE:REPORT:SHARE_INTENT:bytes=",
+                                  "SHARE:REPORT:SAF_TEXT:PASS", "SHARE:REPORT:SAF_JSON:PASS", "SHARE:REPORT:SSID_OPT_IN:PASS",
+                                  "SHARE:REPORT:cs:UI_VERIFIED", "SHARE:DEVICES:CSV:SAF_FILE_VERIFIED:rows=", "SHARE:DEVICES:cs:UI_VERIFIED",
+                                  "SHARE:SPEED:SHARE_INTENT:PASS", "SHARE:SPEED:cs:UI_VERIFIED", "SHARE:COPY:en:UI_VERIFIED",
+                                  "SHARE:REPORT:en:UI_VERIFIED", "SHARE:DEVICES:en:UI_VERIFIED", "SHARE:SPEED:en:UI_VERIFIED",
+                                  "PHASE:share-results:PASS")
+PHASE_SCREENSHOTS["share-results"] = tuple(f"share-{kind}-{language}.png" for language in ("cs", "en")
+                                           for kind in ("copy", "report", "devices", "speed"))
+# Zadání 48: shared target history/favourites, TCP ping to a loopback listener, MAC → vendor; CS and EN in one run.
+TOOLS_TARGETS_LANGUAGES = ("cs", "en")
+PHASE_MARKERS["tools-targets"] = (
+    "PHASE:tools-targets:START",
+    *(marker for language in TOOLS_TARGETS_LANGUAGES for marker in (
+        f"TARGETS:MENU_FILTERED:{language}:UI_VERIFIED", f"TARGETS:CHOOSE:{language}:PASS",
+        f"TARGETS:WEB_URL_ONLY:{language}:PASS", f"TARGETS:STAR_LABEL:{language}:PASS",
+        f"TARGETS:CLEAR_KEEPS_FAVORITES:{language}:PASS", f"TCP_PING:LOOPBACK:{language}:sent=4;received=4;rtt=",
+        f"TARGETS:REMEMBERED_ON_START:{language}:PASS", f"TCP_PING:{language}:UI_VERIFIED", f"MAC_VENDOR:{language}:UI_VERIFIED",
+        f"MAC_VENDOR:EXPORT_ERROR_VISIBLE:{language}:PASS")),
+    "TCP_PING:REFUSED_IS_LOSS:PASS", "MAC_VENDOR:TABLE:PASS", "TCP_PING:ONE_CONNECTION_AT_A_TIME:PASS:max=",
+    "PHASE:tools-targets:PASS",
+)
+PHASE_SCREENSHOTS["tools-targets"] = tuple(f"{name}-{language}.png" for language in TOOLS_TARGETS_LANGUAGES
+                                           for name in ("tools-targets-menu", "tools-targets-star", "tools-tcp-ping", "tools-mac"))
+PHASE_MARKERS["config-backup"] = (
+    "PHASE:config-backup:START",
+    *(f"BACKUP:{step}:{lang}:PASS" for lang in ("cs", "en")
+      for step in ("ENCRYPTED", "CORRUPT", "AUTH_ERROR", "KEYLESS_NOTE", "SELECT_CONFIRM_CANCEL")),
+    "BACKUP:ROTATED_PICKER:cs:PASS",
+    "PHASE:config-backup:PASS",
+)
+PHASE_SCREENSHOTS["config-backup"] = tuple(
+    f"backup-{scene}-{lang}.png" for lang in ("cs", "en")
+    for scene in ("export", "warning", "corrupt", "password-error", "preview", "confirm")
+) + ("backup-rotated-picker-cs.png",)
+PHASE_MARKERS["ssh-lock"] = (
+    "PHASE:ssh-lock:START",
+    *(f"SSH_LOCK:{check}:{lang}:PASS" for lang in ("cs", "en") for check in ("SHORTCUT", "SYSTEM_CANCEL", "DENIED", "DIRECTORY", "SORT")),
+    "PHASE:ssh-lock:PASS",
+)
+PHASE_SCREENSHOTS["ssh-lock"] = tuple(f"ssh-{scene}-{lang}.png" for lang in ("cs", "en") for scene in ("locked", "groups", "sort"))
+
+
 UI_SCREENSHOTS = ("wifi", "lan", "ssh", "wol")
 WIFI_PASS_MARKERS = ("WIFI:VIRTUAL_AP_RESULTS:PASS", "PHASE:wifi:PASS")
 WIFI_SKIP_MARKERS = ("WIFI:SCAN:SKIP:THROTTLED_CONFIRMED", "PHASE:wifi:SKIP")
@@ -153,20 +401,32 @@ def validate_run_id(value: str) -> str:
     return value
 
 
-def build_command(adb: str, serial: str, phase: str, run_id: str) -> list[str]:
+def build_command(adb: str, serial: str, phase: str, run_id: str, language: str = "cs") -> list[str]:
     adb_path = validate_adb_path(adb)
     target = validate_serial(serial)
     if phase not in PHASE_MARKERS:
         raise ValueError(f"unsupported phase: {phase}")
     run = validate_run_id(run_id)
     command = [adb_path, "-s", target, "shell", "am", "instrument", "-w", "-r",
-               "-e", "phase", phase, "-e", "runId", run, TEST_COMPONENT]
+               "-e", "phase", phase, "-e", "runId", run]
+    if phase in LANGUAGE_PHASES:
+        if language not in ("cs", "en"):
+            raise ValueError(f"{phase} language must be cs or en")
+        command.extend(["-e", "language", language])
+    command.append(TEST_COMPONENT)
     if command[1:3] != ["-s", target]:
         raise ValueError("internal error: adb command is missing its explicit emulator target")
     return command
 
 
-def required_markers(phase: str, run_id: str) -> tuple[str, ...]:
+def prepare_commands(phase: str) -> list[list[str]]:
+    """ADB arguments (without `adb -s <serial>`) run before the instrumentation of [phase]."""
+    if phase == "cell-detail":
+        return [["shell", "pm", "revoke", "cz.netkit.app", permission] for permission in CELL_DETAIL_REVOKED]
+    return []
+
+
+def required_markers(phase: str, run_id: str, language: str = "cs") -> tuple[str, ...]:
     if phase not in PHASE_MARKERS:
         raise ValueError(f"unsupported phase: {phase}")
     markers = PHASE_MARKERS[phase]
@@ -177,8 +437,41 @@ def required_markers(phase: str, run_id: str) -> tuple[str, ...]:
             f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/ui-{name}.png" for name in UI_SCREENSHOTS
         )
         return markers + screenshots
+    if phase == "landscape-mlo":
+        return markers + (f"LAYOUT:LANGUAGE:{language}",) + tuple(
+            f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}" for name in landscape_shots(language))
     if phase == "ssh-ui":
         return markers + (f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/ssh-ui-terminal.png",)
+    if phase == "netstatus-widget":
+        return markers + tuple(
+            f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/netstatus-{name}.png" for name in NETSTATUS_RENDER_CASES
+        )
+    if phase == "ssh-xterm":
+        return markers + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png"
+                               for name in ("ssh-xterm-colors", "ssh-xterm-alt", "ssh-xterm-main"))
+    if phase in PHASE_SCREENSHOTS:
+        return markers + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}" for name in PHASE_SCREENSHOTS[phase])
+    if phase == "cell-detail":
+        return markers + tuple(
+            f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png" for name in CELL_DETAIL_SCREENSHOTS
+        )
+    if phase == "ssh-snippet-log":
+        return markers + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png"
+                               for name in ("ssh-log-warning", "ssh-snippet-bar", "ssh-snippet-sent"))
+    if phase == "system-settings":
+        other = "en" if language == "cs" else "cs"
+        return markers + (f"SYSTEM:LANGUAGE:{language}",) + tuple(
+            f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png"
+            for name in (*SYSTEM_SETTINGS_SCREENSHOTS, f"settings-language-{other}")
+        )
+    if phase in SSH42_SCREENSHOTS:
+        return markers + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png"
+                               for name in SSH42_SCREENSHOTS[phase])
+    if phase == "lan-tools":
+        return markers + (f"LAN:LANGUAGE:{language}",) + tuple(
+            f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png"
+            for name in ("lan-subnet", "lan-subnet-wildcard", "lan-ping-advanced")
+        )
     return markers
 
 
@@ -190,7 +483,7 @@ def _instrumentation_fields(output: str) -> tuple[dict[str, list[str]], list[int
     return fields, codes
 
 
-def parse_output(output: str, *, phase: str, run_id: str, exit_code: int) -> PhaseResult:
+def parse_output(output: str, *, phase: str, run_id: str, exit_code: int, language: str = "cs") -> PhaseResult:
     if phase not in PHASE_MARKERS:
         raise ValueError(f"unsupported phase: {phase}")
     fields, codes = _instrumentation_fields(output)
@@ -204,7 +497,7 @@ def parse_output(output: str, *, phase: str, run_id: str, exit_code: int) -> Pha
     result_phase = unique_field("netkit.phase")
     result_run_id = unique_field("netkit.runId")
     instrumentation_code = codes[0] if len(codes) == 1 else None
-    required = required_markers(phase, run_id)
+    required = required_markers(phase, run_id, language)
     if phase == "wifi" and result == "SKIP":
         required = PHASE_MARKERS[phase] + WIFI_SKIP_MARKERS
     missing = tuple(marker for marker in required if marker not in output)
@@ -221,6 +514,8 @@ def parse_output(output: str, *, phase: str, run_id: str, exit_code: int) -> Pha
         reasons.append(f"expected one instrumentation code RESULT_OK (-1), got {codes!r}")
     if missing:
         reasons.append("missing required phase markers: " + "; ".join(missing))
+    if phase == "lan-tools" and not re.search(r"LAN:DF_SUPPORTED:(?:true|false)\s*$", output, re.MULTILINE):
+        reasons.append("expected boolean LAN:DF_SUPPORTED marker")
     if phase == "wifi":
         has_pass_branch = all(marker in output for marker in WIFI_PASS_MARKERS)
         has_skip_branch = all(marker in output for marker in WIFI_SKIP_MARKERS)
@@ -251,7 +546,7 @@ def _text(value: str | bytes | None) -> str:
 class Runner:
     def __init__(self, *, adb: str, serial: str, phase: str, run_id: str, output_dir: str,
                  git_sha: str = "unknown", expect_apk_sha256: str | None = None,
-                 expect_test_apk_sha256: str | None = None) -> None:
+                 expect_test_apk_sha256: str | None = None, language: str = "cs") -> None:
         self.adb = validate_adb_path(adb)
         self.serial = validate_serial(serial)
         if phase not in PHASE_MARKERS:
@@ -266,9 +561,10 @@ class Runner:
         self.aborted = False
         self.git_sha = git_sha
         self.expect_apk_sha256 = expect_apk_sha256
-        self.timeout = 395 if phase in ("ssh-lifecycle", "wol-e2e", "wol-ime-matrix") else MAX_TIMEOUT_SECONDS
+        self.timeout = 395 if phase in ("ssh-lifecycle", "wol-e2e", "wol-ime-matrix", "share-results") else 215 if phase == "ssh-sftp" else MAX_TIMEOUT_SECONDS
         self.command_count = 0
         self.phase = phase
+        self.language = language
         self.run_id = validate_run_id(run_id)
         self.output_dir = Path(output_dir).resolve()
         self.output_dir.mkdir(parents=True, exist_ok=False, mode=0o700)
@@ -311,6 +607,14 @@ class Runner:
             packages[package] = {"sha256": digest, "versionCode": int(version.group(1)),
                                  "lastUpdateTime": updated.group(1).strip()}
         return {"git_sha": self.git_sha, "serial": self.serial, "packages": packages}
+
+    def collect_landscape_screenshots(self) -> None:
+        for name in landscape_shots(self.language):
+            data = self._adb(["exec-out", "run-as", "cz.netkit.app", "cat",
+                              f"files/m1-data/{self.run_id}/m1-evidence/{name}"])
+            if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError(f"Missing PNG evidence: {name}")
+            (self.output_dir / name).write_bytes(data)
 
     def _write_summary(self, summary: dict[str, Any]) -> None:
         self.summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -366,7 +670,8 @@ class Runner:
         return observations
 
     def run(self) -> PhaseResult:
-        command = build_command(self.adb, self.serial, self.phase, self.run_id)
+        command = build_command(self.adb, self.serial, self.phase, self.run_id, self.language)
+        markers = required_markers(self.phase, self.run_id, self.language)
         if self.phase in ("wol-e2e", "wol-ime-matrix"):
             command = [sys.executable, "-I", str(Path(__file__).with_name("run_wol_e2e.py")),
                        "--adb", self.adb, "--serial", self.serial, "--run-id", self.run_id,
@@ -378,7 +683,7 @@ class Runner:
         process: subprocess.Popen[str] | None = None
         identity: dict[str, Any] = {"git_sha": self.git_sha, "serial": self.serial}
         result = PhaseResult(False, False, self.phase, self.run_id, None, None, None,
-                             required_markers(self.phase, self.run_id), "run interrupted before completion")
+                             markers, "run interrupted before completion")
         self._write_summary({**asdict(result), "build": identity})
         try:
             identity = self.collect_build_identity()
@@ -389,6 +694,8 @@ class Runner:
             if (self.expect_test_apk_sha256 is not None and
                     identity["packages"]["cz.netkit.app.test"]["sha256"] != self.expect_test_apk_sha256):
                 raise ValueError("Installed test APK SHA-256 does not match expected build")
+            for arguments in prepare_commands(self.phase):
+                self._adb(arguments)
             self.command_count += 1
             self._log_command({"event": "start", "argv": command, "timeout_seconds": self.timeout})
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -413,25 +720,38 @@ class Runner:
                                      -1 if passed else None, "PASS" if passed else "FAIL", () if passed else ("WOL:E2E:PASS",),
                                      "WoL UI, listener and external restart passed" if passed else "WoL nested runner failed; see wol evidence")
             else:
-                result = parse_output(output, phase=self.phase, run_id=self.run_id, exit_code=completed.returncode)
+                result = parse_output(output, phase=self.phase, run_id=self.run_id,
+                                      exit_code=completed.returncode, language=self.language)
+                if result.passed and self.phase in ("accessibility", "ssh-lock", "config-backup"):
+                    for name in PHASE_SCREENSHOTS[self.phase]:
+                        path = f"files/m1-data/{self.run_id}/m1-evidence/{name}"
+                        try:
+                            png = self._adb(["exec-out", "run-as", "cz.netkit.app", "cat", path])
+                        except subprocess.TimeoutExpired as error:
+                            raise ValueError(f"Timed out collecting screenshot: {name}") from error
+                        if not png.startswith(b"\x89PNG\r\n\x1a\n") or not png.endswith(b"IEND\xaeB`\x82"):
+                            raise ValueError(f"Incomplete screenshot: {name}")
+                        (self.output_dir / name).write_bytes(png)
+                if self.phase == "landscape-mlo" and result.passed:
+                    self.collect_landscape_screenshots()
         except subprocess.TimeoutExpired as error:
             self.aborted = True
             output = _text(error.stdout) + _text(error.stderr)
             result = PhaseResult(False, False, self.phase, self.run_id, None, None, None,
-                                 required_markers(self.phase, self.run_id), "ADB timed out; instrumentation may still be running")
+                                 markers, "ADB timed out; instrumentation may still be running")
             if process is not None:
                 output = self._stop_client(process, output)
                 identity["process_after_abort"] = self._observe_app_process()
         except (OSError, ValueError) as error:
             result = PhaseResult(False, False, self.phase, self.run_id, None, None, None,
-                                 required_markers(self.phase, self.run_id), str(error))
+                                 markers, str(error))
         except KeyboardInterrupt:
             self.aborted = True
             if process is not None:
                 output = self._stop_client(process, output)
                 identity["process_after_abort"] = self._observe_app_process()
             result = PhaseResult(False, False, self.phase, self.run_id, None, None, None,
-                                 required_markers(self.phase, self.run_id), "interrupted")
+                                 markers, "interrupted")
         finally:
             self.instrumentation_log.write_text(output, encoding="utf-8")
             self.instrumentation_log.chmod(0o600)
@@ -447,6 +767,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--adb", required=True, help="absolute SDK path ending in platform-tools/adb")
     parser.add_argument("--serial", required=True, help="explicit emulator serial only")
     parser.add_argument("--phase", required=True, choices=tuple(PHASE_MARKERS))
+    parser.add_argument("--language", choices=("cs", "en"), default="cs", help="app language for lan-tools, system-settings and landscape-mlo (default: cs)")
     parser.add_argument("--run-id", required=True, help="32 lowercase hex characters")
     parser.add_argument("--output-dir", required=True, help="new output directory for this run")
     parser.add_argument("--git-sha", required=True, help="full source commit SHA")

@@ -127,6 +127,13 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(list(profiles(document)), ["foo"])
             self.assertEqual(skipped(document), [("*.lan", "WILDCARD"), ("!bar", "WILDCARD"), ("r?", "WILDCARD")])
 
+    def test_group_uses_android_utf16_limit_and_rejects_controls(self) -> None:
+        self.assertTrue(tool.valid_group("Lab 🖧"))
+        self.assertTrue(tool.valid_group("A" * 60))
+        for value in (" ", "A" * 61, "🖧" * 31, "Lab\x85Core"):
+            with self.subTest(value=value):
+                self.assertFalse(tool.valid_group(value))
+
     def test_group_comment_beats_include_stem(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             box = Sandbox(directory)
@@ -164,7 +171,38 @@ class ResolutionTests(unittest.TestCase):
             code, document = box.export(fake)
             self.assertEqual(code, 0)
             self.assertEqual(sorted(profiles(document)), ["nojump", "plain"])
-            self.assertEqual(skipped(document), [("jump", "PROXY_JUMP"), ("cmd", "PROXY_COMMAND")])
+            # ProxyJump to an alias that is not exported stays skipped (after the chain check).
+            self.assertEqual(skipped(document), [("cmd", "PROXY_COMMAND"), ("jump", "PROXY_JUMP")])
+
+    def test_proxy_jump_to_exported_alias_becomes_profile_link(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            box = Sandbox(directory)
+            box.write("config", "Host bastion inner deep multi userjump selfjump c1 c2 h1 h2 h3 h4\n")
+            fake = FakeSsh({
+                "bastion": "user u\nhostname 192.0.2.1\nport 22\n",
+                "inner": "user u\nhostname 10.0.0.5\nport 22\nproxyjump bastion\n",
+                "deep": "user u\nhostname 10.0.0.6\nport 22\nproxyjump inner\n",
+                "multi": "user u\nhostname 10.0.0.7\nport 22\nproxyjump bastion,inner\n",
+                "userjump": "user u\nhostname 10.0.0.8\nport 22\nproxyjump admin@bastion:2222\n",
+                "selfjump": "user u\nhostname 10.0.0.9\nport 22\nproxyjump selfjump\n",
+                "c1": "user u\nhostname 10.0.1.1\nport 22\nproxyjump c2\n",
+                "c2": "user u\nhostname 10.0.1.2\nport 22\nproxyjump c1\n",
+                "h1": "user u\nhostname 10.0.2.1\nport 22\nproxyjump bastion\n",
+                "h2": "user u\nhostname 10.0.2.2\nport 22\nproxyjump h1\n",
+                "h3": "user u\nhostname 10.0.2.3\nport 22\nproxyjump h2\n",
+                "h4": "user u\nhostname 10.0.2.4\nport 22\nproxyjump h3\n",
+            })
+            code, document = box.export(fake)
+            self.assertEqual(code, 0)
+            found = profiles(document)
+            self.assertNotIn("proxyJump", found["bastion"])
+            self.assertEqual(found["inner"]["proxyJump"], "bastion")
+            self.assertEqual(found["deep"]["proxyJump"], "inner")
+            self.assertEqual(found["h3"]["proxyJump"], "h2")
+            self.assertEqual(sorted(found), ["bastion", "deep", "h1", "h2", "h3", "inner"])
+            self.assertEqual(sorted(skipped(document)), [("c1", "PROXY_JUMP"), ("c2", "PROXY_JUMP"), ("h4", "PROXY_JUMP"),
+                                                         ("multi", "PROXY_JUMP"), ("selfjump", "PROXY_JUMP"), ("userjump", "PROXY_JUMP")])
+            self.assertIn("cyklus", box.stderr.getvalue())
 
     def test_missing_user_with_and_without_default_user(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -266,7 +304,8 @@ class FallbackTests(unittest.TestCase):
             found = profiles(document)
             self.assertEqual(found["pve"], {"alias": "pve", "host": "10.0.0.10", "port": 2200, "username": "root"})
             self.assertEqual(found["alias-only"]["host"], "alias-only")
-            self.assertEqual(skipped(document), [("m1", "MATCH"), ("jump", "PROXY_JUMP")])
+            self.assertEqual(found["jump"]["proxyJump"], "pve")
+            self.assertEqual(skipped(document), [("m1", "MATCH")])
             self.assertIn("ssh není dostupný", box.stderr.getvalue())
 
     def test_fallback_without_user_needs_default_user(self) -> None:

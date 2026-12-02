@@ -18,4 +18,6 @@
     </plurals>
     <string name="ssh_key_card_empty">Create or import a key</string>
     <string name="ssh_key_card_subtitle">%1$s · share the public part</string>
+    <string name="ssh_show_controls">Show session and keys</string>
+    <string name="ssh_hide_controls">Hide session and keys</string>
 </resources>

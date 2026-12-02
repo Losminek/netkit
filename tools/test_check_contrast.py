@@ -8,7 +8,7 @@ import check_contrast as cc
 
 SAMPLE = """
 val DarkNetKitColors = NetKitColors(
-    background = Color(0xFF000000), surface = Color(0xFF000000), surface2 = Color(0xFF000000),
+    background = Color(0xFF000000), surface = Color(0xFF000000), surface2 = Color(0xFF000000), surface3 = Color(0xFF000000),
     text = Color(0xFFFFFFFF), muted = Color(0xFFFFFFFF), dim = Color(0xFFFFFFFF),
     accent = Color(0xFFFFFFFF), accentInk = Color(0xFF000000), accentSoft = Color(0x1AFFFFFF),
     info = Color(0xFFFFFFFF), infoSoft = Color(0x1AFFFFFF),
@@ -21,7 +21,7 @@ val DarkNetKitColors = NetKitColors(
 )
 
 val LightNetKitColors = NetKitColors(
-    background = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFFFFFFF),
+    background = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFFFFFFF), surface3 = Color(0xFFFFFFFF),
     text = Color(0xFF000000), muted = Color(0xFF000000), dim = Color(0xFF000000),
     accent = Color(0xFF000000), accentInk = Color(0xFFFFFFFF), accentSoft = Color(0x1A000000),
     info = Color(0xFF000000), infoSoft = Color(0x1A000000),
@@ -80,6 +80,17 @@ class ParseTest(unittest.TestCase):
         checks = cc.run_checks(SAMPLE)
         self.assertTrue(checks)
         self.assertTrue(all(c.passed for c in checks), [c for c in checks if not c.passed])
+
+    def test_same_grey_passes_for_dim_graphics_but_fails_for_muted_text(self):
+        palette = SAMPLE.replace("dim = Color(0xFF000000)", "dim = Color(0xFF888888)").replace(
+            "muted = Color(0xFF000000)", "muted = Color(0xFF888888)")
+        light = [check for check in cc.run_checks(palette) if check.theme == "light"]
+        dim = [check for check in light if check.foreground == "dim"]
+        muted = [check for check in light if check.foreground == "muted"]
+        self.assertEqual({check.background for check in dim}, {"surface", "background"})
+        self.assertTrue(all(3 < check.ratio < 4.5 and check.passed for check in dim))
+        self.assertEqual({check.background for check in muted}, {"surface", "surface2", "background"})
+        self.assertTrue(all(not check.passed for check in muted))
 
     def test_low_contrast_token_fails_and_main_exits_non_zero(self):
         bad = SAMPLE.replace("muted = Color(0xFF000000)", "muted = Color(0xFFBBBBBB)")

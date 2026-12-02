@@ -4,9 +4,9 @@
 <https://www.daniel.losak.cz/netkit/privacy>, effective from 31 October 2026.**
 Controller and contact: Daniel Lošák, info@losak.cz.
 
-This file is the technical source of the web page. Sections 1–9 translate the template the
-website took over unchanged (revision `5178db9`); section 10 mirrors the website. References
-D01–D22 link to the technical evidence and are not on the website. If this translation and
+This file is the technical source for the website, with proposed changes for Android 2.0.0.
+Section 10 mirrors the website. Numbered D references link to the technical evidence.
+If this translation and
 the Czech website differ, the website prevails.
 
 ## 1. Why NetKit uses data
@@ -36,16 +36,37 @@ file when you import a key.
 
 Speed history retains the latest 20 results, time, server, network type and available
 Wi-Fi details including network name (SSID), frequency, signal and link rate.
-The custom server address, acknowledgement of the M-Lab notice and app settings
+The custom LibreSpeed URL, the last iperf3 host and port, acknowledgement of the M-Lab notice and app settings
 are also stored. Automatic LAN discovery consent is associated with a network
 using a local HMAC fingerprint; the SSID itself is not readable in that consent record.
 [D05](data-toky.md#d05), [D06](data-toky.md#d06)
 
+Single-target tools share a local history of up to 10 recent targets (IP addresses,
+hostnames, DNS names, ASNs or URLs) and up to 30 favourites with optional labels on the phone.
+URL history includes the path. Saving a full URL as a favourite also keeps its query and fragment.
+You can clear the history in Settings or from the menu next to the target field, and remove
+individual favourites. [D29](data-toky.md#d29)
+
+Speed history also includes iperf3 measurements with the name or address and port
+of your server. In Settings you can separately forget the last iperf3 server and delete
+both histories. SSH profiles also store snippets (named text to send to
+the terminal), port forwarding rules (`-L`), the SOCKS proxy option (`-D`) and the jump
+host choice (ProxyJump). The app does not encrypt these either, so do not put passwords
+in snippets.
+[D28](data-toky.md#d28), [D30](data-toky.md#d30)
+
 Wi-Fi and LAN discovery results, live charts, public IP and mobile network card
-details are normally held in memory, not in permanent history. Exceptions are
-the Wi-Fi details in speed history described above and exports you create.
+details are normally held in memory. Some details are also kept in speed history,
+in files you export and in the local snapshot for the network status widget.
 NetKit reads byte counters for its traffic chart, not other users' packet contents.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
+
+The network status widget shows the latest signal and link readings, gateway latency
+and speed test result on your home screen. It saves the Wi-Fi name and public IP
+to its snapshot only if you enable the respective options. It hides both on the
+lock screen. Refreshing the widget reads radio information without sending network
+requests. People who can see your home screen can see the names you chose for your
+Wake-on-LAN widget and pinned device or profile shortcuts. The signal tile opens Overview.
 
 ## 3. Network diagnostics, Wake-on-LAN and SSH
 
@@ -72,6 +93,12 @@ a response. Both the packet and target DNS lookup use the underlying Wi-Fi outsi
 the VPN.
 [D11](data-toky.md#d11)
 
+Tapping Wake in the widget sends the same Wake-on-LAN packet. If the device uses
+SecureOn, its password is stored encrypted using Android Keystore. The packet carries
+the password in cleartext and device exports omit it. Manual service identification
+sends unencrypted NTP, DNS or SNMPv2c probes to the local device you select. An SNMP
+community is sent in cleartext only if you enter one. The app does not save it.
+
 SSH sends the username, authentication data required by the selected method,
 commands and terminal input to the selected server over an encrypted SSH
 connection with server key verification. The private key is used locally for
@@ -80,7 +107,48 @@ network route, including a VPN if present. The server operator may keep its own
 session records.
 [D12](data-toky.md#d12)
 
+With ProxyJump, you also choose the intermediate (jump) SSH servers; each of them sees the
+address and port of the next hop. Local port forwarding (`-L`) and SOCKS5 (`-D`) listen only on
+the phone's `127.0.0.1` for the duration of the session, and their traffic is carried encrypted
+to the SSH server, which then connects to the selected destination. Other apps on the phone can
+connect to the local port. Encryption from the SSH server to the destination depends on the destination service.
+
+Saved commands (snippets) are readable in
+the app and in SSH profile exports. Optional session logging writes server output, including
+any input echoed by the terminal, to a file you select. It may contain sensitive data. [D30](data-toky.md#d30)
+
+SFTP transfers only files you select. File names and contents travel over an encrypted connection
+between your phone and your SSH server.
+For uploads and downloads, you select the file or storage provider in the system file picker.
+The provider may be a cloud service. [D12](data-toky.md#d12)
+
+Telnet sends all terminal input, including passwords and commands, to the selected server in clear text.
+The profile stores its name, destination, port and warning preference. You enter credentials in the live session.
+For serial consoles, the device on the selected USB port receives the input. Android controls access to the selected USB adapter. [D31](data-toky.md#d31)
+
+Starting DNS records sends the name and record type to the active network’s resolver.
+Choosing to compare sends the same query to the Wi-Fi resolver outside the VPN and may
+disclose an internal name to that resolver. In Web/TLS the chosen server and redirect
+destinations receive your source IP, request time, the client identifier `NetKit/<version>` and the requested path including query
+parameters. HTTP sends these details in cleartext. Starting RDAP sends the public IP
+or ASN you entered to rdap.org and the regional registry over HTTPS. Both also receive the client identifier `NetKit/<version>`.
+A private individual operates rdap.org. The operator says the service does not log individual
+queries. It aggregates statistics by source network (/24 for IPv4, /48 for IPv6), user agent,
+HTTP response code and HTTP origin. NetKit does not verify how long regional registries
+retain data. [Operator’s privacy information](https://about.rdap.org/)
+
+Disabling public IP
+lookup also disables RDAP. Results stay in memory. You can export DNS records yourself.
+[D23](data-toky.md#d23), [D24](data-toky.md#d24), [D25](data-toky.md#d25)
+
 ## 4. Speed tests
+
+When you start an iperf3 test, the server you select sees the source IP, test
+parameters and results. Parameters, test traffic and results travel over unencrypted
+TCP. The app saves the last host and port for your next test. The result and its
+destination also appear in local measurement history. A diagnostic report includes a public
+address or name of the server only with your consent. The server operator determines
+what it retains. [D28](data-toky.md#d28)
 
 A test starts on your action and may transfer large amounts of data, including
 over a mobile network. The selected LibreSpeed server (the `rychlost.zelina.eu`
@@ -109,9 +177,10 @@ User-Agent `NetKit/<version> (Android)`. The request adds no cookies or installa
 To identify the provider, NetKit sends DNS TXT queries to `asn.cymru.com`.
 The query contains the public IP in reverse notation and then the autonomous
 system number (ASN). The active network's resolver and Team Cymru therefore
-receive those details. Results stay in memory only, with a cache freshness of
+receive those details. Overview keeps results in memory, with a cache freshness of
 10 minutes. “Look up public IP” in the Connection card menu disables the feature,
-cancels ongoing queries and clears the result from memory. It does not delete
+cancels ongoing queries, clears the result from memory and deletes any public IP
+saved for the widget. It does not delete
 records held by recipients.
 [D15](data-toky.md#d15)
 
@@ -145,22 +214,59 @@ An already granted location permission may also expose the operator name in the
 system's mobile network service state.
 [D20](data-toky.md#d20)
 
+On supported Android versions, NetKit requests notification permission on the first
+connection. A foreground service keeps SSH, Telnet and USB serial sessions connected.
+You can disconnect them all from the notification. The private notification shows the
+count and profile names, including a server address if you used it as a profile name.
+The public lock screen notification only indicates a running session. Without the service,
+a five-minute background limit applies.
+[D20](data-toky.md#d20)
+
+The optional SSH lock (since version 2.0.0, off by default) uses system authentication with
+biometrics or your screen lock. NetKit receives only the result, never biometric data, and
+nothing is sent anywhere for it. [D20](data-toky.md#d20)
+
 `READ_PHONE_STATE` supports displaying both SIMs and the network type; it is
 requested from the mobile card. `READ_BASIC_PHONE_STATE` supports basic network
 type information without a separate dialog. The mobile card uses the operator
 name, local SIM index/slot, network type, signal strength, roaming and service
-state. **It does not read phone numbers, IMEI, IMSI, ICCID or Cell ID**, or call
-contents or history. Mobile card details are neither sent out nor saved to disk.
+state. **It does not read phone numbers, IMEI, IMSI or ICCID**, or call contents
+or history. Mobile card details are neither sent out nor saved to disk.
 [D08](data-toky.md#d08), [D20](data-toky.md#d20)
+
+The expanded "Cell detail" (from version 2.0.0) uses the already granted precise
+location and phone permissions to read the serving and neighbour cells: band,
+channel (EARFCN/NR-ARFCN), PCI, cell ID, TAC, channel bandwidth, timing advance and
+signal strength. A cell ID with its TAC can reveal an approximate location, so this
+data is **processed on the device only**: it is shown, kept in memory only while the
+detail is open and never stored, exported, shared, sent out or included in the
+diagnostic report.
+[D08](data-toky.md#d08)
 
 ## 8. Exports and backups
 
 Data is passed to a file, clipboard or another app when you export, copy or share.
 The selected storage provider may be a cloud service. WoL and LAN exports can
-contain device addresses and names; SSH profile exports contain no saved passwords
-or private keys, but do include profile details and startup commands. Shared
+contain device addresses and names; Wi-Fi scan and walk log exports contain names
+and identifiers (SSID, BSSID) of nearby networks, signal levels and your place marks; SSH profile exports contain no saved passwords
+or private keys, but do include profile details, startup commands, readable command snippets,
+forwarding rules and the jump host choice. Shared
 terminal contents may include sensitive information. You choose the destination.
 [D18](data-toky.md#d18)
+
+The diagnostic report in Overview includes connection details and recent measurements.
+Only when you choose to copy, share or save the report does NetKit send it to the
+clipboard, the app you select or a text or JSON file. The options to include the SSID,
+BSSID and public addresses are off by default. The public IP/ASN, publicly routable
+addresses, the private DNS hostname and the address of your own iperf3 server outside the
+local network are included only when you turn on "Include public addresses". [D27](data-toky.md#d27)
+
+You can create a configuration backup in Settings, only on your request, in a file you select.
+By default it is encrypted with a password you enter. It contains connection profiles, snippets,
+forwarding rules, trusted server keys, WoL devices, tool presets and favourite targets, speed test
+servers and appearance settings. Saved SSH passwords, private keys, SecureOn passwords, SOCKS
+credentials, measurement history and consents are not included. If you turn encryption off,
+anyone who gets the file can read it. [D18](data-toky.md#d18)
 
 NetKit's Android configuration disables system backup and transfer of the app's
 private data to another device. This does not cover files you export to other storage.
@@ -170,8 +276,10 @@ private data to another device. This does not cover files you export to other st
 
 You can revoke permissions in Android settings, revoke automatic LAN discovery
 consent, disable public IP lookup and update checks.
-You can delete saved WoL devices, SSH profiles, unused SSH keys and speed history
-in the app. To remove all local data including settings and archives, clear the
+You can delete saved WoL devices, SSH profiles and snippets, unused SSH keys and speed history
+in the app. In Settings you can separately clear iperf3 results, forget the last host
+and port and clear the tool target history; the target field menu clears it too. Remove favourites individually
+by unchecking their stars. To remove all local data including settings and archives, clear the
 app's storage in Android or uninstall it.
 [D21](data-toky.md#d21), [D17](data-toky.md#d17)
 

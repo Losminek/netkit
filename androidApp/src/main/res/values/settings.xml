@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Obrazovka Nastavení (zadání 46): motiv, jazyk, displej během měření, souhlasy, historie, aktualizace. -->
+<resources>
+    <string name="settings_title">Nastavení</string>
+    <string name="settings_write_failed">Nastavení se nepodařilo uložit; platí do zavření aplikace.</string>
+    <!-- Vzhled -->
+    <string name="settings_appearance">Vzhled</string>
+    <string name="settings_theme">Motiv</string>
+    <string name="settings_theme_system">Systém</string>
+    <string name="settings_theme_light">Světlý</string>
+    <string name="settings_theme_dark">Tmavý</string>
+    <!-- Jazyk (Android 13+ per-app language) -->
+    <string name="settings_language">Jazyk</string>
+    <string name="settings_language_system">Systém</string>
+    <string name="settings_language_cs" translatable="false">Čeština</string>
+    <string name="settings_language_en" translatable="false">English</string>
+    <string name="settings_language_detail">Volbu ukládá Android; najdete ji i v Nastavení systému → Aplikace → NetKit → Jazyk.</string>
+    <string name="settings_language_open">Systémové nastavení jazyka</string>
+    <string name="settings_language_open_detail">Jazyk aplikace v Androidu</string>
+    <string name="settings_language_open_failed">Systémové nastavení jazyka se nepodařilo otevřít.</string>
+    <string name="settings_language_unsupported">Volba jazyka aplikace je v Androidu 13 a novějším. Tady se NetKit řídí jazykem systému: angličtina pro anglický systém, jinak čeština.</string>
+    <!-- Měření -->
+    <string name="settings_measure">Měření</string>
+    <string name="settings_keep_screen">Displej zapnutý během měření</string>
+    <string name="settings_keep_screen_detail">Záznam obchůzky, rychlost a iperf3, ping, TCP ping, traceroute, kontrola portů a připojený terminál. Když displej zhasne, NetKit měření ukončí, na pozadí neběží.</string>
+    <!-- Souhlasy a online dotazy -->
+    <string name="settings_privacy">Souhlasy a online dotazy</string>
+    <string name="settings_online">Online dotazy</string>
+    <string name="settings_online_detail">Veřejná IP a poskytovatel v Přehledu (Cloudflare, DNS Team Cymru), RDAP v Nástrojích a veřejná IP ve widgetu stavu sítě.</string>
+    <string name="settings_lan_consent">Automatické hledání v LAN</string>
+    <string name="settings_lan_consent_detail">Zapomene odpovědi u všech sítí, aplikace se znovu zeptá.</string>
+    <string name="settings_ndt7_consent">Upozornění M-Lab (NDT7)</string>
+    <string name="settings_ndt7_acknowledged">Potvrzeno, před testem se nezobrazuje</string>
+    <string name="settings_ndt7_pending">Zobrazí se před testem NDT7</string>
+    <string name="settings_forget">Zapomenout</string>
+    <string name="settings_show_again">Zobrazit znovu</string>
+    <!-- Historie a cíle -->
+    <string name="settings_data">Historie a cíle</string>
+    <string name="settings_history_speed">Historie rychlosti (LibreSpeed, NDT7)</string>
+    <string name="settings_history_iperf">Historie iperf3</string>
+    <plurals name="settings_history_count">
+        <item quantity="one">%d záznam</item>
+        <item quantity="few">%d záznamy</item>
+        <item quantity="many">%d záznamu</item>
+        <item quantity="other">%d záznamů</item>
+    </plurals>
+    <string name="settings_iperf_target">Poslední server iperf3</string>
+    <string name="settings_iperf_target_none">Žádný</string>
+    <string name="settings_target_history">Vymazat historii cílů</string>
+    <string name="settings_confirm_targets">Smazat z historie cílů %1$s? Oblíbené cíle zůstanou uložené.</string>
+    <string name="settings_delete">Smazat</string>
+    <!-- Potvrzení a výsledek -->
+    <string name="settings_confirm_delete_title">Smazat historii?</string>
+    <string name="settings_confirm_delete_text">%1$s: %2$s. Smazání nejde vrátit.</string>
+    <string name="settings_confirm_lan_title">Zapomenout souhlasy?</string>
+    <string name="settings_confirm_lan_text">Automatické hledání zařízení se u každé sítě znovu zeptá. Ruční hledání funguje dál.</string>
+    <string name="settings_cancel">Zrušit</string>
+    <string name="settings_done">Hotovo</string>
+    <string name="settings_failed">Nepodařilo se uložit</string>
+    <!-- O aplikaci: odkaz na kontrolu aktualizací -->
+    <string name="about_updates_in_settings">Kontrola aktualizací je v Nastavení</string>
+</resources>

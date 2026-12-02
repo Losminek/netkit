@@ -2625,6 +2625,22 @@
         }
       }
     },
+    "ssh.proxyjump.unsupported": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS verze nepodporuje ProxyJump; profil s jump hostem se nepřipojí přímo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iOS version does not support ProxyJump; a profile with a jump host is never connected directly."
+          }
+        }
+      }
+    },
     "ssh.interactive.unsupported": {
       "localizations": {
         "cs": {

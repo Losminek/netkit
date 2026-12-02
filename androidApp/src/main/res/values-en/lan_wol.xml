@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lan_devices_netbios_mac">MAC (NetBIOS)</string>
+    <string name="lan_wol_add">Add to WoL</string>
+    <string name="lan_wol_sending">Sending magic packet…</string>
+    <string name="lan_wol_sent">Magic packet sent</string>
+    <string name="lan_wol_no_wifi">No Wi-Fi</string>
+    <string name="lan_wol_failed">Sending failed</string>
+    <string name="lan_wol_mac_netbios">The MAC from NetBIOS will be prefilled: %1$s. Check it before saving.</string>
+    <string name="lan_wol_mac_manual">Enter the MAC by hand: Android does not let apps read the ARP table.</string>
+    <string name="lan_wol_wake_named">Wake: %1$s</string>
+</resources>

@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,6 +64,30 @@ class SshProfileImportControllerTest {
         assertEquals(SshProfileImportState(), fixture.controller.state.value)
     }
 
+    @Test fun confirmReplaysIdsForSnippetsAndRowsSkippedForProxyJump() = runTest {
+        // Zadání 41 revize P1: the preview draws ids for every new row (also one later skipped for an
+        // unresolved ProxyJump) and for new snippets; confirmation must not run out of ids.
+        val document = """{"format":"netkit-ssh-profiles","schema":2,"source":"netkit-android","profiles":[
+            {"alias":"bastion","host":"192.0.2.1","port":22,"username":"u","authentication":"PASSWORD","startupCommand":"","keepaliveSeconds":30},
+            {"alias":"inner","host":"10.0.0.5","port":22,"username":"u","authentication":"PASSWORD","startupCommand":"","keepaliveSeconds":30,"proxyJump":"bastion"},
+            {"alias":"lost","host":"10.0.0.6","port":22,"username":"u","authentication":"PASSWORD","startupCommand":"","keepaliveSeconds":30,"proxyJump":"nowhere"}],
+            "skipped":[],"snippets":[{"name":"ver","text":"show version","sendEnter":true},
+            {"name":"own","text":"uptime","sendEnter":true,"profile":"inner"}]}""".encodeToByteArray()
+        val fixture = Fixture(this, SshData(snippets = listOf(SshSnippet("local", "ver", "show ver", sendEnter = true))))
+        fixture.controller.preview { document }; advanceUntilIdle()
+        val plan = assertNotNull(fixture.controller.state.value.pendingProfileImport).plan
+        assertEquals(listOf("import-1", "import-2", "import-3", "import-4"), plan.generatedIds)
+        assertEquals(1, plan.newSnippets); assertEquals(1, plan.updatedSnippets)
+        fixture.controller.confirm(null); advanceUntilIdle()
+        assertNull(fixture.controller.state.value.failure)
+        assertEquals(1, fixture.writes)
+        assertEquals(listOf("bastion", "inner"), fixture.data.profiles.map { it.name })
+        assertEquals("import-1", fixture.data.profiles[1].jumpProfileId)
+        assertEquals(listOf("local" to "show version", "import-4" to "uptime"), fixture.data.snippets.map { it.id to it.text })
+        assertTrue(fixture.data.snippets.none { it.sendEnter }) // Imported/changed commands never send Enter on their own.
+        assertEquals("import-2", fixture.data.snippets[1].profileId)
+    }
+
     @Test fun stalePlanAndFailedCommitNeverDeleteSecrets() = runTest {
         for (stale in listOf(true, false)) {
             val original = SshData(profiles = listOf(savedProfile()))
@@ -96,7 +121,7 @@ class SshProfileImportControllerTest {
         val fixture = Fixture(this, SshData(profiles = listOf(original)))
         fixture.controller.preview { bytes }; advanceUntilIdle()
         fixture.controller.confirm(null); advanceUntilIdle()
-        assertEquals(original, fixture.data.profiles.single())
+        assertEquals(original.copy(group = "Homelab"), fixture.data.profiles.single())
         assertTrue(fixture.deleted.isEmpty())
         assertEquals(SshProfileImportState(), fixture.controller.state.value)
     }
@@ -287,13 +312,13 @@ class SshProfileImportControllerTest {
             store.update { it.copy(profiles = listOf(original)) }
             val plan = planSshProfileImport(store.read(), incoming, null) { "new-id" }
             val imported = store.update { applySshImportPlan(it, plan) }
-            assertEquals(original.copy(host = "192.168.0.10", username = "root", secretRef = null), imported.profiles.single())
+            assertEquals(original.copy(host = "192.168.0.10", username = "root", secretRef = null, group = "Homelab"), imported.profiles.single())
             assertEquals(imported, store.read())
             val output = ByteArrayOutputStream()
             SshDataSerializer.writeTo(imported, output)
             val root = SshDataSerializer.json.parseToJsonElement(output.toString(Charsets.UTF_8.name())).jsonObject
-            assertEquals(setOf("schema", "profiles", "keys", "hostKeys", "rejectedHostKeys"), root.keys)
-            assertFalse(root.getValue("profiles").jsonArray.single().jsonObject.containsKey("group"))
+            assertEquals(setOf("schema", "profiles", "keys", "hostKeys", "rejectedHostKeys", "snippets"), root.keys)
+            assertEquals("Homelab", root.getValue("profiles").jsonArray.single().jsonObject.getValue("group").jsonPrimitive.content)
             val full = SshData(profiles = (1..200).map { SshProfile("id-$it", "host-$it", "host", username = "root") })
             store.update { full }
             val before = file.readBytes()

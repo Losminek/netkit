@@ -6,6 +6,8 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cz.netkit.app.R
+import cz.netkit.app.settings.awaitInOwner
+import cz.netkit.shared.lan.ConsentResetGate
 import cz.netkit.shared.lan.DiscoveryConsent
 import cz.netkit.shared.lan.Ipv4Subnet
 import cz.netkit.shared.lan.LanAliveMethod
@@ -14,6 +16,7 @@ import cz.netkit.shared.lan.LanDeviceName
 import cz.netkit.shared.lan.LanDeviceObservation
 import cz.netkit.shared.lan.LanNameSource
 import cz.netkit.shared.lan.LanNetworkIdentity
+import cz.netkit.shared.lan.LanNetworkInfo
 import cz.netkit.shared.lan.LanRunStatus
 import cz.netkit.shared.lan.MDNS_MAX_HOSTS
 import cz.netkit.shared.lan.MdnsFindings
@@ -41,6 +44,8 @@ import cz.netkit.shared.lan.updateLanDeviceUpnp
 import cz.netkit.shared.lan.upnpDescriptionTarget
 import cz.netkit.shared.lan.upsertLanDevice
 import cz.netkit.shared.lan.withOpenPorts
+import cz.netkit.shared.lan.UdpServicesResult
+import cz.netkit.shared.lan.lanDnsProbeAllowed
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -77,10 +82,13 @@ enum class LanDevicesError(@param:StringRes @get:StringRes val message: Int) {
  * The current Wi-Fi as the Devices screen sees it.
  * @property range CIDR that discovery probes (own subnet narrowed to at most /24), or null when
  *   discovery is not allowed here (e.g. non-private address); then only [LanDevicesError.RANGE_NOT_ALLOWED].
+ * @property info link facts for the "Info o síti" card, read from LinkProperties only.
  * @property ssid sanitized SSID for the consent question only; null when Android redacts it
  *   (no location permission). Never logged or stored.
  */
-data class LanDevicesNetwork(val address: String, val prefix: Int, val range: String?, val gateway: String?, val ssid: String?)
+data class LanDevicesNetwork(val address: String, val prefix: Int, val range: String?, val gateway: String?, val ssid: String?,
+    /** "Info o síti" card (zadání 39 §2.2); null when LinkProperties were unavailable. */
+    val info: LanNetworkInfo? = null)
 
 /** Discovery progress; [automatic] distinguishes consent-driven runs from [LanDevicesViewModel.refresh]. */
 data class LanDeviceScan(
@@ -92,6 +100,20 @@ data class LanDeviceScan(
 data class LanDevicePing(val address: String, val status: LanRunStatus, val samples: List<Double?> = emptyList(), val target: Int = DEVICE_PING_SAMPLES) {
     /** Loss % and min/avg/max over the samples so far. */
     val statistics: PingStatistics get() = pingStatistics(samples)
+}
+
+/**
+ * "Identifikovat služby" (zadání 39 §2.4) of one device: SNMP/NTP/DNS over UDP. [dnsAllowed] says
+ * whether the DNS probe was sent (the host is a DNS server of the Wi-Fi or TCP 53 was found open).
+ * The SNMP community is never part of the state.
+ */
+data class LanDeviceServices(val address: String, val status: LanRunStatus, val dnsAllowed: Boolean, val result: UdpServicesResult? = null)
+
+/** The "Info o síti" snapshot of the shown Wi-Fi replaced by [info]; any other state is left as is. */
+internal fun refreshedNetworkInfo(state: LanDevicesState, wifiAddress: String, info: LanNetworkInfo): LanDevicesState {
+    val network = state.network ?: return state
+    if (network.address != wifiAddress || network.info == info) return state
+    return state.copy(network = network.copy(info = info))
 }
 
 /** Quick TCP scan of the preset ports; open ports go into [LanDevice.openPorts]. */
@@ -127,6 +149,7 @@ data class LanDevicesState(
     val selectedAddress: String? = null,
     val ping: LanDevicePing? = null,
     val portScan: LanDevicePortScan? = null,
+    val services: LanDeviceServices? = null,
     val icmpUnavailable: Boolean = false,
     val identification: LanRunStatus = LanRunStatus.IDLE,
     val identificationHosts: Set<String> = emptySet(),
@@ -178,17 +201,35 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
     private val ping = Slot()
     private val ports = Slot()
     private val identify = Slot()
+    private val serviceProbe = Slot()
     /** Whether the running identification belongs to an automatic (consent-driven) discovery. */
     private var identifyAutomatic = false
 
-    private data class Current(val wifi: LanWifi, val identity: LanNetworkIdentity, val range: Ipv4Subnet?, val key: String?)
+    private data class Current(val wifi: LanWifi, val identity: LanNetworkIdentity, val range: Ipv4Subnet?, val key: String?,
+        val info: LanNetworkInfo? = null)
     private var current: Current? = null
+    /** Keeps a network load that overlapped "forget all consents" from restoring the old answer (revize kolo 2). */
+    private val consentReset = ConsentResetGate()
 
     init {
         viewModelScope.launch {
             try { backend.observeWifi().collect { wifi -> onWifi(wifi) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { onWifi(null) }
+        }
+        // Same Wi-Fi, new link facts (IPv6 address, DNS, domain): only the info snapshot changes.
+        viewModelScope.launch {
+            try {
+                backend.linkPropertiesChanges().collect { network ->
+                    val c = current ?: return@collect
+                    if (c.wifi.network != network) return@collect
+                    val info = withContext(Dispatchers.IO) {
+                        try { reader.info(c.wifi) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
+                    } ?: return@collect
+                    if (current === c) mutable.update { refreshedNetworkInfo(it, c.wifi.address, info) }
+                }
+            } catch (error: CancellationException) { throw error
+            } catch (_: Exception) { /* Best effort: the snapshot from onWifi stays. */ }
         }
     }
 
@@ -201,13 +242,15 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         mutable.update { LanDevicesState(active = it.active, loadingNetwork = true) }
-        val loaded = withContext(Dispatchers.IO) { load(wifi) }
+        val stamp = consentReset.loadStarted()
+        val read = withContext(Dispatchers.IO) { load(wifi) }
+        val loaded = read.copy(second = consentReset.publishable(stamp, read.second))
         current = loaded.first
         val c = loaded.first
         mutable.update {
             it.copy(loadingNetwork = false,
                 network = LanDevicesNetwork(wifi.address, wifi.prefix, c.range?.toString(), c.identity.gateway,
-                    c.identity.ssid?.let { ssid -> sanitizeLanText(ssid, 64) }),
+                    c.identity.ssid?.let { ssid -> sanitizeLanText(ssid, 64) }, c.info),
                 consent = loaded.second, consentRemembered = loaded.second != DiscoveryConsent.UNKNOWN && c.key != null &&
                     lanConsentIsPersistable(loaded.second, c.identity),
                 scan = LanDeviceScan(lastCompletedElapsedMs = loaded.third),
@@ -217,12 +260,12 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private suspend fun load(wifi: LanWifi): Triple<Current, DiscoveryConsent, Long?> {
-        val facts = try { reader.read(wifi) } catch (error: CancellationException) { throw error } catch (_: Exception) { LanDeviceNetworkFacts(null, null) }
+        val facts = try { reader.read(wifi) } catch (error: CancellationException) { throw error } catch (_: Exception) { LanDeviceNetworkFacts(null, null, null) }
         val identity = LanNetworkIdentity(facts.ssid, facts.gateway, wifi.subnet)
         val key = try { withContext(storage) { store.key(identity) } } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
         val consent = key?.let { runCatching { store.consent(it, wifi.network.networkHandle) }.getOrNull() } ?: DiscoveryConsent.UNKNOWN
         val last = key?.let { runCatching { store.lastDiscovery(it) }.getOrNull() }
-        return Triple(Current(wifi, identity, lanDevicesRange(wifi.address, wifi.prefix), key), consent, last)
+        return Triple(Current(wifi, identity, lanDevicesRange(wifi.address, wifi.prefix), key, facts.info), consent, last)
     }
 
     fun setActive(active: Boolean) {
@@ -250,6 +293,34 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
                 error = if (!written) LanDevicesError.CONSENT_STORAGE else it.error.takeUnless { error -> error == LanDevicesError.CONSENT_STORAGE }) }
         }
         maybeAutoDiscover()
+    }
+
+    /**
+     * Settings (zadání 46 §3): forgets the auto-discovery consent of all networks. The current
+     * network asks again; a running automatic discovery stops. False when the store failed.
+     * Everything runs in the ViewModel scope (revize kolo 1): a cancelled caller (leaving Settings,
+     * rotation) cannot leave the network ALLOWED in memory. The in-memory state changes first, so
+     * nothing starts automatically while the write is pending; a failed write reports false and the
+     * next start asks or not according to the stored answer.
+     */
+    suspend fun forgetAllConsents(): Boolean = awaitInOwner(viewModelScope) {
+        // Revize kolo 2: a network still loading may have read the old answer; the gate makes it
+        // publish UNKNOWN, and the state is cleared again after the write (both before and after).
+        consentReset.begin()
+        try {
+            clearConsentInMemory()
+            withContext(storage) { runCatching { store.forgetAllConsents() }.getOrDefault(false) }
+        } finally {
+            consentReset.end()
+            clearConsentInMemory()
+        }
+    }
+
+    /** Main thread: stops consent-driven work and shows the question again for the current network. */
+    private fun clearConsentInMemory() {
+        if (state.value.scan.let { it.running && it.automatic }) cancelDiscovery()
+        if (identifyAutomatic) cancelIdentification()
+        if (current != null) mutable.update { it.copy(consent = DiscoveryConsent.UNKNOWN, consentRemembered = false) }
     }
 
     /** Manual discovery: allowed with any consent state, still only inside [LanDevicesNetwork.range]. Ignored while running. */
@@ -301,8 +372,9 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
                     val alive = probeAlive(wifi, ip, icmpUnavailable, runId)
                     if (alive != null) {
                         publish(discovery, runId) { it.copy(devices = upsertLanDevice(it.devices, alive, now(), gateway, wifi.address)) }
-                        val (found, group) = resolveNames(wifi, ip, names)
-                        if (found.isNotEmpty() || group != null) publish(discovery, runId) { it.copy(devices = updateLanDeviceNames(it.devices, ip, found, group)) }
+                        val (found, group, mac) = resolveNames(wifi, ip, names)
+                        if (found.isNotEmpty() || group != null || mac != null)
+                            publish(discovery, runId) { it.copy(devices = updateLanDeviceNames(it.devices, ip, found, group, mac)) }
                     }
                     publish(discovery, runId) { it.copy(scan = it.scan.copy(done = it.scan.done + 1)) }
                 }
@@ -342,7 +414,7 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /** PTR (existing backend, 1.5 s) in parallel with NetBIOS (≤ 800 ms, at most [NETBIOS_PARALLEL] at once). */
-    private suspend fun resolveNames(wifi: LanWifi, ip: String, limiter: Semaphore): Pair<List<LanDeviceName>, String?> = coroutineScope {
+    private suspend fun resolveNames(wifi: LanWifi, ip: String, limiter: Semaphore): Triple<List<LanDeviceName>, String?, String?> = coroutineScope {
         val ptr = async {
             val name = try { backend.reverse(wifi, ip) }
                 catch (error: CancellationException) { currentCoroutineContext().ensureActive(); "" }
@@ -354,7 +426,7 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
             catch (error: CancellationException) { currentCoroutineContext().ensureActive(); null }
             catch (_: Exception) { null }
         }
-        listOfNotNull(lanDeviceName(LanNameSource.NETBIOS, netBios?.name), ptr.await()) to netBios?.group
+        Triple(listOfNotNull(lanDeviceName(LanNameSource.NETBIOS, netBios?.name), ptr.await()), netBios?.group, netBios?.mac)
     }
 
     /**
@@ -455,6 +527,7 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
 
     fun closeDevice() {
         cancelPing()
+        cancelServices()
         mutable.update { it.copy(selectedAddress = null, ping = null) }
     }
 
@@ -500,6 +573,41 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /**
+     * UDP service identification of one listed device of the current range (never another
+     * network, never more than one host). [community] lives only in this call: empty skips SNMP.
+     */
+    fun identifyServices(address: String, community: String) {
+        val c = current ?: return fail(LanDevicesError.NO_WIFI)
+        val device = state.value.devices.firstOrNull { it.address == address }
+        if (device == null || device.isSelf || c.range?.contains(address) != true) return fail(LanDevicesError.UNKNOWN_DEVICE)
+        val target = Ipv4Subnet.parse("$address/32") ?: return fail(LanDevicesError.UNKNOWN_DEVICE)
+        if (targetConfirmationReasons(target, c.wifi.subnet).isNotEmpty()) return fail(LanDevicesError.RANGE_NOT_ALLOWED)
+        cancelServices()
+        val runId = serviceProbe.runId
+        val dnsAllowed = lanDnsProbeAllowed(address, state.value.network?.info, device.openPorts)
+        val communityBytes = community.takeIf { it.isNotEmpty() }?.encodeToByteArray()
+        mutable.update { it.copy(services = LanDeviceServices(address, LanRunStatus.RUNNING, dnsAllowed), error = null) }
+        serviceProbe.job = viewModelScope.launch(Dispatchers.IO) {
+            var outcome = LanRunStatus.CANCELLED
+            try {
+                val result = UdpServiceProbe.identify(backend, c.wifi, address, communityBytes, dnsAllowed)
+                publish(serviceProbe, runId) { s -> s.copy(services = s.services?.takeIf { it.address == address }?.copy(status = LanRunStatus.FINISHED, result = result)) }
+                outcome = LanRunStatus.FINISHED
+            } catch (error: CancellationException) { throw error
+            } catch (error: Exception) {
+                outcome = LanRunStatus.FAILED
+                currentCoroutineContext().ensureActive()
+                publish(serviceProbe, runId) { it.copy(error = classify(error)) }
+            } finally {
+                communityBytes?.fill(0)
+                finish(serviceProbe, runId) { s -> s.services?.takeIf { it.status == LanRunStatus.RUNNING }?.let { s.copy(services = it.copy(status = outcome)) } ?: s }
+            }
+        }
+    }
+
+    fun cancelServiceProbe() = cancelServices()
+
     /** Cancels discovery, ping and port scan; results gathered so far stay visible. */
     fun cancel() = cancelAll()
 
@@ -513,7 +621,7 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
     private fun portsOf(state: LanDevicesState, address: String): List<OpenPort> =
         state.devices.firstOrNull { it.address == address }?.openPorts.orEmpty()
 
-    private fun cancelAll() { cancelDiscovery(); cancelIdentification(); cancelPing(); cancelPorts() }
+    private fun cancelAll() { cancelDiscovery(); cancelIdentification(); cancelPing(); cancelPorts(); cancelServices() }
 
     private fun cancelDiscovery() {
         stop(discovery)
@@ -532,6 +640,10 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
     private fun cancelPorts() {
         stop(ports)
         mutable.update { s -> s.portScan?.takeIf { it.status == LanRunStatus.RUNNING }?.let { s.copy(portScan = it.copy(status = LanRunStatus.CANCELLED)) } ?: s }
+    }
+    private fun cancelServices() {
+        stop(serviceProbe)
+        mutable.update { s -> s.services?.takeIf { it.status == LanRunStatus.RUNNING }?.let { s.copy(services = it.copy(status = LanRunStatus.CANCELLED)) } ?: s }
     }
     private fun stop(slot: Slot) { slot.runId++; slot.job?.cancel(); slot.job = null }
 

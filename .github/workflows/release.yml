@@ -65,6 +65,7 @@ jobs:
           java-version: "21"
           # No Gradle cache on purpose: a release build must not reuse state written by other runs.
 
+      # netkitRequireReleaseManifest: ManifestExportsTest must also check the merged release manifest.
       # assembleRelease fails by itself (checkReleaseConfig) while netkitWebBase is a placeholder;
       # -P on the command line wins over every other source of the escape property. Only the
       # dry run (workflow_dispatch) allows the placeholder; its draft must never be published.
@@ -74,6 +75,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon --dependency-verification strict
           "-PnetkitAllowPlaceholderWeb=$ALLOW_PLACEHOLDER"
+          -PnetkitRequireReleaseManifest=true
           testDebugUnitTest lintDebug assembleRelease
 
       - name: Package and checksum

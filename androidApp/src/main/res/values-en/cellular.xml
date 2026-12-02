@@ -25,4 +25,28 @@
     <string name="cellular_permission_denied">Without the phone permission only the data SIM is shown</string>
     <string name="cellular_permission_note">Without the phone permission only the SIM carrying data is shown. Phone numbers, IMEI and SIM identifiers are never read. The permission can be granted in the app settings.</string>
     <string name="cellular_location_note">Without location access Android withholds the network operator name; the SIM name is used instead.</string>
+
+    <!-- Cell detail (zadání 53, D31): UI and memory only -->
+    <string name="cell_detail_title">Cell detail</string>
+    <string name="cell_detail_expanded">Expanded</string>
+    <string name="cell_detail_collapsed">Collapsed</string>
+    <string name="cell_detail_permission_why">Android gives the band, PCI, cell ID and neighbour cells only with precise location and the phone permission. Nothing else is requested and the data stays on the device.</string>
+    <string name="cell_detail_allow_location">Allow location</string>
+    <string name="cell_detail_allow_phone">Allow phone</string>
+    <string name="cell_detail_app_settings">App settings</string>
+    <string name="cell_detail_loading">Reading cells…</string>
+    <string name="cell_detail_failed">The modem returned no cells, retrying in 5 s.</string>
+    <string name="cell_detail_empty">The system returned no cells. Android withholds them while location services are off.</string>
+    <string name="cell_detail_other_rat">Connected over %1$s – the detail covers LTE and 5G only.</string>
+    <string name="cell_detail_local_note">On this device only: cell ID and TAC reveal an approximate location, so they are never stored, exported, shared or sent. Refreshed at most every 5 s, only while the detail is open.</string>
+    <string name="cell_detail_primary">Primary</string>
+    <string name="cell_detail_secondary">Secondary</string>
+    <string name="cell_detail_band_estimate">%1$s (estimate)</string>
+    <string name="cell_detail_eci">Cell ID (ECI)</string>
+    <string name="cell_detail_nci">Cell ID (NCI)</string>
+    <string name="cell_detail_eci_value">%1$s (eNB %2$s · %3$d)</string>
+    <string name="cell_detail_bandwidth">Channel bandwidth</string>
+    <string name="cell_detail_ta">Timing advance</string>
+    <string name="cell_detail_neighbors">Neighbour cells (%1$d)</string>
+    <string name="cell_detail_no_neighbors">The modem reports no neighbour cells.</string>
 </resources>

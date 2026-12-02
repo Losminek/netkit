@@ -160,11 +160,11 @@ private fun cymruFields(line: String): List<String>? {
     return text.split('|').map { it.trim() }.takeIf { it.size == 5 }
 }
 
-private data class NumericIp(val family: IpFamily, val words: List<Int>) {
+internal data class NumericIp(val family: IpFamily, val words: List<Int>) {
     fun text(): String = if (family == IpFamily.V4) ipv4Text((words[0].toLong() shl 16) or words[1].toLong()) else ipv6Text(words)
 }
 
-private fun parseIp(text: String): NumericIp? {
+internal fun parseIp(text: String): NumericIp? {
     if (text.isEmpty() || text.length > 45) return null
     if (':' !in text) {
         val value = ipv4Number(text) ?: return null
@@ -192,7 +192,7 @@ private fun parseIp(text: String): NumericIp? {
 }
 
 /** RFC 5952 §4: longest zero run, first on ties, never compress a single zero. */
-private fun ipv6Text(words: List<Int>): String {
+internal fun ipv6Text(words: List<Int>): String {
     var bestStart = -1
     var bestLength = 1
     var i = 0

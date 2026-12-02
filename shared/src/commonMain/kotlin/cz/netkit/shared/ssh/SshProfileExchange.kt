@@ -13,6 +13,10 @@ fun encodeSshProfileExport(data: SshData, source: String): ByteArray {
     require(data.valid())
     val duplicates = data.profiles.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys.toList()
     if (duplicates.isNotEmpty()) throw SshProfileExportException(SshProfileExportError.DuplicateNames(duplicates))
+    val names = data.profiles.associate { it.id to it.name }
+    // Snippets of a profile travel with its alias; both optional fields are omitted when empty, so a file
+    // without them stays byte-compatible with importers that predate them.
+    val snippets = data.snippets.filter { it.profileId == null || it.profileId in names }
     val document = buildJsonObject {
         put("format", "netkit-ssh-profiles")
         put("schema", 2)
@@ -21,16 +25,28 @@ fun encodeSshProfileExport(data: SshData, source: String): ByteArray {
             data.profiles.forEach { profile ->
                 addJsonObject {
                     put("alias", profile.name)
+                    profile.group?.let { put("group", it) }
                     put("host", profile.host)
                     put("port", profile.port)
                     put("username", profile.username)
                     put("authentication", profile.authentication.name)
                     put("startupCommand", profile.startupCommand)
                     put("keepaliveSeconds", profile.keepaliveSeconds)
+                    profile.jumpProfileId?.let(names::get)?.let { put("proxyJump", it) }
                 }
             }
         }
         putJsonArray("skipped") { }
+        if (snippets.isNotEmpty()) putJsonArray("snippets") {
+            snippets.forEach { snippet ->
+                addJsonObject {
+                    put("name", snippet.name)
+                    put("text", snippet.text)
+                    put("sendEnter", snippet.sendEnter)
+                    snippet.profileId?.let { put("profile", names.getValue(it)) }
+                }
+            }
+        }
     }.toString().encodeToByteArray()
     if (document.size > SSH_PROFILE_IMPORT_LIMIT) throw SshProfileExportException(SshProfileExportError.TooLarge)
     // Never report a successful export of a file the importer cannot accept.

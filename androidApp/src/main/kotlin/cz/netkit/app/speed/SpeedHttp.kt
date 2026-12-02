@@ -32,7 +32,7 @@ enum class SpeedFailureKind {
     NO_NETWORK, NETWORK_LOST, DNS, CONNECT, TLS, TIMEOUT, HTTP_STATUS, PROTOCOL,
     /** The server answers, but not like a LibreSpeed backend (HTML/text, tiny garbage, non-empty empty.php). */
     NOT_LIBRESPEED,
-    NO_CAPACITY, NO_SERVER, NO_DATA,
+    NO_CAPACITY, NO_SERVER, NO_DATA, IPERF_DENIED, IPERF_TERMINATED, IPERF_SERVER_ERROR, IPERF_LIMIT_EXCEEDED,
 }
 
 internal class SpeedTestFailure(val kind: SpeedFailureKind, val httpCode: Int? = null, cause: Throwable? = null) :

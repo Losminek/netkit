@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 48: historie a oblíbené cíle nástrojů, TCP ping, MAC → výrobce. -->
+<resources>
+    <string name="tools48_history_open">Historie a oblíbené cíle</string>
+    <string name="tools48_favorites">Oblíbené</string>
+    <string name="tools48_recent">Naposledy použité</string>
+    <string name="tools48_history_empty">Zatím žádné cíle</string>
+    <string name="tools48_star">Přidat k oblíbeným</string>
+    <string name="tools48_unstar">Odebrat z oblíbených</string>
+    <string name="tools48_unstar_item">Odebrat %1$s z oblíbených</string>
+    <string name="tools48_clear_history">Vymazat historii</string>
+    <string name="tools48_star_title">Oblíbený cíl</string>
+    <string name="tools48_star_label">Popisek (nepovinný)</string>
+    <string name="tools48_star_save">Uložit</string>
+    <string name="tools48_local_only">Historie a oblíbené zůstávají jen v tomto telefonu.</string>
+    <string name="tools48_favorite_limit">Oblíbených cílů může být nejvýše 30. Nejdřív některý odeberte.</string>
+    <string name="tools48_favorite_invalid">Tento text není platný cíl.</string>
+
+    <string name="tools48_tcp_ping">TCP ping</string>
+    <string name="tools48_tcp_port">Port</string>
+    <string name="tools48_tcp_count">Počet (prázdné = do zastavení)</string>
+    <string name="tools48_tcp_help">Jedno TCP spojení za sekundu, nikdy dvě naráz. Odpověď = dokončené spojení; odmítnutí (RST) nebo vypršení se počítá jako ztráta.</string>
+    <string name="tools48_tcp_invalid">Port musí být 1–65535 a počet 1–1000 nebo prázdný.</string>
+    <string name="tools48_tcp_refused">odmítnuto</string>
+    <string name="tools48_tcp_timeout">vypršelo</string>
+    <string name="tools48_tcp_error">chyba</string>
+
+    <string name="tools48_mac_vendor">MAC → výrobce</string>
+    <string name="tools48_mac_input">MAC adresa nebo vložený výpis</string>
+    <string name="tools48_mac_help">Jedna MAC nebo výpis show mac address-table, display mac-address či /interface bridge host print (nejvýše 64 KiB a 2000 řádků). Výrobce z přibaleného seznamu IEEE OUI, bez připojení k internetu.</string>
+    <string name="tools48_mac_lookup">Najít výrobce</string>
+    <string name="tools48_mac_clear">Vymazat</string>
+    <string name="tools48_mac_too_large">Vstup je větší než 64 KiB. Vložte menší část výpisu.</string>
+    <string name="tools48_mac_too_many_lines">Vstup má víc než 2000 řádků. Vložte menší část výpisu.</string>
+    <string name="tools48_mac_none">Ve vstupu není žádná MAC adresa v podporovaném tvaru.</string>
+    <string name="tools48_mac_oui_missing">Seznam výrobců se nepodařilo načíst; výrobce se nezobrazí.</string>
+    <string name="tools48_mac_results">MAC adresy</string>
+    <string name="tools48_mac_count">Počet: %1$d</string>
+    <string name="tools48_mac_summary">Známý výrobce: %1$d · bez výrobce: %2$d</string>
+    <string name="tools48_mac_unknown_vendor">Výrobce není v seznamu IEEE</string>
+    <string name="tools48_mac_no_vendor_local">Lokálně spravovaná adresa (bez výrobce)</string>
+    <string name="tools48_mac_no_vendor_multicast">Skupinová adresa (bez výrobce)</string>
+    <string name="tools48_mac_flag_local">lokální</string>
+    <string name="tools48_mac_flag_multicast">multicast</string>
+    <string name="tools48_mac_occurrences">%1$d×</string>
+</resources>

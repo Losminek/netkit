@@ -12,7 +12,9 @@ from run_m1_checks import (
     PHASE_MARKERS,
     Runner,
     build_command,
+    parse_args,
     parse_output,
+    prepare_commands,
     required_markers,
     validate_adb_path,
     validate_run_id,
@@ -26,6 +28,8 @@ ADB = "/sdk/android/platform-tools/adb"
 
 def passing_output(phase: str) -> str:
     markers = "\n".join(required_markers(phase, RUN_ID))
+    if phase == "lan-tools":
+        markers = markers.replace("LAN:DF_SUPPORTED:", "LAN:DF_SUPPORTED:true")
     return (
         markers
         + "\nINSTRUMENTATION_RESULT: netkit.result=PASS"
@@ -73,6 +77,161 @@ class InputAndCommandTests(unittest.TestCase):
 
 
 class OutputParserTests(unittest.TestCase):
+    def test_config_backup_requires_each_ui_check_and_screenshot_in_both_languages(self) -> None:
+        phase = "config-backup"
+        output = passing_output(phase)
+        def passed(log: str) -> bool:
+            return parse_output(log, phase=phase, run_id=RUN_ID, exit_code=0).passed
+        self.assertTrue(passed(output))
+        for lang in ("cs", "en"):
+            for evidence in [*(f"backup-{scene}-{lang}.png" for scene in
+                               ("export", "warning", "corrupt", "password-error", "preview", "confirm")),
+                             *(f"BACKUP:{step}:{lang}:PASS" for step in
+                               ("ENCRYPTED", "CORRUPT", "AUTH_ERROR", "KEYLESS_NOTE", "SELECT_CONFIRM_CANCEL"))]:
+                with self.subTest(evidence=evidence):
+                    self.assertFalse(passed(output.replace(evidence, "missing")))
+        for evidence in ("backup-rotated-picker-cs.png", "BACKUP:ROTATED_PICKER:cs:PASS"):
+            with self.subTest(evidence=evidence):
+                self.assertFalse(passed(output.replace(evidence, "missing")))
+
+    def test_ssh_lock_requires_both_languages_and_all_guard_markers(self) -> None:
+        phase = "ssh-lock"
+        log = passing_output(phase)
+        def passed(output: str) -> bool:
+            return parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed
+        self.assertTrue(passed(log))
+        for lang in ("cs", "en"):
+            for evidence in (f"ssh-locked-{lang}.png", f"ssh-groups-{lang}.png", f"ssh-sort-{lang}.png",
+                             *(f"SSH_LOCK:{check}:{lang}:PASS" for check in ("SHORTCUT", "SYSTEM_CANCEL", "DENIED", "DIRECTORY", "SORT"))):
+                with self.subTest(evidence=evidence):
+                    self.assertFalse(passed(log.replace(evidence, "missing")))
+
+    def test_landscape_mlo_requires_every_view_and_language(self) -> None:
+        for language in ("cs", "en"):
+            command = build_command(ADB, "emulator-5556", "landscape-mlo", RUN_ID, language)
+            self.assertIn(["-e", "language", language], [command[i:i + 3] for i in range(len(command))])
+            output = passing_output("landscape-mlo").replace("-cs.png", f"-{language}.png").replace(
+                "LANGUAGE:cs", f"LANGUAGE:{language}")
+            def passes(log: str) -> bool:
+                return parse_output(log, phase="landscape-mlo", run_id=RUN_ID, exit_code=0, language=language).passed
+            self.assertTrue(passes(output))
+            markers = required_markers("landscape-mlo", RUN_ID, language)
+            self.assertEqual(sum(m.startswith("SCREENSHOT:") for m in markers), 13)
+            for marker in markers:
+                self.assertFalse(passes(output.replace(marker, "")), marker)
+
+    def test_landscape_collects_only_run_scoped_pngs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            runner = Runner(adb=ADB, serial="emulator-5556", phase="landscape-mlo", run_id=RUN_ID,
+                            output_dir=str(Path(temp) / "artifacts"), language="en")
+            with patch.object(runner, "_adb", return_value=b"\x89PNG\r\n\x1a\n") as adb:
+                runner.collect_landscape_screenshots()
+                for call in adb.call_args_list:
+                    name = Path(call.args[0][-1]).name
+                    self.assertEqual(call.args[0], ["exec-out", "run-as", "cz.netkit.app", "cat",
+                                                    f"files/m1-data/{RUN_ID}/m1-evidence/{name}"])
+                    self.assertTrue((runner.output_dir / name).is_file())
+            with patch.object(runner, "_adb", return_value=b""):
+                with self.assertRaisesRegex(ValueError, "Missing PNG"):
+                    runner.collect_landscape_screenshots()
+
+    def test_lan_tool_phases_require_instrumentation_evidence(self) -> None:
+        evidence = f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/"
+        for phase, markers in (
+            ("lan-tools", ("LAN:LANGUAGE:cs", "LAN:SUBNET:PASS", "LAN:SUBNET:MASK_0:PASS",
+                           "LAN:SUBNET:WILDCARD_32:PASS", evidence + "lan-subnet-wildcard.png", evidence + "lan-subnet.png",
+                           evidence + "lan-ping-advanced.png", "LAN:DF_SUPPORTED:false")),
+            ("lan-trace-pause", ("LAN:TRACE:RESUME_CANCEL:PASS",)),
+        ):
+            with self.subTest(phase=phase):
+                args = parse_args(["--adb", ADB, "--serial", "emulator-5556", "--phase", phase,
+                                   "--run-id", RUN_ID, "--output-dir", "unused", "--git-sha", "a" * 40])
+                self.assertEqual(args.phase, phase)
+                output = passing_output(phase).replace("LAN:DF_SUPPORTED:true", "LAN:DF_SUPPORTED:false")
+                self.assertTrue(parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+                for marker in (f"PHASE:{phase}:START", *markers, f"PHASE:{phase}:PASS"):
+                    with self.subTest(marker=marker):
+                        partial = output.replace(marker, "")
+                        self.assertFalse(parse_output(partial, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+        invalid = passing_output("lan-tools").replace("LAN:DF_SUPPORTED:true", "LAN:DF_SUPPORTED:")
+        self.assertFalse(parse_output(invalid, phase="lan-tools", run_id=RUN_ID, exit_code=0).passed)
+
+    def test_ssh_background_sftp_phases_require_every_marker_and_screenshot(self) -> None:
+        evidence = f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/"
+        for phase, markers in (
+            ("ssh-background", ("SSH_BG:SERVICE_FOREGROUND:PASS", "SSH_BG:NOTIFICATION_PRIVATE:PASS",
+                                "SSH_BG:SESSION_SURVIVES_BACKGROUND:PASS", "SSH_BG:DISCONNECT_ALL_STOPS_SERVICE:PASS",
+                                "SSH_BG:PERMISSION_STATE:granted", evidence + "ssh-bg-notification.png")),
+            ("ssh-background-denied", ("SSH_BG:PERMISSION_ASKED_AT_CONNECT:PASS", "SSH_BG:NO_SERVICE_WITHOUT_NOTIFICATIONS:PASS",
+                                       "SSH_BG:FALLBACK_LIMIT_CLOSES:PASS", evidence + "ssh-bg-limited.png")),
+            ("ssh-sftp", ("SFTP:DOTDOT_NORMALIZED_BY_SERVER:PASS", "SFTP:UPLOAD_EXISTING_TARGET_UNTOUCHED:PASS",
+                          "SFTP:UPLOAD_CANCEL_REMOVES_TEMP:PASS", "SFTP:PUBLISH_NEVER_OVERWRITES:PASS",
+                          "SFTP_UI:SAF_DOWNLOAD:PASS", "SFTP:CANCEL_HANGING_PEER:PASS", "SFTP:IO_TIMEOUT_HANGING_PEER:PASS",
+                          "SFTP:CLOSE_DURING_OPEN_RELEASES:PASS", "SFTP:CHANNELS_RELEASED:PASS", evidence + "sftp-browser.png")),
+            ("ssh-forwards-panel", ("SSH_FWD_UI:TERMINAL_VISIBLE_WITH_IME:PASS", evidence + "ssh-forwards-ime.png")),
+        ):
+            output = passing_output(phase)
+            self.assertTrue(parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+            for marker in (f"PHASE:{phase}:START", *markers, f"PHASE:{phase}:PASS"):
+                with self.subTest(phase=phase, marker=marker):
+                    self.assertFalse(parse_output(output.replace(marker, ""), phase=phase, run_id=RUN_ID, exit_code=0).passed)
+        # The granted phase must never pass on the denied phase's evidence.
+        denied = passing_output("ssh-background").replace("SSH_BG:PERMISSION_STATE:granted", "SSH_BG:PERMISSION_STATE:denied")
+        self.assertFalse(parse_output(denied, phase="ssh-background", run_id=RUN_ID, exit_code=0).passed)
+
+    def test_lan_rozsireni_phases_require_markers_and_screenshots(self) -> None:
+        evidence = f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/"
+        for phase, markers in (
+            ("lan-list", ("LAN_LIST:FIRST_FRAME_MS:legacy=", "LAN_LIST:SCROLL_END_ROW_254:PASS", "LAN_LIST:ANCHOR_KEPT_ON_INSERT:PASS",
+                          evidence + "lan-list-top.png", evidence + "lan-list-middle.png")),
+            ("lan-v39", ("LAN_INFO:CARD:PASS", "LAN_IPV6:PING_LOOPBACK_VM:PASS", "LAN_IPV6:TCP_LOOPBACK_OPEN:PASS",
+                         "LAN_IPV6:AAAA_LOCALHOST:", evidence + "lan-network-info.png")),
+            ("lan-udp", ("LAN_UDP:SNMP:PASS", "LAN_UDP:NTP:PASS", "LAN_UDP:DNS_VERSION:PASS", "LAN_UDP:WRONG_COMMUNITY_SILENT:PASS")),
+            ("wol-secureon", ("WOL_SECUREON:STORED_NOT_EXPORTED:PASS", "WOL_SECUREON:SENT_TO_HOST_LISTENER:PASS")),
+        ):
+            with self.subTest(phase=phase):
+                command = build_command(ADB, "emulator-5556", phase, RUN_ID)
+                self.assertEqual(command[1:3], ["-s", "emulator-5556"])
+                output = passing_output(phase)
+                self.assertTrue(parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+                for marker in (f"PHASE:{phase}:START", *markers, f"PHASE:{phase}:PASS"):
+                    with self.subTest(marker=marker):
+                        self.assertFalse(parse_output(output.replace(marker, ""), phase=phase, run_id=RUN_ID, exit_code=0).passed)
+
+    def test_ssh_productivity_phases_require_every_marker_and_screenshot(self) -> None:
+        evidence = f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/"
+        for phase, markers in (
+            ("ssh-forward", ("SSH_FWD:LISTEN_LOOPBACK_ONLY:PASS", "SSH_FWD:LOCAL_ECHO:PASS", "SSH_FWD:SOCKS_CONNECT_ECHO:PASS",
+                             "SSH_FWD:SOCKS_BIND_REJECTED:PASS", "SSH_JUMP:PER_HOP_TOFU:PASS", "SSH_JUMP:TARGET_SHELL:PASS",
+                             "SSH_JUMP:CYCLE_REJECTED:PASS")),
+            ("ssh-snippet-log", ("SSH_SNIPPET:SENT_FROM_BAR:PASS", "SSH_LOG:SAF_FILE_PLAIN_TEXT:PASS",
+                                 evidence + "ssh-snippet-bar.png", evidence + "ssh-log-warning.png")),
+            ("ssh-xterm", ("SSH_XTERM:COLORS_256:PASS", "SSH_XTERM:ALT_SCREEN:PASS", "SSH_XTERM:TITLE_SHOWN:PASS",
+                           "SSH_XTERM:ALT_RESTORED:PASS", evidence + "ssh-xterm-colors.png", evidence + "ssh-xterm-alt.png",
+                           evidence + "ssh-xterm-main.png")),
+        ):
+            output = passing_output(phase)
+            self.assertTrue(parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+            for marker in (f"PHASE:{phase}:START", *markers, f"PHASE:{phase}:PASS"):
+                with self.subTest(phase=phase, marker=marker):
+                    self.assertFalse(parse_output(output.replace(marker, ""), phase=phase, run_id=RUN_ID, exit_code=0).passed)
+
+    def test_accessibility_requires_semantics_and_screenshots_in_both_languages(self) -> None:
+        output = passing_output("accessibility")
+        command = build_command(ADB, "emulator-5556", "accessibility", RUN_ID)
+        self.assertEqual(command[1:3], ["-s", "emulator-5556"])
+        self.assertTrue(parse_output(output, phase="accessibility", run_id=RUN_ID, exit_code=0).passed)
+        for language in ("cs", "en"):
+            markers = [f"ACCESSIBILITY:{language}:{name}:PASS" for name in
+                       ("HEADING_STATUS_TARGET", "OFFSCREEN", "LAN_RESULTS", "speed", "iperf", "CHARTS", "SPECTRUM")]
+            markers += [f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/accessibility-{language}-{scene}.png"
+                        for scene in ("ping", "lan", "speed", "iperf", "charts", "spectrum")]
+            for marker in markers:
+                with self.subTest(marker=marker):
+                    partial = parse_output(output.replace(marker, ""), phase="accessibility", run_id=RUN_ID, exit_code=0)
+                    self.assertIn(marker, partial.missing_markers)
+                    self.assertFalse(partial.passed)
+
     def test_requires_result_phase_run_id_code_and_every_phase_marker(self) -> None:
         for phase in PHASE_MARKERS:
             with self.subTest(phase=phase):
@@ -137,6 +296,86 @@ class RunnerTests(unittest.TestCase):
         patcher = patch.object(Runner, "collect_build_identity", return_value=identity)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def test_lan_tools_forwards_language_and_requires_matching_evidence(self) -> None:
+        for language in ("cs", "en"):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as temporary:
+                options = ["--language", "en"] if language == "en" else []
+                args = parse_args(["--adb", ADB, "--serial", "emulator-5556", "--phase", "lan-tools",
+                                   "--run-id", RUN_ID, "--output-dir", str(Path(temporary) / "run"),
+                                   "--git-sha", "a" * 40, *options])
+                output = passing_output("lan-tools").replace("LAN:LANGUAGE:cs", f"LAN:LANGUAGE:{language}")
+                client = Mock(returncode=0)
+                client.communicate.return_value = (output, "")
+                with patch("run_m1_checks.subprocess.Popen", return_value=client) as launch:
+                    result = Runner(**vars(args)).run()
+                self.assertTrue(result.passed, result.reason)
+                self.assertEqual(launch.call_args.args[0][-4:-1], ["-e", "language", language])
+                other = "cs" if language == "en" else "en"
+                mismatch = parse_output(output, phase="lan-tools", run_id=RUN_ID, exit_code=0, language=other)
+                self.assertFalse(mismatch.passed)
+                self.assertEqual(mismatch.missing_markers, (f"LAN:LANGUAGE:{other}",))
+
+    def test_system_settings_forwards_language_and_requires_language_evidence(self) -> None:
+        evidence = f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/"
+        for language, other in (("cs", "en"), ("en", "cs")):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as temporary:
+                command = build_command(ADB, "emulator-5556", "system-settings", RUN_ID, language)
+                self.assertEqual(command[1:3], ["-s", "emulator-5556"])
+                self.assertEqual(command[-4:-1], ["-e", "language", language])
+                markers = required_markers("system-settings", RUN_ID, language)
+                for marker in (f"SYSTEM:LANGUAGE:{language}", evidence + f"settings-language-{other}.png",
+                               evidence + "settings-dark.png", "SYSTEM:BACK:OVERVIEW_LEAVES_APP:PASS",
+                               "SYSTEM:KEEP_SCREEN:OVERLAP:ON", "SYSTEM:KEEP_SCREEN:WINDOW_FLAG:VERIFIED",
+                               "SYSTEM:CANCELLED_CALLER:LAN_CONSENT:STATE_AND_PREFS_VERIFIED",
+                               "SYSTEM:DELETE:TARGET_HISTORY:FAVORITES_PRESERVED", "SYSTEM:LANGUAGE:SSH_CHANNEL:VERIFIED",
+                               "SYSTEM:IPERF_TARGET:STORED_NOT_FORM:UI_VERIFIED",
+                               "SYSTEM:CANCELLED_CALLER:IPERF_TARGET:STATE_AND_STORE_VERIFIED"):
+                    self.assertIn(marker, markers)
+                output = (
+                    "\n".join(markers)
+                    + "\nINSTRUMENTATION_RESULT: netkit.result=PASS"
+                    + "\nINSTRUMENTATION_RESULT: netkit.phase=system-settings"
+                    + f"\nINSTRUMENTATION_RESULT: netkit.runId={RUN_ID}"
+                    + "\nINSTRUMENTATION_CODE: -1\n"
+                )
+                args = parse_args(["--adb", ADB, "--serial", "emulator-5556", "--phase", "system-settings",
+                                   "--language", language, "--run-id", RUN_ID,
+                                   "--output-dir", str(Path(temporary) / "run"), "--git-sha", "a" * 40])
+                client = Mock(returncode=0)
+                client.communicate.return_value = (output, "")
+                with patch("run_m1_checks.subprocess.Popen", return_value=client) as launch:
+                    result = Runner(**vars(args)).run()
+                self.assertTrue(result.passed, result.reason)
+                self.assertEqual(launch.call_args.args[0][-4:-1], ["-e", "language", language])
+                mismatch = parse_output(output, phase="system-settings", run_id=RUN_ID, exit_code=0, language=other)
+                self.assertFalse(mismatch.passed)
+                for marker in ("SYSTEM:KEEP_SCREEN:RELEASED:OFF", "SYSTEM:LANGUAGE:UI_SWITCH:PASS", "PHASE:system-settings:PASS"):
+                    partial = output.replace(marker, "")
+                    self.assertFalse(parse_output(partial, phase="system-settings", run_id=RUN_ID, exit_code=0,
+                                                  language=language).passed)
+        with self.assertRaises(ValueError):
+            build_command(ADB, "emulator-5556", "system-settings", RUN_ID, "de")
+    def test_accessibility_collects_png_files_and_rejects_truncation(self) -> None:
+        png = b"\x89PNG\r\n\x1a\n" + bytes.fromhex("0000000049454e44ae426082")
+        for payload, complete in ((png, True), (png[:-4], False)):
+            with self.subTest(complete=complete), tempfile.TemporaryDirectory() as temporary:
+                dest = Path(temporary) / "run"
+                runner = Runner(adb=ADB, serial="emulator-5556", phase="accessibility", run_id=RUN_ID, output_dir=str(dest))
+                client = Mock(returncode=0)
+                client.communicate.return_value = (passing_output("accessibility"), "")
+                with patch("run_m1_checks.subprocess.Popen", return_value=client), patch.object(runner, "_adb", return_value=payload) as fetch:
+                    result = runner.run()
+                self.assertEqual(result.passed, complete, result.reason)
+                if complete:
+                    files = list(dest.glob("*.png"))
+                    self.assertEqual(len(files), 12)
+                    for path in files:
+                        fetch.assert_any_call(["exec-out", "run-as", "cz.netkit.app", "cat",
+                                               f"files/m1-data/{RUN_ID}/m1-evidence/{path.name}"])
+                        self.assertEqual(path.read_bytes(), payload)
+                else:
+                    self.assertIn("Incomplete screenshot", result.reason)
 
     def test_runner_issues_one_scoped_command_and_writes_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -272,6 +511,154 @@ class RunnerTests(unittest.TestCase):
                        output_dir=temporary)
 
 
+class WifiExtensionsPhaseTests(unittest.TestCase):
+    """Zadání 38: the wifi-extensions phase needs every UI marker and both SAF file read-backs."""
+
+    def test_wifi_extensions_requires_saf_and_ui_markers(self) -> None:
+        args = parse_args(["--adb", ADB, "--serial", "emulator-5556", "--phase", "wifi-extensions",
+                           "--run-id", RUN_ID, "--output-dir", "unused", "--git-sha", "a" * 40])
+        self.assertEqual(args.phase, "wifi-extensions")
+        command = build_command(ADB, "emulator-5556", "wifi-extensions", RUN_ID)
+        self.assertEqual(command[1:3], ["-s", "emulator-5556"])
+        self.assertNotIn("language", command)
+        output = passing_output("wifi-extensions")
+        self.assertTrue(parse_output(output, phase="wifi-extensions", run_id=RUN_ID, exit_code=0).passed)
+        for marker in ("WIFI:EXPORT:CSV:SAF_FILE_VERIFIED", "WIFI:EXPORT:JSON:SAF_FILE_VERIFIED", "WIFI:PIN:ORDER:UI_VERIFIED",
+                       "WIFI:ESS_GROUPS:UI_VERIFIED", "WIFI:WALK:SUMMARY:UI_VERIFIED", "WIFI:PIN:MISSING_UNPIN:UI_VERIFIED",
+                       "PHASE:wifi-extensions:PASS"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, PHASE_MARKERS["wifi-extensions"])
+                partial = output.replace(marker + "\n", "\n")
+                result = parse_output(partial, phase="wifi-extensions", run_id=RUN_ID, exit_code=0)
+                self.assertFalse(result.passed)
+                self.assertIn(marker, result.missing_markers)
+
+
+class ToolsTargetsPhaseTests(unittest.TestCase):
+    """Zadání 48: tools-targets needs every CS/EN marker and all eight screenshots."""
+
+    def test_markers_and_screenshots_are_required(self) -> None:
+        command = build_command(ADB, "emulator-5556", "tools-targets", RUN_ID)
+        self.assertEqual(command[1:3], ["-s", "emulator-5556"])
+        self.assertNotIn("language", command)
+        output = passing_output("tools-targets")
+        self.assertTrue(parse_output(output, phase="tools-targets", run_id=RUN_ID, exit_code=0).passed)
+        required = required_markers("tools-targets", RUN_ID)
+        for language in ("cs", "en"):
+            for name in ("tools-targets-menu", "tools-targets-star", "tools-tcp-ping", "tools-mac"):
+                self.assertIn(f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/{name}-{language}.png", required)
+        for marker in ("TARGETS:MENU_FILTERED:en:UI_VERIFIED", "TARGETS:CLEAR_KEEPS_FAVORITES:cs:PASS",
+                       "TCP_PING:LOOPBACK:cs:sent=4;received=4;rtt=", "TCP_PING:REFUSED_IS_LOSS:PASS",
+                       "TCP_PING:ONE_CONNECTION_AT_A_TIME:PASS:max=", "MAC_VENDOR:TABLE:PASS", "MAC_VENDOR:en:UI_VERIFIED", "MAC_VENDOR:EXPORT_ERROR_VISIBLE:cs:PASS",
+                       f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/tools-mac-en.png", "PHASE:tools-targets:PASS"):
+            with self.subTest(marker=marker):
+                partial = "\n".join(line for line in output.splitlines() if not line.startswith(marker))
+                result = parse_output(partial, phase="tools-targets", run_id=RUN_ID, exit_code=0)
+                self.assertFalse(result.passed)
+                self.assertIn(marker, result.missing_markers)
+
+    def test_three_lost_samples_do_not_pass_as_four_replies(self) -> None:
+        output = passing_output("tools-targets").replace("TCP_PING:LOOPBACK:en:sent=4;received=4;rtt=",
+                                                         "TCP_PING:LOOPBACK:en:sent=4;received=1;rtt=")
+        result = parse_output(output, phase="tools-targets", run_id=RUN_ID, exit_code=0)
+        self.assertFalse(result.passed)
+
+
+class NetStatusWidgetPhaseTests(unittest.TestCase):
+    """Zadání 37: the netstatus-widget phase needs both positive controls, every refresh check and all drawings."""
+
+    def test_netstatus_widget_requires_controls_refresh_and_renders(self) -> None:
+        args = parse_args(["--adb", ADB, "--serial", "emulator-5556", "--phase", "netstatus-widget",
+                           "--run-id", RUN_ID, "--output-dir", "unused", "--git-sha", "a" * 40])
+        self.assertEqual(args.phase, "netstatus-widget")
+        command = build_command(ADB, "emulator-5556", "netstatus-widget", RUN_ID)
+        self.assertEqual(command[1:3], ["-s", "emulator-5556"])
+        output = passing_output("netstatus-widget")
+        self.assertTrue(parse_output(output, phase="netstatus-widget", run_id=RUN_ID, exit_code=0).passed)
+        for marker in ("NETSTATUS:LOCATION_CONTROL_NOTED:PASS", "NETSTATUS:REFRESH_NO_LOCATION_OP:PASS",
+                       "NETSTATUS:TRAFFIC_CONTROL_COUNTED:PASS", "NETSTATUS:REFRESH_NO_TRAFFIC:PASS",
+                       "NETSTATUS:REFRESH_UNDER_10S:PASS", "NETSTATUS:REFRESH_RADIO_UPDATED_SSID_KEPT:PASS",
+                       "NETSTATUS:RENDER:lockscreen-medium:PASS", "NETSTATUS:RENDER:stale-small:PASS",
+                       f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/netstatus-fresh-medium-ssid.png",
+                       "PHASE:netstatus-widget:PASS"):
+            with self.subTest(marker=marker):
+                partial = output.replace(marker + "\n", "\n")
+                result = parse_output(partial, phase="netstatus-widget", run_id=RUN_ID, exit_code=0)
+                self.assertFalse(result.passed)
+                self.assertIn(marker, result.missing_markers)
+
+
+class CellDetailPhaseTests(unittest.TestCase):
+    """Zadání 53: cell-detail revokes the permissions first and needs every marker and screenshot."""
+
+    def setUp(self) -> None:
+        identity = {"serial": "emulator-5556", "git_sha": "a" * 40,
+                    "packages": {"cz.netkit.app": {"sha256": "b" * 64}}}
+        patcher = patch.object(Runner, "collect_build_identity", return_value=identity)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_markers_and_screenshots_are_required(self) -> None:
+        output = passing_output("cell-detail").replace("CELL:DETAIL:LTE:band=", "CELL:DETAIL:LTE:band=3:earfcn=1300:pci=1:neighbors=0")
+        self.assertTrue(parse_output(output, phase="cell-detail", run_id=RUN_ID, exit_code=0).passed)
+        required = required_markers("cell-detail", RUN_ID)
+        for name in ("cell-detail-permission-cs", "cell-detail-cs", "cell-detail-en"):
+            self.assertIn(f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/{name}.png", required)
+        for marker in ("CELL:DETAIL:NO_REQUEST_WITHOUT_PERMISSION:PASS", "CELL:DETAIL:PERMISSION:UI_VERIFIED",
+                       "CELL:DETAIL:LTE:band=", "CELL:DETAIL:LTE:cs:UI_VERIFIED", "CELL:DETAIL:LTE:en:UI_VERIFIED",
+                       "CELL:DETAIL:FORGET_ON_COLLAPSE:PASS", f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/cell-detail-en.png"):
+            with self.subTest(marker=marker):
+                partial = "\n".join(line for line in output.splitlines() if not line.startswith(marker))
+                result = parse_output(partial, phase="cell-detail", run_id=RUN_ID, exit_code=0)
+                self.assertFalse(result.passed)
+                self.assertIn(marker, result.missing_markers)
+
+    def test_only_cell_detail_prepares_revokes(self) -> None:
+        self.assertEqual(prepare_commands("cell-detail"), [
+            ["shell", "pm", "revoke", "cz.netkit.app", "android.permission.READ_PHONE_STATE"],
+            ["shell", "pm", "revoke", "cz.netkit.app", "android.permission.ACCESS_FINE_LOCATION"],
+            ["shell", "pm", "revoke", "cz.netkit.app", "android.permission.ACCESS_COARSE_LOCATION"],
+        ])
+        for phase in PHASE_MARKERS:
+            if phase != "cell-detail":
+                with self.subTest(phase=phase):
+                    self.assertEqual(prepare_commands(phase), [])
+
+    def test_runner_revokes_on_the_explicit_emulator_before_instrumentation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            runner = Runner(adb=ADB, serial="emulator-5556", phase="cell-detail", run_id=RUN_ID,
+                            output_dir=str(Path(temporary) / "run"))
+            output = passing_output("cell-detail").replace("CELL:DETAIL:LTE:band=", "CELL:DETAIL:LTE:band=3")
+            client = Mock(returncode=0)
+            client.communicate.return_value = (output, "")
+            order: list[str] = []
+            revoke = subprocess.CompletedProcess([], 0, b"", b"")
+            def run(command, **_kwargs):
+                order.append("revoke:" + command[-1])
+                return revoke
+            def popen(command, **_kwargs):
+                order.append("instrument")
+                return client
+            with patch("run_m1_checks.subprocess.run", side_effect=run) as execute, \
+                    patch("run_m1_checks.subprocess.Popen", side_effect=popen):
+                result = runner.run()
+            self.assertTrue(result.passed, result.reason)
+            self.assertEqual(order, ["revoke:android.permission.READ_PHONE_STATE", "revoke:android.permission.ACCESS_FINE_LOCATION",
+                                     "revoke:android.permission.ACCESS_COARSE_LOCATION", "instrument"])
+            for call in execute.call_args_list:
+                self.assertEqual(call.args[0][:3], [ADB, "-s", "emulator-5556"])
+
+    def test_failed_revoke_stops_before_instrumentation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            runner = Runner(adb=ADB, serial="emulator-5556", phase="cell-detail", run_id=RUN_ID,
+                            output_dir=str(Path(temporary) / "run"))
+            with patch("run_m1_checks.subprocess.run", return_value=subprocess.CompletedProcess([], 1, b"", b"")), \
+                    patch("run_m1_checks.subprocess.Popen") as launch:
+                result = runner.run()
+            self.assertFalse(result.passed)
+            launch.assert_not_called()
+
+
 class ProvisionRepeatTests(unittest.TestCase):
     def test_each_lifecycle_repeat_owns_a_new_bounded_fixture_and_log(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -311,6 +698,27 @@ class ProvisionRepeatTests(unittest.TestCase):
                              [f"fixture-ssh-lifecycle-{number}.log" for number in range(1, 4)])
             summaries = [json.loads(path.read_text()) for path in provisioner.state.glob("ssh-lifecycle-*/summary.json")]
             self.assertEqual(len({summary["fixture_cross_check"]["log"] for summary in summaries}), 3)
+
+
+class ShareResultsPhaseTests(unittest.TestCase):
+    """Zadání 47: share-results needs every marker and all eight CS/EN screenshots."""
+
+    def test_markers_and_screenshots_are_required(self) -> None:
+        output = passing_output("share-results")
+        self.assertTrue(parse_output(output, phase="share-results", run_id=RUN_ID, exit_code=0).passed)
+        required = required_markers("share-results", RUN_ID)
+        for language in ("cs", "en"):
+            for kind in ("copy", "report", "devices", "speed"):
+                self.assertIn(f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/share-{kind}-{language}.png", required)
+        for marker in ("SHARE:COPY:BSSID_SENSITIVE:PASS", "SHARE:REPORT:DEFAULTS_OFF:PASS", "SHARE:REPORT:SAF_JSON:PASS",
+                       "SHARE:DEVICES:CSV:SAF_FILE_VERIFIED:rows=", "SHARE:SPEED:en:UI_VERIFIED",
+                       f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/share-report-en.png"):
+            with self.subTest(marker=marker):
+                partial = "\n".join(line for line in output.splitlines() if not line.startswith(marker))
+                result = parse_output(partial, phase="share-results", run_id=RUN_ID, exit_code=0)
+                self.assertFalse(result.passed)
+                self.assertIn(marker, result.missing_markers)
+        self.assertEqual(prepare_commands("share-results"), [])
 
 
 if __name__ == "__main__":

@@ -29,9 +29,8 @@ suspend fun sshProfilesV2Evidence(test: Instrumentation, app: M1TestApplication,
         SshProfile("a", "Alpha", "192.0.2.1", username = "tester", authentication = SshAuthentication.KEY),
         SshProfile("b", "Beta", "192.0.2.2", username = "tester", authentication = SshAuthentication.KEY, keyRef = "absent"),
         SshProfile("c", "Gamma", "192.0.2.3", username = "tester", authentication = SshAuthentication.KEY, keyRef = "metadata-only"))
-    val seedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    try { SshStore(app, seedScope).update { SshData(profiles = profiles, keys = listOf(SshKeyInfo("metadata-only", "Other key", "public-fixture"))) } }
-    finally { seedScope.coroutineContext[Job]!!.cancelAndJoin() }
+    // The app-wide store: a second DataStore over the same file would fail (zadání 36 §2.8).
+    app.sshStore.update { SshData(profiles = profiles, keys = listOf(SshKeyInfo("metadata-only", "Other key", "public-fixture"))) }
     val ui = SshEvidenceUi(test)
     fun start() = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -44,7 +43,19 @@ suspend fun sshProfilesV2Evidence(test: Instrumentation, app: M1TestApplication,
         withTimeout(8000) { model.state.first { it.loaded } }
         ui.clickTag("tab_ssh")
         check(!ui.await { it.viewIdResourceName == "ssh_up_a" }.isEnabled)
+        withTimeout(5_000) {
+            while (ui.all().none { it.viewIdResourceName == "ssh_down_c" && it.isVisibleToUser }) {
+                ui.all().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                delay(150)
+            }
+        }
         check(!ui.await { it.viewIdResourceName == "ssh_down_c" }.isEnabled)
+        withTimeout(5_000) {
+            while (ui.all().none { it.viewIdResourceName == "ssh_down_a" && it.isVisibleToUser }) {
+                ui.all().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                delay(150)
+            }
+        }
         ui.clickTag("ssh_down_a")
         withTimeout(8000) { model.state.first { !it.busy && it.data.profiles.map { p -> p.id } == listOf("b", "a", "c") } }
         screenshot("ssh-profile-order.png")

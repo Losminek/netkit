@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Zadání 44: usb-serial-for-android 3.12.0 is vendored byte-identical to upstream (provenance in
+         docs/zavislosti.md); its API-level checks target a lower minSdk than NetKit's. Not edited here. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/java/com/hoho/android/usbserial/**" />
+    </issue>
+</lint>

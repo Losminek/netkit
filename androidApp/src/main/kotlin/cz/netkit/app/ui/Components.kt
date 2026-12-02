@@ -51,10 +51,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -69,6 +66,10 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -163,7 +164,7 @@ private val LightShadowInk = Color(0xFF0C2D41)
     Layout(
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(titleGap)) {
-                Text(title, style = style, color = colors.text)
+                Text(title, Modifier.semantics { heading() }, style = style, color = colors.text)
                 subtitle?.invoke()
             }
             if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically,
@@ -220,15 +221,48 @@ internal fun headerWords(title: String): List<String> = title.split(' ', '\n', '
     ) { Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(Spacing.cardGap), content = content) }
 }
 
-/** Card with a `panelTitle` heading, an optional muted [meta] text and trailing content. */
-@Composable fun SectionCard(title: String? = null, trailing: (@Composable RowScope.() -> Unit)? = null, meta: String? = null,
+/**
+ * One slice of a [Panel] whose rows are separate lazy list items: [first] rounds the top corners
+ * and adds the top padding, [last] the bottom ones. Consecutive slices without spacing between
+ * them look like one card (same surface, radius and light-theme shadow).
+ */
+@Composable fun PanelSegment(first: Boolean, last: Boolean, modifier: Modifier = Modifier, padding: Dp = Spacing.card,
     content: @Composable ColumnScope.() -> Unit) {
+    val colors = NetKitTheme.colors
+    val radius = 16.dp
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(
+        topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
+        bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp)
+    val surface = colors.surface
+    Surface(
+        modifier = modifier.fillMaxWidth()
+            .then(if (colors.isDark) Modifier else Modifier.shadow(1.dp, shape, clip = false, ambientColor = LightShadowInk, spotColor = LightShadowInk))
+            // The shadow of a flat top edge would draw a line across the seam; paint it over (inside this layer, above its shadow).
+            .then(if (first || colors.isDark) Modifier else Modifier.drawBehind {
+                val seam = 2.dp.toPx()
+                drawRect(surface, topLeft = androidx.compose.ui.geometry.Offset(0f, -seam), size = androidx.compose.ui.geometry.Size(size.width, seam + 1f))
+            }),
+        shape = shape, color = colors.surface, contentColor = colors.text,
+    ) {
+        Column(Modifier.padding(start = padding, end = padding, top = if (first) padding else 0.dp, bottom = if (last) padding else 0.dp),
+            content = content)
+    }
+}
+
+/**
+ * Card with a `panelTitle` heading, an optional muted [meta] text and trailing content.
+ * [metaModifier] styles only the meta text (zadání 49, TalkBack live region), not the card, hence its name and position.
+ */
+@android.annotation.SuppressLint("ModifierParameter")
+@Composable fun SectionCard(title: String? = null, trailing: (@Composable RowScope.() -> Unit)? = null, meta: String? = null,
+    metaModifier: Modifier = Modifier, heading: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val colors = NetKitTheme.colors
     Panel {
         if (title != null || trailing != null || meta != null) Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            Text(title.orEmpty(), Modifier.weight(1f), style = NetKitType.panelTitle, color = colors.text)
-            meta?.let { Text(it, style = NetKitType.label, color = colors.muted, maxLines = 1) }
+            if (!title.isNullOrBlank()) Text(title, Modifier.weight(1f).then(if (heading) Modifier.semantics { heading() } else Modifier), style = NetKitType.panelTitle, color = colors.text)
+            else Spacer(Modifier.weight(1f))
+            meta?.let { Text(it, metaModifier, style = NetKitType.label, color = colors.muted, maxLines = 1) }
             trailing?.invoke(this)
         }
         content()
@@ -258,7 +292,7 @@ internal fun headerWords(title: String): List<String> = title.split(' ', '\n', '
     Row(Modifier.fillMaxWidth().clip(NetKitShape.nested).background(tone.fill).padding(horizontal = 14.dp, vertical = Spacing.medium),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.padding(top = 6.dp).size(7.dp).clip(CircleShape).background(tone.foreground))
-        Text(text, Modifier.weight(1f), style = NetKitType.body, color = NetKitTheme.colors.text)
+        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = NetKitType.body, color = NetKitTheme.colors.text)
     }
 }
 
@@ -303,10 +337,6 @@ internal fun headerWords(title: String): List<String> = title.split(' ', '\n', '
     }
 }
 
-/** Pre-M3 name of [Tag]; same look. */
-@Composable fun StatusChip(text: String, tone: Tone = Tone.NEUTRAL, dot: Boolean = false, modifier: Modifier = Modifier) =
-    Tag(text, tone, dot, modifier)
-
 /** Accent pill "živě · 1 s" with a pulsing dot (stops when paused or with animations off). */
 @Composable fun LiveBadge(text: String, modifier: Modifier = Modifier) {
     val colors = NetKitTheme.colors
@@ -314,17 +344,6 @@ internal fun headerWords(title: String): List<String> = title.split(' ', '\n', '
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(Modifier.size(7.dp).pulse(colors.accent).clip(CircleShape).background(colors.accent))
         Text(text, style = NetKitType.label.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1, softWrap = false)
-    }
-}
-
-/** Label + value (`value`, tabular) + optional muted unit. [filled] draws the `surface2` tile. */
-@Composable fun MetricTile(label: String, value: String, unit: String? = null, tone: Tone = Tone.NEUTRAL, modifier: Modifier = Modifier,
-    filled: Boolean = false) {
-    val colors = NetKitTheme.colors
-    Column(modifier.then(if (filled) Modifier.clip(NetKitShape.nested).background(colors.surface2).padding(horizontal = 12.dp, vertical = 10.dp) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Eyebrow(label)
-        ValueWithUnit(value, unit, NetKitType.value, if (tone == Tone.NEUTRAL) colors.text else colors.tone(tone).foreground)
     }
 }
 
@@ -442,7 +461,7 @@ data class KeyValue(val label: String, val value: String, val tone: Tone = Tone.
 /**
  * Segmented control: `surface2` track (radius 12, padding 4) with a sliding `surface` indicator
  * (radius 9) that animates to the measured bounds of the selected item with the `base` token.
- * Items are at least 38 dp high and share the width equally; [testTags] go on the items.
+ * Items are at least 48 dp high and share the width equally; [testTags] go on the items.
  */
 @Composable fun SegmentedTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
     testTags: List<String>? = null) {
@@ -479,7 +498,7 @@ data class KeyValue(val label: String, val value: String, val tone: Tone = Tone.
             options.forEachIndexed { index, label ->
                 val on = index == selected
                 val ink by animateColorAsState(if (on) colors.text else colors.muted, rememberNetKitTween(MotionToken.FAST), label = "segment-ink")
-                Box(Modifier.weight(1f).heightIn(min = 38.dp)
+                Box(Modifier.weight(1f).heightIn(min = 48.dp)
                     .onPlaced { val b = it.positionInParent().x to it.size.width.toFloat(); if (bounds[index] != b) bounds[index] = b }
                     .then(testTags?.getOrNull(index)?.let { Modifier.testTag(it) } ?: Modifier)
                     .clip(thumbShape)
@@ -586,7 +605,9 @@ private val PickerPadding = 11.dp
 /** One tile of [StatTiles]; [weight] is the share of the row width (Signal: 1 / 1.45 / 1.45). */
 @Immutable
 data class StatTile(val label: String, val value: String, val unit: String? = null, val weight: Float = 1f,
-    val monospace: Boolean = false, val tone: Tone = Tone.NEUTRAL)
+    val monospace: Boolean = false, val tone: Tone = Tone.NEUTRAL,
+    /** Zadání 47: a long press copies this value (null = no copy action). */
+    val copyValue: String? = null, val testTag: String? = null)
 
 /**
  * Value tiles on `surface2`, gap 8, widths by [StatTile.weight]. A value is never ellipsized:
@@ -597,7 +618,9 @@ data class StatTile(val label: String, val value: String, val unit: String? = nu
     Layout(
         content = {
             tiles.forEach { tile ->
-                Column(Modifier.clip(NetKitShape.nested).background(colors.surface2).padding(horizontal = 12.dp, vertical = 10.dp),
+                Column(Modifier.clip(NetKitShape.nested).copyOnLongPress(tile.copyValue)
+                    .then(if (tile.testTag != null) Modifier.testTag(tile.testTag) else Modifier)
+                    .background(colors.surface2).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Eyebrow(tile.label)
                     ValueWithUnit(tile.value, tile.unit, if (tile.monospace) NetKitType.addressFor(NetKitType.value).copy(fontSize = 14.5.sp)
@@ -792,64 +815,6 @@ internal fun gaugeFraction(dbm: Double?, range: ClosedFloatingPointRange<Float>)
             textAlign = TextAlign.Center, maxLines = 2) }
     }
 }
-
-data class ChartSeries(val values: List<Float?>, val color: Color)
-
-/**
- * Live line chart with area fill and a faint grid. Values are clamped to [range]; `null`
- * breaks the line (lost sample). Y ticks are labelled on the right like WiFiman's charts.
- * All series share the x step: [capacity] slots, newest sample at the right edge.
- */
-@Composable fun LiveLineChart(
-    series: List<ChartSeries>, range: ClosedFloatingPointRange<Float>, ticks: List<Float>, unit: String,
-    capacity: Int, description: String, modifier: Modifier = Modifier, height: Dp = 180.dp,
-) {
-    val colors = NetKitTheme.colors
-    val span = (range.endInclusive - range.start).takeIf { it > 0f } ?: 1f
-    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.weight(1f).height(height)) {
-            fun y(v: Float) = size.height - ((v.coerceIn(range.start, range.endInclusive) - range.start) / span) * size.height
-            ticks.forEach { t -> drawLine(colors.borderSoft, Offset(0f, y(t)), Offset(size.width, y(t)), 1.dp.toPx()) }
-            for (i in 1..3) {
-                val x = size.width * i / 4f
-                drawLine(colors.borderSoft, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f)))
-            }
-            val step = size.width / (capacity - 1).coerceAtLeast(1)
-            series.forEach { s ->
-                val offset = capacity - s.values.size
-                var line = Path(); var area = Path(); var open = false; var startX = 0f; var lastX = 0f
-                fun flush() {
-                    if (!open) return
-                    area.lineTo(lastX, size.height); area.lineTo(startX, size.height); area.close()
-                    drawPath(area, Brush.verticalGradient(listOf(s.color.copy(alpha = .26f), s.color.copy(alpha = 0f))))
-                    drawPath(line, s.color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-                    line = Path(); area = Path(); open = false
-                }
-                s.values.forEachIndexed { i, v ->
-                    val x = (offset + i) * step
-                    if (v == null) { flush(); return@forEachIndexed }
-                    if (!open) { line.moveTo(x, y(v)); area.moveTo(x, y(v)); startX = x; open = true }
-                    else { line.lineTo(x, y(v)); area.lineTo(x, y(v)) }
-                    lastX = x
-                }
-                flush()
-                s.values.lastOrNull()?.let { v -> drawCircle(s.color, 3.5.dp.toPx(), Offset((capacity - 1) * step, y(v))) }
-            }
-        }
-        Box(Modifier.width(34.dp).height(height)) {
-            ticks.forEach { t ->
-                val fraction = 1f - (t - range.start) / span
-                Text(formatTick(t), Modifier.align(Alignment.TopEnd).padding(top = (height * fraction - 8.dp).coerceIn(0.dp, height - 16.dp)),
-                    style = NetKitType.valueSmall, color = colors.dim)
-            }
-        }
-    }
-    // Unit sits under the tick column so it never collides with the lowest tick label.
-    Text(unit, Modifier.align(Alignment.End), style = NetKitType.valueSmall, color = colors.dim)
-    }
-}
-private fun formatTick(value: Float) = if (value == value.toInt().toFloat()) value.toInt().toString() else "%.1f".format(value)
 
 /** Thin proportional bar (hop latency, utilization); the fill animates with the `base` token. */
 @Composable fun ValueBar(fraction: Float, tone: Tone = Tone.ACCENT, modifier: Modifier = Modifier) {

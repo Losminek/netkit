@@ -22,7 +22,6 @@
     <string name="wifi_occupancy_title">Obsazení kanálů</string>
     <string name="wifi_occupancy_band">%1$s · nalezeno AP: %2$d</string>
     <string name="wifi_history_title">Historie RSSI · měření: %1$d</string>
-    <string name="wifi_history_values">%1$s dBm</string>
     <string name="wifi_recommendations_title">Doporučení kanálu</string>
     <string name="wifi_band_24">2,4 GHz</string>
     <string name="wifi_band_5">5 GHz</string>
@@ -45,8 +44,8 @@
     <string name="wifi_channel_health_title">Zdraví kanálů</string>
     <string name="wifi_health_excellent">Výborný</string>
     <string name="wifi_health_good">Dobrý</string>
-    <string name="wifi_health_fair">Průměrný</string>
-    <string name="wifi_health_poor">Špatný</string>
+    <string name="wifi_health_fair">Slabší</string>
+    <string name="wifi_health_poor">Slabý</string>
     <string name="wifi_health_channel">Kanál %1$d · %2$s</string>
     <string name="wifi_health_pressure">%1$s dBm</string>
     <string name="wifi_health_pressure_none">žádný</string>
@@ -63,9 +62,9 @@
     <string name="wifi_live_issue_no_gateway">Wi-Fi síť nemá výchozí bránu IPv4; latenci k bráně nelze měřit.</string>
     <string name="wifi_live_issue_traffic_stats">Zařízení neposkytuje čítače přenesených dat; propustnost nelze zobrazit.</string>
     <string name="wifi_live_issue_monitor">Údaje o Wi-Fi spojení nejsou dostupné.</string>
-    <string name="wifi_live_quality_excellent">Vynikající</string>
+    <string name="wifi_live_quality_excellent">Výborný</string>
     <string name="wifi_live_quality_good">Dobrý</string>
-    <string name="wifi_live_quality_fair">Uspokojivý</string>
+    <string name="wifi_live_quality_fair">Slabší</string>
     <string name="wifi_live_quality_poor">Slabý</string>
     <string name="wifi_live_quality_unknown">Neznámý</string>
     <string name="wifi_live_probe_idle">Čekám na první měření…</string>
@@ -78,7 +77,11 @@
     <string name="wifi_live_dns_rcode">DNS vrátil chybu (RCODE %1$d)</string>
     <string name="wifi_live_target_invalid">Zadejte číselnou adresu IPv4, například 1.1.1.1.</string>
     <string name="wifi_live_dns_name_invalid">Zadejte platné doménové jméno, například one.one.one.one.</string>
-    <string name="wifi_scan_remaining">Zbývá %1$d ze 4</string>
+    <plurals name="wifi_scan_remaining">
+        <item quantity="one">Zbývá %1$d ze %2$d</item>
+        <item quantity="few">Zbývají %1$d ze %2$d</item>
+        <item quantity="other">Zbývá %1$d ze %2$d</item>
+    </plurals>
     <string name="wifi_scan_wait_estimate">Další sken asi za %1$d s</string>
     <string name="wifi_scan_limit_help">Sken nebyl potvrzen. Android omezuje četnost skenů (obvykle 4 za 2 minuty). Omezení lze vypnout v Možnostech pro vývojáře → Omezení vyhledávání Wi-Fi. Jde o systémové nastavení telefonu, které NetKit nemění.</string>
     <string name="wifi_scan_enable_developer">Pokud Možnosti pro vývojáře nejsou dostupné, otevřou se informace o telefonu. Zapnete je 7× klepnutím na číslo sestavení.</string>

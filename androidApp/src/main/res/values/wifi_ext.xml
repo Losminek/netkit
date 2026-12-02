@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 38: připnutí AP, skupiny ESS, export skenu, záznam obchůzky, regionální rastr. -->
+<resources>
+    <!-- Připnutí do spektra -->
+    <string name="wifi_pin_action">Připnout do grafu</string>
+    <string name="wifi_pinned_tag">připnuto</string>
+    <string name="wifi_pin_limit">Připnout lze nejvýš %1$d AP. Nejdřív jiný odepněte.</string>
+    <string name="wifi_pin_done">Připnuto do grafu</string>
+    <string name="wifi_unpin_done">Odepnuto z grafu</string>
+    <string name="wifi_pin_long_press">Připnout nebo odepnout v grafu</string>
+    <string name="wifi_pin_missing">%1$s · nenalezen v posledním skenu</string>
+    <string name="wifi_unpin">Odepnout</string>
+    <string name="wifi_unpin_named">Odepnout %1$s</string>
+    <string name="wifi_pin_note">Graf ukáže připojené AP, připnuté AP a pak nejsilnější. Připnutí platí podle BSSID i po novém skenu, do zavření aplikace.</string>
+    <!-- Skupiny podle SSID -->
+    <string name="wifi_group_by_ssid">Seskupit podle SSID</string>
+    <string name="wifi_grouped_meta">Seskupeno podle SSID · všechna pásma</string>
+    <string name="wifi_group_ap_count">%1$d AP</string>
+    <string name="wifi_group_channels">k. %1$s</string>
+    <string name="wifi_group_expand">Zobrazit AP této sítě</string>
+    <!-- Export skenu -->
+    <string name="wifi_export_action">Exportovat sken</string>
+    <string name="wifi_export_title">Export skenu Wi-Fi</string>
+    <string name="wifi_export_warning">Soubor obsahuje identifikátory sítí v okolí (SSID, BSSID, výrobce). Uložte ho jen do důvěryhodného úložiště a sdílejte uváženě.</string>
+    <string name="wifi_export_note">Exportuje se celý poslední sken ve všech pásmech bez ohledu na filtr. Soubor zůstane jen tam, kam ho uložíte.</string>
+    <string name="wifi_export_confirm">Vybrat soubor…</string>
+    <string name="wifi_export_cancel">Zrušit</string>
+    <string name="wifi_export_saved">Export byl uložen.</string>
+    <string name="wifi_export_failed">Export se nepodařilo uložit. Vyberte soubor znovu.</string>
+    <!-- Záznam obchůzky (Přehled) -->
+    <string name="walk_title">Záznam obchůzky</string>
+    <string name="walk_intro">Projděte prostor s telefonem: každou sekundu se zapíše signál, AP (BSSID), kanál, rychlost linky a ping brány, k tomu roamingy a změny kanálu. Data zůstávají jen v paměti, dokud je neexportujete.</string>
+    <string name="walk_precision">Přesnost je 1 s, délku handoveru z toho přesně určit nedá.</string>
+    <string name="walk_limits">Nejvýš %1$s h nebo %2$s vzorků. Při odchodu z Přehledu nebo z aplikace se záznam zastaví, na pozadí neběží.</string>
+    <string name="walk_start">Spustit záznam</string>
+    <string name="walk_stop">Zastavit</string>
+    <string name="walk_mark">Značka</string>
+    <string name="walk_mark_title">Značka místa</string>
+    <string name="walk_mark_hint">Např. kuchyň, 2. patro</string>
+    <string name="walk_mark_add">Přidat</string>
+    <string name="walk_mark_added">Značka přidána.</string>
+    <string name="walk_mark_empty">Napište text značky.</string>
+    <plurals name="walk_recording">
+        <item quantity="one">Nahrávám · %1$s · %2$d vzorek</item>
+        <item quantity="few">Nahrávám · %1$s · %2$d vzorky</item>
+        <item quantity="many">Nahrávám · %1$s · %2$d vzorku</item>
+        <item quantity="other">Nahrávám · %1$s · %2$d vzorků</item>
+    </plurals>
+    <string name="walk_summary_duration">Délka</string>
+    <string name="walk_summary_samples">Vzorky</string>
+    <string name="walk_summary_roamings">Roamingy</string>
+    <string name="walk_summary_channel_changes">Změny kanálu</string>
+    <string name="walk_summary_min_rssi">Nejslabší signál</string>
+    <string name="walk_summary_ping_loss">Ztracené pingy brány</string>
+    <string name="walk_summary_ping_loss_value">%1$d z %2$d</string>
+    <string name="walk_summary_marks">Značky</string>
+    <string name="walk_stopped_user">Záznam je ukončený.</string>
+    <string name="walk_stopped_paused">Záznam se zastavil při odchodu z Přehledu nebo z aplikace.</string>
+    <string name="walk_stopped_limit">Záznam dosáhl limitu a zastavil se.</string>
+    <string name="walk_export">Exportovat</string>
+    <string name="walk_discard">Zahodit</string>
+    <string name="walk_new">Nový záznam</string>
+    <string name="walk_export_title">Export záznamu obchůzky</string>
+    <string name="walk_export_warning">Soubor obsahuje identifikátory vašich AP (BSSID) a vaše značky míst. Uložte ho jen do důvěryhodného úložiště.</string>
+    <string name="walk_export_note">CSV má jednu tabulku vzorků a událostí, souhrn je jen v JSON.</string>
+    <string name="walk_value_unknown">—</string>
+    <!-- Regionální rastr 2,4 GHz -->
+    <string name="wifi_region_raster">Region %1$s (%2$s): kanály 2,4 GHz %3$d–%4$d.</string>
+    <string name="wifi_region_dsss_only">Jen 802.11b: kanál %1$d.</string>
+    <string name="wifi_region_outside">Kanál %1$d v tomto regionu není povolen.</string>
+    <string name="wifi_region_note">Informativně podle kódu země mobilní sítě. Skóre a doporučení se nemění.</string>
+    <string name="wifi_region_eu">EU</string>
+    <string name="wifi_region_us">USA</string>
+    <string name="wifi_region_jp">Japonsko</string>
+</resources>

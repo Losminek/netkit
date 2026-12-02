@@ -68,11 +68,20 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.BuildConfig
+import cz.netkit.app.wifi.ExportDialog
+import cz.netkit.app.wifi.rememberExportLauncher
+import cz.netkit.shared.wifi.WalkStatus
 import cz.netkit.app.R
 import cz.netkit.app.net.netKindLabel
+import cz.netkit.app.cellular.CellDetailViewModel
+import cz.netkit.app.overview.CellDetailHost
 import cz.netkit.app.overview.CellularCompactCard
 import cz.netkit.app.overview.CellularHeroPanel
 import cz.netkit.app.overview.ConnectionPathCard
+import cz.netkit.app.overview.DiagnosticReportDialog
+import cz.netkit.app.overview.DiagnosticReportViewModel
+import cz.netkit.app.overview.rememberReportSaveLauncher
+import cz.netkit.app.ui.copyOnLongPress
 import cz.netkit.app.overview.cellQualityText
 import cz.netkit.app.overview.operatorText
 import cz.netkit.app.overview.ratText
@@ -80,6 +89,7 @@ import cz.netkit.app.overview.signed
 import cz.netkit.app.ui.Eyebrow
 import cz.netkit.app.ui.GaugeRange
 import cz.netkit.app.ui.InfoNote
+import cz.netkit.app.ui.KeepScreenOn
 import cz.netkit.app.ui.LiveBadge
 import cz.netkit.app.ui.MetricOption
 import cz.netkit.app.ui.MetricPicker
@@ -131,6 +141,10 @@ import cz.netkit.shared.wifi.LiveSeries
 import cz.netkit.shared.wifi.LiveTimeline
 import cz.netkit.shared.wifi.RoamingEvent
 import cz.netkit.shared.wifi.SignalQuality
+import cz.netkit.shared.wifi.MloBand
+import cz.netkit.shared.wifi.MloConnection
+import cz.netkit.shared.wifi.MloState
+import cz.netkit.shared.wifi.MloWidth
 import cz.netkit.shared.wifi.WifiBand
 import cz.netkit.shared.wifi.WifiSecurity
 import cz.netkit.shared.wifi.shortBssid
@@ -163,7 +177,8 @@ private enum class LiveMetric(val key: String) { SIGNAL("signal"), TRAFFIC("traf
  */
 @Composable
 fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, topCard: (@Composable () -> Unit)? = null,
-    onOpenAbout: (() -> Unit)? = null) {
+    onOpenAbout: (() -> Unit)? = null, onOpenSettings: (() -> Unit)? = null, cellDetailModel: CellDetailViewModel? = null,
+    onRdap: ((String) -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.setActive(true)
@@ -206,13 +221,37 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
     val metric = LiveMetric.entries[metricIndex.coerceIn(0, LiveMetric.entries.lastIndex)]
     val events = remember(mode, state.chartEvents, state.cellularChartEvents) { chartEventsFor(mode, state) }
     val requestPhone = { phoneLauncher.launch(Manifest.permission.READ_PHONE_STATE) }
+    // Zadání 53: expandable cell detail, requested only while an expanded detail is visible.
+    val cellDetailState = cellDetailModel?.state?.collectAsStateWithLifecycle()?.value
+    val cellDetail = if (cellDetailModel != null && cellDetailState != null) CellDetailHost(
+        state = cellDetailState, onShow = cellDetailModel::show, onHide = cellDetailModel::hide,
+        onRequestLocation = {
+            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        },
+        onRequestPhone = requestPhone,
+        onAppSettings = { openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },
+        locationBlocked = permissionBlocked, phoneDenied = phoneDenied,
+    ) else null
+    // Walk log export (zadání 38): launchers at screen scope, so a closing dialog keeps the SAF callback.
+    var walkExportOpen by rememberSaveable { mutableStateOf(false) }
+    val launchWalkExport = rememberExportLauncher(viewModel::saveWalkExport)
+    val showWalk = wifiMode || state.walk.status != WalkStatus.IDLE
+    // Zadání 46 §4: a running walk log keeps the display on.
+    KeepScreenOn(state.walk.status == WalkStatus.RECORDING)
+    // Zadání 47: diagnostic report; its ViewModel lives with the activity, the SAF launchers at screen scope.
+    val reportModel = remember(activity) {
+        (activity as? androidx.activity.ComponentActivity)?.let { androidx.lifecycle.ViewModelProvider(it)[DiagnosticReportViewModel::class.java] }
+    }
+    val reportState = reportModel?.state?.collectAsStateWithLifecycle()?.value
+    val launchReportSave = rememberReportSaveLauncher { uri -> reportModel?.save(uri) }
+    val openReport: (() -> Unit)? = reportModel?.let { model -> { model.open(state, viewModel.activeNetworkForReport()) } }
 
     LazyColumn(
         modifier.fillMaxSize().testTag("signal_screen"),
         contentPadding = PaddingValues(start = Spacing.normal, end = Spacing.normal, bottom = Spacing.normal),
         verticalArrangement = Arrangement.spacedBy(Spacing.normal),
     ) {
-        item(key = "header") { Header(state, mode, onOpenAbout) }
+        item(key = "header") { Header(state, mode, onOpenAbout, onOpenSettings, openReport) }
         // Update card (D14) right under the header; it is the only card the user can close.
         topCard?.let { card -> item(key = "update") { card() } }
         items(issues, key = { "issue_${it.name}" }) { issue ->
@@ -235,24 +274,31 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
         }
         item(key = "path") {
             ConnectionPathCard(state, mode, apDetail = apDetail(state.link), onRefresh = viewModel::refreshPublicIp,
-                onLookupChange = viewModel::setPublicIpLookup)
+                onLookupChange = viewModel::setPublicIpLookup, onRdap = onRdap)
         }
         when (mode) {
             OverviewMode.WIFI -> {
                 item(key = "hero") { HeroPanel(state) }
                 // A phone without any SIM on Wi-Fi: the mobile card would only say "Bez SIM".
                 if (state.hasTelephony && state.cellular?.noSim != true) item(key = "cellular") {
-                    CellularCompactCard(state, phoneDenied, requestPhone)
+                    CellularCompactCard(state, phoneDenied, requestPhone, cellDetail)
                 }
             }
-            OverviewMode.CELLULAR -> item(key = "cellular_hero") { CellularHeroPanel(state, phoneDenied, requestPhone) }
-            OverviewMode.ETHERNET -> if (state.hasTelephony) item(key = "cellular") { CellularCompactCard(state, phoneDenied, requestPhone) }
+            OverviewMode.CELLULAR -> item(key = "cellular_hero") { CellularHeroPanel(state, phoneDenied, requestPhone, cellDetail) }
+            OverviewMode.ETHERNET -> if (state.hasTelephony) item(key = "cellular") {
+                CellularCompactCard(state, phoneDenied, requestPhone, cellDetail)
+            }
             OverviewMode.NO_TELEPHONY -> item(key = "hero") { HeroPanel(state) }
         }
+        if (wifiMode) state.link?.mlo?.let { mlo -> item(key = "mlo") { MloCard(mlo) } }
         item(key = "chart") {
             ChartPanel(state, mode, metric, events, onSelect = { metricIndex = it.ordinal }, onExpand = { expanded = true })
         }
         item(key = "latency") { LatencyPanel(state, gatewayRow = wifiMode, onChangeTarget = { targetDialog = true }) }
+        if (showWalk) item(key = "walk") {
+            WalkCard(state.walk, onStart = viewModel::startWalk, onStop = viewModel::stopWalk, onMark = viewModel::markWalk,
+                onExport = { walkExportOpen = true }, onDiscard = viewModel::discardWalk)
+        }
         if (state.roamingEvents.isNotEmpty()) item(key = "roaming") { RoamingPanel(state.roamingEvents) }
         item(key = "note") {
             InfoNote(stringResource(R.string.wifi_signal_sources_summary), stringResource(R.string.wifi_signal_sources_detail))
@@ -267,6 +313,17 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
             capacity = LIVE_SERIES_DEFAULT_CAPACITY, sampleIntervalMs = state.sampleIntervalMs,
             events = events, onClose = { expanded = false }, slotTimes = state.timeline.slots,
         )
+    }
+    if (walkExportOpen) {
+        ExportDialog(stringResource(R.string.walk_export_title), stringResource(R.string.walk_export_warning),
+            stringResource(R.string.walk_export_note), onDismiss = { walkExportOpen = false }) { format ->
+            if (viewModel.prepareWalkExport(format) && !launchWalkExport(format, "netkit-walk")) viewModel.walkExportLaunchFailed()
+        }
+    }
+    if (reportModel != null && reportState?.open == true) {
+        DiagnosticReportDialog(reportState, onDismiss = reportModel::close) { format, text ->
+            if (reportModel.prepareSave(text) && !launchReportSave(format)) reportModel.saveLaunchFailed()
+        }
     }
     if (targetDialog) {
         TargetDialog(
@@ -296,7 +353,8 @@ private val NON_WIFI_HIDDEN_ISSUES = setOf(WifiLiveIssue.NO_WIFI, WifiLiveIssue.
  * or operator, when known), no network "Bez připojení".
  */
 @Composable
-private fun Header(state: WifiLiveState, mode: OverviewMode, onOpenAbout: (() -> Unit)?) {
+private fun Header(state: WifiLiveState, mode: OverviewMode, onOpenAbout: (() -> Unit)?, onOpenSettings: (() -> Unit)?,
+    onReport: (() -> Unit)? = null) {
     val link = state.link
     val kind = state.network?.kind
     val wifiDetail = link?.let {
@@ -337,13 +395,16 @@ private fun Header(state: WifiLiveState, mode: OverviewMode, onOpenAbout: (() ->
     ScreenHeader(title, subtitle, trailing = {
         if (state.running) LiveBadge(stringResource(R.string.wifi_signal_live, (state.sampleIntervalMs / 1_000L).toInt().coerceAtLeast(1)))
         else Tag(stringResource(R.string.wifi_signal_paused))
-        onOpenAbout?.let { HeaderMenu(it) }
+        if (onOpenAbout != null || onOpenSettings != null || onReport != null) HeaderMenu(onOpenAbout, onOpenSettings, onReport)
     })
 }
 
-/** The one header action of Přehled: a menu with "O aplikaci" (zadání 21); no extra tab. */
+/**
+ * The one header action of Přehled: a menu with "Nastavení" (zadání 46), "Diagnostický report" (zadání 47)
+ * and "O aplikaci" (zadání 21); no extra tab.
+ */
 @Composable
-private fun HeaderMenu(onOpenAbout: () -> Unit) {
+private fun HeaderMenu(onOpenAbout: (() -> Unit)?, onOpenSettings: (() -> Unit)?, onReport: (() -> Unit)?) {
     val colors = NetKitTheme.colors
     var open by remember { mutableStateOf(false) }
     Box {
@@ -351,7 +412,21 @@ private fun HeaderMenu(onOpenAbout: () -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = NetKitShape.nested,
             containerColor = colors.surface2, tonalElevation = 0.dp,
             modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG }) {
-            DropdownMenuItem(
+            onOpenSettings?.let { openSettings ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings_title), style = NetKitType.body, color = colors.text) },
+                    onClick = { open = false; openSettings() },
+                    leadingIcon = { Icon(NetKitIcons.Settings, null, Modifier.size(18.dp), tint = colors.muted) },
+                    modifier = Modifier.testTag("overview_menu_settings"),
+                )
+            }
+            if (onReport != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.report_menu), style = NetKitType.body, color = colors.text) },
+                onClick = { open = false; onReport() },
+                leadingIcon = { Icon(NetKitIcons.Document, null, Modifier.size(18.dp), tint = colors.muted) },
+                modifier = Modifier.testTag("overview_menu_report"),
+            )
+            if (onOpenAbout != null) DropdownMenuItem(
                 text = { Text(stringResource(R.string.about_title), style = NetKitType.body, color = colors.text) },
                 onClick = { open = false; onOpenAbout() },
                 leadingIcon = { Icon(NetKitIcons.Info, null, Modifier.size(18.dp), tint = colors.muted) },
@@ -447,9 +522,9 @@ private fun HeroPanel(state: WifiLiveState) {
             StatTile(stringResource(R.string.wifi_signal_phy), link?.rxLinkMbps?.toString() ?: dash,
                 unit = stringResource(R.string.wifi_signal_phy_tx_unit, link?.txLinkMbps?.toString() ?: dash)),
             StatTile(stringResource(R.string.wifi_signal_ipv4), link?.ipv4Address ?: dash, weight = 1.45f,
-                monospace = link?.ipv4Address != null),
+                monospace = link?.ipv4Address != null, copyValue = link?.ipv4Address, testTag = "overview_copy_ipv4"),
             StatTile(stringResource(R.string.wifi_signal_gateway), link?.gatewayIpv4 ?: dash, weight = 1.45f,
-                monospace = link?.gatewayIpv4 != null),
+                monospace = link?.gatewayIpv4 != null, copyValue = link?.gatewayIpv4, testTag = "overview_copy_gateway"),
         ))
     }
 }
@@ -462,7 +537,8 @@ private fun AccessPointInfo(link: LiveLink?, centered: Boolean, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
         Eyebrow(stringResource(R.string.wifi_signal_access_point))
         val bssid = link?.bssid
-        if (bssid != null) Text(bssid.uppercase(Locale.ROOT), style = NetKitType.address, color = colors.text, textAlign = align)
+        if (bssid != null) Text(bssid.uppercase(Locale.ROOT), Modifier.copyOnLongPress(bssid.uppercase(Locale.ROOT), sensitive = true)
+            .testTag("overview_copy_bssid"), style = NetKitType.address, color = colors.text, textAlign = align)
         else Text(stringResource(R.string.wifi_signal_bssid_unknown), style = NetKitType.body, color = colors.muted, textAlign = align)
         val standard = link?.wifiStandard?.let { standardText(it, link.band) }
         val security = link?.security?.takeUnless { it == WifiSecurity.UNKNOWN }?.let { stringResource(securityText(it)) }
@@ -473,6 +549,38 @@ private fun AccessPointInfo(link: LiveLink?, centered: Boolean, modifier: Modifi
                 standard?.let { Tag(it, Tone.ACCENT, dot = true) }
                 security?.let { Tag(it) }
             }
+        }
+    }
+}
+
+@Composable
+internal fun MloCard(connection: MloConnection) {
+    val dash = stringResource(R.string.wifi_signal_no_value)
+    SectionCard(title = stringResource(R.string.wifi_mlo_title)) {
+        connection.apMldAddress?.let {
+            Text(stringResource(R.string.wifi_mlo_address, it), style = NetKitType.address)
+        }
+        for (link in connection.links) {
+            val band = when (link.band) {
+                MloBand.GHZ_2_4 -> stringResource(R.string.wifi_signal_band_24)
+                MloBand.GHZ_5 -> stringResource(R.string.wifi_signal_band_5)
+                MloBand.GHZ_6 -> stringResource(R.string.wifi_signal_band_6)
+                MloBand.GHZ_60 -> stringResource(R.string.wifi_mlo_band_60)
+                null -> dash
+            }
+            val state = stringResource(when (link.state) {
+                MloState.ACTIVE -> R.string.wifi_mlo_active
+                MloState.IDLE -> R.string.wifi_mlo_idle
+                MloState.UNASSOCIATED -> R.string.wifi_mlo_unassociated
+                MloState.UNKNOWN -> R.string.wifi_signal_no_value
+            })
+            val width = link.advertisedWidth?.let {
+                if (it == MloWidth.W80_PLUS_80) stringResource(R.string.wifi_width_80_plus_80_short)
+                else stringResource(R.string.wifi_width_mhz, it.mhz)
+            } ?: dash
+            Text(stringResource(R.string.wifi_mlo_link, link.id, state, band, link.channel?.toString() ?: dash,
+                link.rssiDbm?.let { stringResource(R.string.wifi_mlo_dbm, it) } ?: dash, width),
+                Modifier.testTag("mlo_link_${link.id}"), style = NetKitType.body)
         }
     }
 }
@@ -661,7 +769,7 @@ private fun chartDescription(state: WifiLiveState, mode: OverviewMode, metric: L
 /**
  * Latency on the active network: gateway (Wi-Fi only, [gatewayRow]), internet target, DNS with
  * the resolver (O-5), packet loss and jitter. Notes (address, name) sit on a second line under
- * the label in mono `dim`.
+ * the label in `muted`.
  */
 @Composable
 private fun LatencyPanel(state: WifiLiveState, gatewayRow: Boolean, onChangeTarget: () -> Unit) {
@@ -679,7 +787,8 @@ private fun LatencyPanel(state: WifiLiveState, gatewayRow: Boolean, onChangeTarg
             ProbeRow(stringResource(R.string.wifi_signal_latency_internet), internet, unitMs, showDivider = gatewayRow)
             val dnsMs = dns.lastMs.takeIf { dns.status == LiveDnsStatus.OK }
             LiveRow(stringResource(R.string.wifi_signal_dns_label), listOfNotNull(resolverNote(dns.resolver), monoNote(dns.name)),
-                value = dnsMs, unit = unitMs, status = if (dnsMs == null) dnsStatusText(dns) else null)
+                value = dnsMs, unit = unitMs, status = if (dnsMs == null) dnsStatusText(dns) else null,
+                modifier = Modifier.copyOnLongPress(resolverCopy(dns.resolver)).testTag("overview_copy_dns"))
             val gatewayStats = gateway.series.stats
             val internetStats = internet.series.stats
             val targets = textNote(stringResource(if (gatewayRow) R.string.wifi_signal_pair_targets else R.string.wifi_signal_internet_target))
@@ -701,7 +810,7 @@ private fun ProbeRow(label: String, latency: LiveLatency, unit: String, showDivi
         liveProbeStatusText(latency.status)?.let { stringResource(it) } ?: stringResource(R.string.wifi_signal_no_value)
     } else null
     LiveRow(label, listOfNotNull(latency.target?.let(::monoNote)), value, unit, status,
-        if (latency.status == LiveProbeStatus.LOST) Tone.ERR else Tone.NEUTRAL, showDivider)
+        statusTone = if (latency.status == LiveProbeStatus.LOST) Tone.ERR else Tone.NEUTRAL, showDivider = showDivider)
 }
 
 /** "192.168.0.1" (mono) or "Soukromé DNS · dns.example" (host in mono); `null` when unknown. */
@@ -719,6 +828,13 @@ private fun resolverNote(note: DnsResolverNote): AnnotatedString? = when (note) 
     DnsResolverNote.Unknown -> null
 }
 
+/** The resolver address (or Private DNS host) a long press on the DNS row copies (zadání 47). */
+private fun resolverCopy(note: DnsResolverNote): String? = when (note) {
+    is DnsResolverNote.Resolver -> note.address
+    is DnsResolverNote.PrivateDns -> note.host
+    DnsResolverNote.Unknown -> null
+}
+
 /** Mono span at 0.92 × the note size (machine values inside a sans note). */
 private fun monoSpan(): SpanStyle {
     val mono = NetKitType.addressFor(NetKitType.label)
@@ -732,13 +848,13 @@ private fun textNote(text: String): AnnotatedString = AnnotatedString(text)
 /**
  * Key/value row like [cz.netkit.app.ui.KeyValueRow] (9 dp above and below, `divider` on top):
  * the label on the first line and its [notes] (address, resolver, queried name) each on its own
- * line under it in `dim` (machine values mono). The animated value (or [status]) sits on the
+ * line under it in `muted` (machine values mono). The animated value (or [status]) sits on the
  * right, baseline-aligned with the label, at most [LIVE_ROW_VALUE_SHARE] of the width; the 12 dp
  * gap to the label column is kept at any width and font scale.
  */
 @Composable
 private fun LiveRow(label: String, notes: List<AnnotatedString>, value: Double?, unit: String?, status: String?,
-    statusTone: Tone = Tone.NEUTRAL, showDivider: Boolean = true) {
+    modifier: Modifier = Modifier, statusTone: Tone = Tone.NEUTRAL, showDivider: Boolean = true) {
     val colors = NetKitTheme.colors
     val divider = colors.divider
     val valueStyle = NetKitType.body.copy(fontWeight = FontWeight.SemiBold)
@@ -746,7 +862,7 @@ private fun LiveRow(label: String, notes: List<AnnotatedString>, value: Double?,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = NetKitType.body, color = colors.muted)
-                notes.forEach { Text(it, style = NetKitType.label, color = colors.dim) }
+                notes.forEach { Text(it, style = NetKitType.label, color = colors.muted) }
             }
             if (status != null || value == null) {
                 Text(status ?: stringResource(R.string.wifi_signal_no_value), style = valueStyle,
@@ -758,7 +874,7 @@ private fun LiveRow(label: String, notes: List<AnnotatedString>, value: Double?,
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .then(if (showDivider) Modifier.drawBehind { drawLine(divider, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) } else Modifier)
             .padding(top = if (showDivider) 9.dp else 0.dp, bottom = 9.dp)
             .semantics(mergeDescendants = true) {},

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 48: target history and favourites, TCP ping, MAC → vendor. -->
+<resources>
+    <string name="tools48_history_open">Target history and favourites</string>
+    <string name="tools48_favorites">Favourites</string>
+    <string name="tools48_recent">Recently used</string>
+    <string name="tools48_history_empty">No targets yet</string>
+    <string name="tools48_star">Add to favourites</string>
+    <string name="tools48_unstar">Remove from favourites</string>
+    <string name="tools48_unstar_item">Remove %1$s from favourites</string>
+    <string name="tools48_clear_history">Clear history</string>
+    <string name="tools48_star_title">Favourite target</string>
+    <string name="tools48_star_label">Label (optional)</string>
+    <string name="tools48_star_save">Save</string>
+    <string name="tools48_local_only">History and favourites stay on this phone only.</string>
+    <string name="tools48_favorite_limit">You can keep at most 30 favourite targets. Remove one first.</string>
+    <string name="tools48_favorite_invalid">This text is not a valid target.</string>
+
+    <string name="tools48_tcp_ping">TCP ping</string>
+    <string name="tools48_tcp_port">Port</string>
+    <string name="tools48_tcp_count">Count (empty = until stopped)</string>
+    <string name="tools48_tcp_help">One TCP connection per second, never two at once. A reply is a completed connection; a refusal (RST) or a timeout counts as loss.</string>
+    <string name="tools48_tcp_invalid">The port must be 1–65535 and the count 1–1000 or empty.</string>
+    <string name="tools48_tcp_refused">refused</string>
+    <string name="tools48_tcp_timeout">timed out</string>
+    <string name="tools48_tcp_error">error</string>
+
+    <string name="tools48_mac_vendor">MAC → vendor</string>
+    <string name="tools48_mac_input">MAC address or pasted output</string>
+    <string name="tools48_mac_help">One MAC or the output of show mac address-table, display mac-address or /interface bridge host print (at most 64 KiB and 2000 lines). Vendors come from the bundled IEEE OUI list, no internet connection.</string>
+    <string name="tools48_mac_lookup">Find vendors</string>
+    <string name="tools48_mac_clear">Clear</string>
+    <string name="tools48_mac_too_large">The input is larger than 64 KiB. Paste a smaller part of the output.</string>
+    <string name="tools48_mac_too_many_lines">The input has more than 2000 lines. Paste a smaller part of the output.</string>
+    <string name="tools48_mac_none">The input contains no MAC address in a supported form.</string>
+    <string name="tools48_mac_oui_missing">The vendor list could not be loaded; vendors are not shown.</string>
+    <string name="tools48_mac_results">MAC addresses</string>
+    <string name="tools48_mac_count">Count: %1$d</string>
+    <string name="tools48_mac_summary">Known vendor: %1$d · no vendor: %2$d</string>
+    <string name="tools48_mac_unknown_vendor">Vendor not in the IEEE list</string>
+    <string name="tools48_mac_no_vendor_local">Locally administered address (no vendor)</string>
+    <string name="tools48_mac_no_vendor_multicast">Group address (no vendor)</string>
+    <string name="tools48_mac_flag_local">local</string>
+    <string name="tools48_mac_flag_multicast">multicast</string>
+    <string name="tools48_mac_occurrences">%1$d×</string>
+</resources>

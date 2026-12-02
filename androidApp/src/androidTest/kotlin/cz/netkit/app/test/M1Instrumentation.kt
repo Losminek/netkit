@@ -3,8 +3,10 @@ package cz.netkit.app.test
 import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
+import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -19,6 +21,7 @@ import cz.netkit.shared.json.jsonNestingDepth
 import cz.netkit.shared.speed.parseNdt7Measurement
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.LocaleList
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
@@ -89,17 +92,31 @@ class M1Instrumentation : Instrumentation() {
         phase=arguments.getString("phase").orEmpty()
         try {
             check(runId.matches(Regex("[a-f0-9]{32}"))) { "Invalid runId" }
-            check(phase in listOf("ui","lan","ssh","wifi","wifi-denied","ssh-ui","ssh-rotated","lan-confirm","ssh-lifecycle","ssh-legacy","lan-discovery","lan-icmp-rtt","wifi-freshness","ssh-reconnect","json-limits","ssh-key-editor","ssh-profiles-v2","ssh-profiles-r1","ssh-profiles-p3","update-dialog","wifi-scan-limit")) { "Invalid phase" }
+            check(phase in listOf("lan-trace-pause","lan-tools","ui","lan","ssh","wifi","wifi-denied","ssh-ui","ssh-rotated","lan-confirm","ssh-lifecycle","ssh-legacy","lan-discovery","lan-icmp-rtt","wifi-freshness","ssh-reconnect","json-limits","ssh-key-editor","ssh-profiles-v2","ssh-profiles-r1","ssh-profiles-p3","update-dialog","wifi-scan-limit","wifi-spectrum","wifi-extensions","wol-widget-intent","ssh-forward","ssh-snippet-log","lan-list","lan-v39","lan-udp","wol-secureon","cell-detail","ssh-background","ssh-background-denied","ssh-sftp","ssh-forwards-panel","netstatus-widget","system-settings","ssh-xterm","accessibility","landscape-mlo","share-results","tools-targets","ssh-lock","config-backup")) { "Invalid phase" }
             app=targetContext.applicationContext as M1TestApplication
+            // Zadání 42: the once-only notification question would cover every SSH UI phase; only the
+            // denied-notification phase starts from "never asked" (it resets this itself).
+            check(app.getSharedPreferences(cz.netkit.app.ssh.SshSessionKeeper.PREFS, 0).edit()
+                .putBoolean(cz.netkit.app.ssh.SshSessionKeeper.PREF_ASKED, true).commit())
             marker("PHASE:$phase:START")
             runBlocking {
-                withTimeout(if (phase == "ssh-lifecycle") 380_000L else 115_000L) {
-                    when(phase) { "wifi-scan-limit" -> wifiScanLimitEvidence(this@M1Instrumentation, app, arguments.getString("language") ?: "cs", ::marker); "update-dialog" -> updateDialogEvidence(this@M1Instrumentation, app, arguments.getString("language") ?: "cs", ::marker); "ssh-profiles-p3" -> sshProfilesP3Evidence(this@M1Instrumentation, app, ::screenshot, ::marker); "ssh-profiles-r1" -> sshProfilesR1Evidence(this@M1Instrumentation, app, ::screenshot, ::marker); "ssh-profiles-v2" -> sshProfilesV2Evidence(this@M1Instrumentation, app, ::screenshot, ::marker); "ssh-key-editor" -> sshKeyEditorEvidence(this@M1Instrumentation, app, arguments.getString("stage") ?: "2", arguments.getString("order") != "import-first", ::screenshot, ::marker); "json-limits" -> jsonLimitsPhase(); "ssh-reconnect" -> sshUiPhase(reconnect = true); "wifi-freshness" -> wifiFreshnessPhase(); "ui" -> uiPhase(); "lan" -> lanPhase(); "lan-icmp-rtt" -> lanIcmpRttPhase(); "lan-confirm" -> lanConfirmPhase(); "lan-discovery" -> lanDiscoveryPhase(); "ssh" -> sshPhase(); "ssh-ui" -> sshUiPhase(); "ssh-lifecycle" -> sshUiPhase(lifecycle = true); "ssh-rotated" -> sshRotatedPhase(); "ssh-legacy" -> sshLegacyPhase(); "wifi" -> wifiPhase(false); "wifi-denied" -> wifiPhase(true) }
+                withTimeout(if (phase == "ssh-lifecycle") 380_000L else if (phase == "share-results") 300_000L else if (phase == "ssh-sftp") 200_000L else 115_000L) {
+                    when(phase) {
+                        "config-backup" -> backupEvidence(this@M1Instrumentation, app, ::screenshot, ::marker)
+                        "ssh-lock" -> sshLockEvidence(this@M1Instrumentation, app, ::screenshot, ::marker)
+                        "landscape-mlo" -> {
+                            val config = withContext(Dispatchers.IO) { fixture() }
+                            val profile = seedUiProfile(config)
+                            checkpoint = "LANDSCAPE_MLO"
+                            landscapeMloEvidence(this@M1Instrumentation, app, arguments.getString("language") ?: "cs",
+                                profile.id, config.getValue("server").jsonObject.getValue("hostKeyFingerprint").jsonPrimitive.content,
+                                ::screenshot, ::marker)
+                        }; "accessibility" -> withActivity { accessibilityEvidence(this@M1Instrumentation, it, ::screenshot, ::marker) }; "ssh-xterm" -> { checkpoint="SSH_XTERM"; sshXtermEvidence(this@M1Instrumentation, app, withContext(Dispatchers.IO) { fixture() }, ::screenshot, ::marker) }; "ssh-background", "ssh-background-denied" -> { checkpoint="SSH_BACKGROUND"; sshBackgroundEvidence(this@M1Instrumentation, app, withContext(Dispatchers.IO) { fixture() }, phase == "ssh-background", ::screenshot, ::marker) }; "ssh-sftp" -> { checkpoint="SSH_SFTP"; sshSftpEvidence(this@M1Instrumentation, app, withContext(Dispatchers.IO) { fixture() }, runId, ::screenshot, ::marker) }; "ssh-forwards-panel" -> { checkpoint="SSH_FORWARDS_PANEL"; sshForwardsPanelEvidence(this@M1Instrumentation, app, withContext(Dispatchers.IO) { fixture() }, ::screenshot, ::marker) }; "ssh-forward" -> { checkpoint="SSH_FORWARD"; sshForwardEvidence(app, withContext(Dispatchers.IO) { fixture() }, runId, ::marker) }; "ssh-snippet-log" -> { checkpoint="SSH_SNIPPET_LOG"; sshSnippetLogEvidence(this@M1Instrumentation, app, withContext(Dispatchers.IO) { fixture() }, ::screenshot, ::marker) }; "lan-trace-pause" -> lanTracePausePhase(); "lan-tools" -> lanToolsPhase(arguments.getString("language") ?: "cs"); "wifi-scan-limit" -> wifiScanLimitEvidence(this@M1Instrumentation, app, arguments.getString("language") ?: "cs", ::marker); "update-dialog" -> updateDialogEvidence(this@M1Instrumentation, app, arguments.getString("language") ?: "cs", ::marker); "ssh-profiles-p3" -> sshProfilesP3Evidence(this@M1Instrumentation, app, ::screenshot, ::marker); "ssh-profiles-r1" -> sshProfilesR1Evidence(this@M1Instrumentation, app, ::screenshot, ::marker); "ssh-profiles-v2" -> sshProfilesV2Evidence(this@M1Instrumentation, app, ::screenshot, ::marker); "ssh-key-editor" -> sshKeyEditorEvidence(this@M1Instrumentation, app, arguments.getString("stage") ?: "2", arguments.getString("order") != "import-first", ::screenshot, ::marker); "json-limits" -> jsonLimitsPhase(); "ssh-reconnect" -> sshUiPhase(reconnect = true); "wifi-freshness" -> wifiFreshnessPhase(); "wifi-spectrum" -> wifiSpectrumPhase(); "wifi-extensions" -> wifiExtensionsPhase(); "wol-widget-intent" -> wolWidgetIntentEvidence(this@M1Instrumentation, app, ::marker); "lan-list" -> withActivity { captureLanListEvidence(this@M1Instrumentation, it, ::screenshot, ::marker) }; "lan-v39" -> withActivity { captureLanIpv6Evidence(this@M1Instrumentation, it, ::screenshot, ::marker) }; "lan-udp" -> captureLanUdpEvidence(this@M1Instrumentation, ::marker); "wol-secureon" -> captureWolSecureOnEvidence(this@M1Instrumentation, app, ::marker); "cell-detail" -> cellDetailEvidence(this@M1Instrumentation, app, ::screenshot, ::marker); "share-results" -> shareResultsEvidence(this@M1Instrumentation, app, ::screenshot, ::marker); "tools-targets" -> toolTargetsEvidence(this@M1Instrumentation, app, ::screenshot, ::marker); "netstatus-widget" -> netStatusWidgetEvidence(this@M1Instrumentation, app, ::marker); "system-settings" -> systemSettingsEvidence(this@M1Instrumentation, app, arguments.getString("language") ?: "cs", ::screenshot, ::marker); "ui" -> uiPhase(); "lan" -> lanPhase(); "lan-icmp-rtt" -> lanIcmpRttPhase(); "lan-confirm" -> lanConfirmPhase(); "lan-discovery" -> lanDiscoveryPhase(); "ssh" -> sshPhase(); "ssh-ui" -> sshUiPhase(); "ssh-lifecycle" -> sshUiPhase(lifecycle = true); "ssh-rotated" -> sshRotatedPhase(); "ssh-legacy" -> sshLegacyPhase(); "wifi" -> wifiPhase(false); "wifi-denied" -> wifiPhase(true) }
                 }
             }
         } catch (failure: Throwable) {
             // Exception class/step only: provider/library messages may include credentials or key data.
-            if (phase == "wifi-scan-limit" || phase == "update-dialog" || phase == "ssh-key-editor" || phase == "ssh-profiles-v2" || phase == "ssh-profiles-r1" || phase == "ssh-profiles-p3") {
+            if (phase == "config-backup" || phase == "cell-detail" || phase == "share-results" || phase == "tools-targets" || phase == "landscape-mlo" || phase == "accessibility" || phase == "ssh-xterm" || phase == "wifi-scan-limit" || phase == "update-dialog" || phase == "ssh-key-editor" || phase == "ssh-profiles-v2" || phase == "ssh-profiles-r1" || phase == "ssh-profiles-p3" || phase == "ssh-forward" || phase == "ssh-snippet-log" || phase.startsWith("ssh-background") || phase == "ssh-sftp" || phase == "ssh-forwards-panel" || phase == "system-settings") {
                 marker("SSH_TEST_STACK:" + failure.stackTrace.take(12).joinToString(";"))
                 try { screenshot("ssh-test-failure.png") } catch (_: Exception) { }
             }
@@ -158,6 +175,27 @@ class M1Instrumentation : Instrumentation() {
             captureWifiChartEvidence(this, activity, ::screenshot, ::marker)
             captureWifiVendorEvidence(this, activity, ::screenshot, ::marker)
         }
+        finally { runOnMainSync { activity.finish() } }
+    }
+    /** Zadání 39 phases draw synthetic or emulator content on top of a started MainActivity. */
+    private suspend fun withActivity(body: suspend (androidx.activity.ComponentActivity) -> Unit) {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }) as androidx.activity.ComponentActivity
+        try { body(activity) } finally { runOnMainSync { activity.finish() } }
+    }
+    private suspend fun wifiSpectrumPhase() {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }) as androidx.activity.ComponentActivity
+        try { captureWifiSpectrumEvidence(this, activity, ::screenshot, ::marker) }
+        finally { runOnMainSync { activity.finish() } }
+    }
+    private suspend fun wifiExtensionsPhase() {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }) as androidx.activity.ComponentActivity
+        try { captureWifiExtensionsEvidence(this, activity, ::screenshot, ::marker) }
         finally { runOnMainSync { activity.finish() } }
     }
     private suspend fun uiPhase() {
@@ -322,6 +360,116 @@ class M1Instrumentation : Instrumentation() {
             check(server.getValue("sshPort").jsonPrimitive.int == 22222)
         }
     }
+    /** Real ViewModel and pinned route; the TTL backend never sends a packet. */
+    private suspend fun lanTracePausePhase() {
+        val sixthHop = CompletableDeferred<Unit>()
+        var hold = false
+        val ttls = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        lateinit var model: LanViewModel
+        val owner = ViewModelStore()
+        runOnMainSync {
+            val provider = ViewModelProvider.create(owner, object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                    LanViewModel(app, LanBackend(app)) { _, _, _, ttl ->
+                        ttls += ttl
+                        if (ttl == 6 && hold) { sixthHop.complete(Unit); awaitCancellation() }
+                        cz.netkit.shared.lan.PingReply(if (ttl == 6) 1.0 else null)
+                    } as T
+            })
+            model = provider[LanViewModel::class]
+        }
+        suspend fun startTrace() {
+            runOnMainSync { model.tool(LanTool.TRACE); model.host("10.0.2.2"); model.start() }
+            val ready = model.state.first { it.confirmation || it.awaitingTrace || it.error != null }
+            check(ready.error == null)
+            if (ready.confirmation) runOnMainSync { model.start(true) }
+            val paused = model.state.first { it.awaitingTrace }
+            check(paused.busy && paused.notice == R.string.lan_trace_paused && ttls.toList() == (1..5).toList())
+            runOnMainSync { model.continueTrace() }
+        }
+        try {
+            model.state.first { it.wifiAddress != null }
+            startTrace()
+            val done = model.state.first { !it.busy }
+            check(done.results.last().address == "10.0.2.2" && ttls.toList() == (1..6).toList())
+            ttls.clear()
+            hold = true
+            startTrace()
+            sixthHop.await()
+            runOnMainSync { model.cancelActive() }
+            check(model.state.value.results.size == 5 && !model.state.value.awaitingTrace)
+            marker("LAN:TRACE:RESUME_CANCEL:PASS")
+        } finally { runOnMainSync { owner.clear() } }
+    }
+    private suspend fun lanToolsPhase(language: String) {
+        require(language in setOf("cs", "en"))
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val localeManager = app.getSystemService(LocaleManager::class.java)
+        val beforeLocales = localeManager.applicationLocales
+        val requestedLocales = LocaleList.forLanguageTags(language)
+        val expected = app.createConfigurationContext(Configuration().apply { setLocales(requestedLocales) })
+        var activity: MainActivity? = null
+        try {
+            runOnMainSync { localeManager.applicationLocales = requestedLocales }
+            val screen = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }) as MainActivity
+            activity = screen
+            check(screen.resources.configuration.locales[0].language == language)
+            marker("LAN:LANGUAGE:$language")
+
+            suspend fun setSubnetInput(value: String) {
+                val field = awaitNode { it.viewIdResourceName == "subnet_input" && it.isEditable }
+                check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }))
+            }
+            suspend fun awaitSubnetRow(label: Int, value: String) {
+                val name = expected.getString(label)
+                awaitNode { row ->
+                    row.isClickable && row.isLongClickable && nodes(row).mapNotNull { it.text }.joinToString(" ").let {
+                        it.contains(name) && value in it.split(' ', '\n', ',')
+                    }
+                }
+            }
+            suspend fun interpretationButton(label: Int, prefix: Int): AccessibilityNodeInfo {
+                val text = expected.getString(label, prefix)
+                return awaitNode { button ->
+                    button.isClickable && button.isEnabled && nodes(button).any { it.text?.toString() == text }
+                }
+            }
+
+            clickTag("tab_lan")
+            clickTag("lan_segment_tools")
+            runOnMainSync { ViewModelProvider(screen)[LanViewModel::class.java].tool(LanTool.SUBNET) }
+            setSubnetInput("192.0.2.10/27")
+            awaitSubnetRow(R.string.lan_subnet_network, "192.0.2.0")
+            awaitSubnetRow(R.string.lan_subnet_broadcast, "192.0.2.31")
+            awaitSubnetRow(R.string.lan_subnet_wildcard, "0.0.0.31")
+            screenshot("lan-subnet.png")
+            marker("LAN:SUBNET:PASS")
+
+            setSubnetInput("192.0.2.10 0.0.0.0")
+            awaitSubnetRow(R.string.lan_subnet_network, "0.0.0.0")
+            val toggle = interpretationButton(R.string.lan_using_mask, 0)
+            marker("LAN:SUBNET:MASK_0:PASS")
+            check(toggle.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            interpretationButton(R.string.lan_using_wildcard, 32)
+            awaitSubnetRow(R.string.lan_subnet_network, "192.0.2.10")
+            screenshot("lan-subnet-wildcard.png")
+            marker("LAN:SUBNET:WILDCARD_32:PASS")
+
+            runOnMainSync { ViewModelProvider(screen)[LanViewModel::class.java].tool(LanTool.PING) }
+            clickTag("ping_advanced")
+            awaitNode { it.text?.toString()?.contains(expected.getString(R.string.lan_ping_count)) == true }
+            marker("LAN:DF_SUPPORTED:${cz.netkit.app.lan.WifiIcmp.supportsDf()}")
+            screenshot("lan-ping-advanced.png")
+        } finally {
+            runOnMainSync { activity?.finish() }
+            runOnMainSync { localeManager.applicationLocales = beforeLocales }
+        }
+    }
     private suspend fun lanPhase() = withContext(Dispatchers.IO) {
         fixture()
         val backend=LanBackend(app)
@@ -440,24 +588,24 @@ class M1Instrumentation : Instrumentation() {
             marker("LAN_DISCOVERY:LOOPBACK_24_UNDER_20S:PASS")
         } finally { runOnMainSync { owner.viewModelStore.clear() } }
     }
+    private suspend fun seedUiProfile(config: JsonObject, reconnect: Boolean = false): SshProfile {
+        val server = config.getValue("server").jsonObject
+        val profile = SshProfile("m1-ui-profile", "M1 UI fixture", "10.0.2.2", 22222,
+            server.getValue("username").jsonPrimitive.content, secretRef = "ui-password",
+            startupCommand = if (reconnect) "netkit-check" else "")
+        checkpoint = "SSH_UI_SEED"
+        withContext(Dispatchers.IO) {
+            val bytes = config.getValue("client").jsonObject.getValue("password").jsonPrimitive.content.encodeToByteArray()
+            try { app.createSshSecretStore().put("ui-password", bytes) } finally { bytes.fill(0) }
+            app.sshStore.update { cz.netkit.shared.ssh.SshData(profiles = listOf(profile)) }
+        }
+        return profile
+    }
+
     private suspend fun sshUiPhase(lifecycle: Boolean = false, reconnect: Boolean = false) {
-        val config=withContext(Dispatchers.IO) { fixture() }
-        val server=config.getValue("server").jsonObject
-        val client=config.getValue("client").jsonObject
-        val profile=SshProfile("m1-ui-profile","M1 UI fixture","10.0.2.2",22222,
-            server.getValue("username").jsonPrimitive.content,secretRef="ui-password", startupCommand=if (reconnect) "netkit-check" else "")
-        val seedScope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
-        checkpoint="SSH_UI_SEED"
-        try {
-            withContext(Dispatchers.IO) {
-                val credentialBytes=client.getValue("password").jsonPrimitive.content.encodeToByteArray()
-                try { app.createSshSecretStore().put("ui-password",credentialBytes) } finally { credentialBytes.fill(0) }
-                val file=File(app.filesDir,"datastore/ssh.json")
-                check(file.canonicalPath.startsWith(app.filesDir.canonicalPath+File.separator))
-                val store=SshStore(app,seedScope,file)
-                store.update { cz.netkit.shared.ssh.SshData(profiles=listOf(profile)) }
-            }
-        } finally { withContext(NonCancellable) { seedScope.coroutineContext[Job]!!.cancelAndJoin() } }
+        val config = withContext(Dispatchers.IO) { fixture() }
+        val server = config.getValue("server").jsonObject
+        val profile = seedUiProfile(config, reconnect)
         val activity=startActivitySync(Intent(targetContext,MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         })
@@ -934,12 +1082,18 @@ class M1TestApplication : NetKitApplication() {
     private fun isolated(base: File): File {
         // Framework/content-provider initialization may read files before Instrumentation.onCreate.
         val id=runId.takeIf { it.matches(Regex("[a-f0-9]{32}")) } ?: bootstrapId
-        return File(base,"m1-data/$id").apply { check(isDirectory || mkdirs()) }
+        // mkdirs() is false when a concurrent caller (e.g. WorkManager ForceStopRunnable) created it first.
+        return File(base,"m1-data/$id").apply { mkdirs(); check(isDirectory) }
     }
     override fun getFilesDir(): File=isolated(super.getFilesDir())
     override fun getNoBackupFilesDir(): File=isolated(super.getNoBackupFilesDir())
     override fun createDeviceStore(): WolDeviceStore=AndroidDeviceStore(this).also { wolStore=it }
     override fun createSshSecretStore(): AndroidSecretStore {
+        check(runId.matches(Regex("[a-f0-9]{32}")))
+        return AndroidSecretStore(this,"test-ui-$runId")
+    }
+    /** SecureOn evidence (zadání 39) shares the per-run namespace, so cleanupUiSecrets removes it too. */
+    override fun createWolSecretStore(): AndroidSecretStore {
         check(runId.matches(Regex("[a-f0-9]{32}")))
         return AndroidSecretStore(this,"test-ui-$runId")
     }
@@ -955,5 +1109,7 @@ class M1TestApplication : NetKitApplication() {
         }
     }
     fun closeStore() { wolStore?.let { runBlocking { it.close() } }; wolStore=null }
-    companion object { @Volatile var runId="" }
+    /** Zadání 42 AC-001: a phase shortens the 5-minute background limit before the activity creates the ViewModel. */
+    override val sshBackgroundGraceMillis: Long get()=backgroundGraceMillis.takeIf { it > 0 } ?: super.sshBackgroundGraceMillis
+    companion object { @Volatile var runId=""; @Volatile var backgroundGraceMillis=0L }
 }

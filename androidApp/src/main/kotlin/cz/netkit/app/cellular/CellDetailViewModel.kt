@@ -86,7 +86,9 @@ class CellDetailViewModel(application: Application) : AndroidViewModel(applicati
         _state.update { s ->
             val previous = s.bySim[id]
             val entry = when (result) {
-                is CellInfoResult.Cells -> CellDetailEntry(CellDetailStatus.READY, cellDetailOf(result.readings))
+                is CellInfoResult.Cells -> CellDetailEntry(
+                    CellDetailStatus.READY, cellDetailOf(result.readings, result.signalReadings),
+                )
                 // A failed refresh keeps the last answer on screen; without one it says so.
                 CellInfoResult.Failed -> previous?.takeIf { it.detail != null } ?: CellDetailEntry(CellDetailStatus.FAILED)
                 CellInfoResult.NoPermission -> CellDetailEntry(CellDetailStatus.NO_PERMISSION)

@@ -100,6 +100,8 @@ private enum class KeyPage { USER_KEYS, HOST_KEYS }
 
 @Composable
 fun SshScreen(viewModel: SshViewModel, modifier: Modifier = Modifier, prefillHost: String? = null, onPrefillConsumed: () -> Unit = {},
+    /** Vlna 6 F1: port of the prefilled form; [prefillTelnet] opens a new Telnet console form instead of an SSH profile. */
+    prefillPort: Int? = null, prefillTelnet: Boolean = false,
     connectProfileId: String? = null, onConnectRequestConsumed: () -> Unit = {}, landscape: Boolean = false,
     onTerminalVisible: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
@@ -131,7 +133,7 @@ fun SshScreen(viewModel: SshViewModel, modifier: Modifier = Modifier, prefillHos
                 viewModel.export(value.toUri())
             }
         }
-        SshContent(viewModel, modifier, prefillHost, onPrefillConsumed, connectProfileId, onConnectRequestConsumed,
+        SshContent(viewModel, modifier, prefillHost, prefillPort, prefillTelnet, onPrefillConsumed, connectProfileId, onConnectRequestConsumed,
             landscape, onTerminalVisible, keyPage, { keyPage = it },
             forwardDetails, { forwardDetails = it }, secureScreen, { secureScreen = it },
             onExport = { export.launch("netkit-ssh-profiles.json") })
@@ -139,7 +141,7 @@ fun SshScreen(viewModel: SshViewModel, modifier: Modifier = Modifier, prefillHos
 }
 
 @Composable
-private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost: String?, onPrefillConsumed: () -> Unit,
+private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost: String?, prefillPort: Int?, prefillTelnet: Boolean, onPrefillConsumed: () -> Unit,
     connectProfileId: String?, onConnectRequestConsumed: () -> Unit, landscape: Boolean,
     onTerminalVisible: (Boolean) -> Unit, keyPage: KeyPage?, showKeys: (KeyPage?) -> Unit,
     forwardDetails: String?, showForwards: (String?) -> Unit,
@@ -219,11 +221,15 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
     LaunchedEffect(prefillHost, state.loaded) {
         val host = prefillHost ?: return@LaunchedEffect
         if (!state.loaded) return@LaunchedEffect
-        if (editorJson == null) {
-            val name = if (ipv4Number(host) != null)
-                context.getString(R.string.ssh_device_by_octet, host.substringAfterLast('.'))
-            else context.getString(R.string.wol_section_device)
-            editorJson = Json.encodeToString(SshProfile(UUID.randomUUID().toString(), name, host, username = ""))
+        val name = if (ipv4Number(host) != null)
+            context.getString(R.string.ssh_device_by_octet, host.substringAfterLast('.'))
+        else context.getString(R.string.wol_section_device)
+        val port = prefillPort?.takeIf { it in 1..65535 }
+        if (prefillTelnet) {
+            if (consoleEditor == null && editorJson == null)
+                consoleEditor = ConsoleProfile(UUID.randomUUID().toString(), name, ConsoleKind.TELNET, host, port ?: 23)
+        } else if (editorJson == null) {
+            editorJson = Json.encodeToString(SshProfile(UUID.randomUUID().toString(), name, host, port = port ?: 22, username = ""))
         }
         onPrefillConsumed()
     }
@@ -232,7 +238,10 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
         val id = connectProfileId ?: return@LaunchedEffect
         if (!state.loaded && !state.storeFailed) return@LaunchedEffect
         val profile = state.data.profiles.find { it.id == id }
-        if (profile != null && editorJson == null && connecting == null && reconnecting == null) connecting = profile
+        val dialogFree = editorJson == null && connecting == null && reconnecting == null && consoleConnect == null && consoleEditor == null
+        if (profile != null && dialogFree) connecting = profile
+        // Zadání 55 S4: the SSH widget opens Telnet/USB console profiles the same way (their connect dialog, never a connection).
+        else if (profile == null && dialogFree) state.data.consoles.find { it.id == id }?.let { consoleConnect = it }
         onConnectRequestConsumed()
     }
     state.pendingProfileImport?.let { pending ->
@@ -283,20 +292,20 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
         verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else Spacing.small)) {
         if (active == null && inList && !landscape) directoryHeader()
         if (state.busy) NetKitProgress()
-        if (state.error) BannerWithAction(stringResource(sshFailureResource(state.failure)), StatusKind.ERROR,
+        if (state.error) StatusBanner(stringResource(sshFailureResource(state.failure)), StatusKind.ERROR,
             stringResource(R.string.ssh_ok), viewModel::clearError)
         state.exportFailure?.let { failure ->
-            BannerWithAction(when (failure) {
+            StatusBanner(when (failure) {
                 is SshProfileExportError.DuplicateNames -> stringResource(R.string.ssh_export_duplicates, failure.names.joinToString(", "))
                 SshProfileExportError.TooLarge -> stringResource(R.string.ssh_export_size)
             }, StatusKind.WARNING, stringResource(R.string.ssh_ok), viewModel::clearError)
         }
-        if (state.profileUnavailable) BannerWithAction(stringResource(R.string.ssh_profile_unavailable), StatusKind.WARNING,
+        if (state.profileUnavailable) StatusBanner(stringResource(R.string.ssh_profile_unavailable), StatusKind.WARNING,
             stringResource(R.string.ssh_ok), viewModel::clearError)
         if (state.exported) StatusBanner(stringResource(R.string.ssh_exported))
         if (state.profileImportBusy) NetKitProgress()
         state.profileImportFailure?.let { failure ->
-            BannerWithAction(stringResource(profileImportErrorResource(failure)), StatusKind.ERROR,
+            StatusBanner(stringResource(profileImportErrorResource(failure)), StatusKind.ERROR,
                 stringResource(R.string.ssh_ok), viewModel::cancelProfileImport)
         }
         when {
@@ -344,6 +353,7 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
                     }, canReconnect = active.consoleKind == null || state.data.consoles.any { it.id == active.profileId },
                         onClose = { closing = active.id })
                     active.failure?.let { StatusBanner(stringResource(sshFailureResource(it)), StatusKind.ERROR) }
+                    if (active.failure == SshFailure.ALGORITHMS) active.algorithmMismatch?.let { SshAlgorithmMismatchDetail(it) }
                     if (active.consoleKind != null && active.failed) StatusBanner(stringResource(
                         if (active.consoleKind == ConsoleKind.SERIAL) R.string.console_usb_error else R.string.ssh_error_connection), StatusKind.ERROR)
                     // While typing the terminal needs the height; the hint returns when the keyboard closes.
@@ -451,7 +461,7 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
     }
     state.keySelectionRequired?.let { profile ->
         val currentProfile = state.data.profiles.find { it.id == profile.id }
-        NetKitAlert(onDismiss = viewModel::dismissKeySelection,
+        NetKitDialog(onDismiss = viewModel::dismissKeySelection,
             text = { Text(stringResource(if (currentProfile == null) R.string.ssh_profile_unavailable else R.string.ssh_select_profile_key), Modifier.testTag("ssh_missing_key"), style = NetKitType.body) },
             confirm = { if (currentProfile != null) PrimaryButton(stringResource(R.string.ssh_edit), small = true, modifier = Modifier.testTag("ssh_missing_key_edit"), onClick = {
                 editorJson = Json.encodeToString(currentProfile)
@@ -473,7 +483,7 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
         }
     }
     logWarning?.let { sessionId ->
-        NetKitAlert(onDismiss = { logWarning = null }, title = stringResource(R.string.ssh_log_title),
+        NetKitDialog(onDismiss = { logWarning = null }, title = stringResource(R.string.ssh_log_title),
             text = { Box(Modifier.testTag("ssh_log_warning")) { StatusBanner(stringResource(R.string.ssh_log_warning), StatusKind.WARNING) } },
             confirm = { PrimaryButton(stringResource(R.string.ssh_log_choose), small = true, modifier = Modifier.testTag("ssh_log_confirm"), onClick = {
                 logWarning = null; logTarget = sessionId
@@ -586,15 +596,6 @@ internal fun NetKitProgress() {
     LinearProgressIndicator(Modifier.fillMaxWidth(), color = NetKitTheme.colors.accent, trackColor = NetKitTheme.colors.surface3)
 }
 
-/** Banner with one small neutral action under it (dismiss, retry). */
-@Composable
-private fun BannerWithAction(text: String, kind: StatusKind, action: String, onAction: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        StatusBanner(text, kind)
-        NeutralButton(action, onClick = onAction, small = true)
-    }
-}
-
 /** Popup menu on `surface2` with the card radius; tags of its items are exposed as resource ids. */
 @Composable
 internal fun NetKitMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -664,25 +665,6 @@ internal fun CheckRow(checked: Boolean, label: String, onChange: (Boolean) -> Un
     }
 }
 
-/**
- * Alert on `surface` with the card radius, no tonal tint. Every dialog of the SSH screen goes
- * through it, so tags inside stay exposed as resource ids for the instrumentation.
- */
-@Composable
-internal fun NetKitAlert(
-    onDismiss: () -> Unit, confirm: @Composable () -> Unit, dismiss: (@Composable () -> Unit)? = null,
-    title: String? = null, titleColor: Color = NetKitTheme.colors.text, text: @Composable () -> Unit,
-) {
-    val colors = NetKitTheme.colors
-    AlertDialog(onDismissRequest = onDismiss, confirmButton = confirm, dismissButton = dismiss,
-        modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        title = title?.let { { Text(it, style = DialogTitle, color = titleColor) } },
-        text = text, shape = NetKitShape.card, containerColor = colors.surface, tonalElevation = 0.dp,
-        titleContentColor = colors.text, textContentColor = colors.text)
-}
-
-internal val DialogTitle = NetKitType.screenTitle.copy(fontSize = 20.sp, lineHeight = 26.sp)
-
 @Composable
 private fun SessionTab(label: String, selected: Boolean, tone: Tone?, onClick: () -> Unit) {
     val colors = NetKitTheme.colors
@@ -731,22 +713,12 @@ private fun DirectoryFilter(query: String, onQuery: (String) -> Unit, sort: Prof
 }
 
 /**
- * Profile row with the WoL management layout (edit/delete/up/down).
- * Connect retains its stable test tag.
+ * Profile row (vlna 6, V2): avatar | name + `user@host` | Připojit and ⋮. Edit, pin to the home screen
+ * (zadání 36 §2.3: opens the connect confirmation, never connects by itself), move up / down and the
+ * separated delete live in the ⋮ menu, which a long press on the row opens too; TalkBack gets them as
+ * custom actions. Tags: `ssh_connect_<id>` on Připojit, `ssh_more_<id>` on ⋮, `ssh_edit_<id>`,
+ * `ssh_pin_<id>`, `ssh_up_<id>`, `ssh_down_<id>` and `ssh_delete_<id>` on the menu items.
  */
-@Composable
-private fun ProfileMoveButtons(name: String, id: String, up: Boolean, down: Boolean, onMove: (Int) -> Unit) {
-    val colors = NetKitTheme.colors
-    IconButton(onClick = { onMove(-1) }, enabled = up, modifier = Modifier.testTag("ssh_up_$id")) {
-        Icon(NetKitIcons.ChevronRight, stringResource(R.string.ssh_move_up, name), Modifier.size(20.dp).rotate(-90f),
-            tint = if (up) colors.muted else colors.dim)
-    }
-    IconButton(onClick = { onMove(1) }, enabled = down, modifier = Modifier.testTag("ssh_down_$id")) {
-        Icon(NetKitIcons.ChevronRight, stringResource(R.string.ssh_move_down, name), Modifier.size(20.dp).rotate(90f),
-            tint = if (down) colors.muted else colors.dim)
-    }
-}
-
 @Composable
 internal fun ProfileRow(profile: TerminalProfile, live: Boolean, canConnect: Boolean, busy: Boolean, first: Boolean, last: Boolean,
     onConnect: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onMove: (Int) -> Unit, onPin: (() -> Unit)? = null) {
@@ -759,55 +731,47 @@ internal fun ProfileRow(profile: TerminalProfile, live: Boolean, canConnect: Boo
             ConsoleKind.SERIAL -> stringResource(R.string.console_profile_serial, profile.serial.baud)
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.padding(end = Spacing.small), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-                Box(Modifier.size(44.dp).clip(NetKitShape.nested).background(colors.surface2), contentAlignment = Alignment.Center) {
-                    if (profile is ConsoleProfile) {
-                        Icon(if (profile.kind == ConsoleKind.SERIAL) NetKitIcons.Link else NetKitIcons.Terminal,
-                            null, Modifier.size(24.dp), tint = colors.accent)
-                    } else Text(profileMonogram(profile.name), style = NetKitType.panelTitle.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em),
-                        color = colors.accent, maxLines = 1, softWrap = false)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(profile.name, style = NetKitType.panelTitle, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(address, style = NetKitType.addressFor(NetKitType.label), color = colors.muted)
-                    if (live) Tag(stringResource(R.string.ssh_chip_live), Tone.OK, dot = true)
-                }
+    var menu by remember { mutableStateOf(false) }
+    val actions = buildList {
+        add(ItemAction(stringResource(R.string.ssh_edit), NetKitIcons.Edit, onEdit, enabled = !busy, testTag = "ssh_edit_$rowId",
+            description = stringResource(R.string.ssh_edit_profile, profile.name)))
+        if (onPin != null) add(ItemAction(stringResource(R.string.shortcut_pin), NetKitIcons.Pin, onPin, testTag = "ssh_pin_$rowId"))
+        add(ItemAction(stringResource(R.string.wol_move_up), NetKitIcons.ArrowUp, { onMove(-1) }, enabled = !busy && !first,
+            testTag = "ssh_up_$rowId", description = stringResource(R.string.ssh_move_up, profile.name)))
+        add(ItemAction(stringResource(R.string.wol_move_down), NetKitIcons.ArrowDown, { onMove(1) }, enabled = !busy && !last,
+            testTag = "ssh_down_$rowId", description = stringResource(R.string.ssh_move_down, profile.name)))
+        add(ItemAction(stringResource(R.string.ssh_delete), NetKitIcons.Delete, onDelete, enabled = !busy, destructive = true,
+            testTag = "ssh_delete_$rowId", description = stringResource(R.string.ssh_delete_profile_action, profile.name)))
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(end = Spacing.small).semantics(mergeDescendants = true) {}
+            .itemActions(actions, stringResource(R.string.item_more_actions)) { menu = true },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+            Box(Modifier.size(44.dp).clip(NetKitShape.nested).background(colors.surface2), contentAlignment = Alignment.Center) {
+                if (profile is ConsoleProfile) {
+                    Icon(if (profile.kind == ConsoleKind.SERIAL) NetKitIcons.Link else NetKitIcons.Terminal,
+                        null, Modifier.size(24.dp), tint = colors.accent)
+                } else Text(profileMonogram(profile.name), style = NetKitType.panelTitle.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em),
+                    color = colors.accent, maxLines = 1, softWrap = false)
             }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(profile.name, style = NetKitType.panelTitle, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(address, style = NetKitType.addressFor(NetKitType.label), color = colors.muted)
+                if (live) Tag(stringResource(R.string.ssh_chip_live), Tone.OK, dot = true)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             TonalButton(stringResource(R.string.ssh_connect), onClick = onConnect, enabled = canConnect, small = true,
                 modifier = Modifier.testTag("ssh_connect_$rowId"))
-        }
-        HorizontalDivider(Modifier.padding(top = Spacing.small), thickness = 1.dp, color = colors.divider)
-        val editLabel = stringResource(R.string.ssh_edit_profile, profile.name)
-        val deleteLabel = stringResource(R.string.ssh_delete_profile_action, profile.name)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onEdit, enabled = !busy, shape = NetKitShape.buttonSmall,
-                modifier = Modifier.testTag("ssh_edit_$rowId").semantics { contentDescription = editLabel }) { Text(stringResource(R.string.ssh_edit)) }
-            TextButton(onClick = onDelete, enabled = !busy, shape = NetKitShape.buttonSmall,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.err),
-                modifier = Modifier.testTag("ssh_delete_$rowId").semantics { contentDescription = deleteLabel }) { Text(stringResource(R.string.ssh_delete)) }
-            Spacer(Modifier.weight(1f))
-            ProfileMoveButtons(profile.name, rowId, !busy && !first, !busy && !last, onMove)
-            // Pinned shortcut (zadání 36 §2.3): opens the connect confirmation, never connects by itself.
-            if (onPin != null) Box {
-                var menu by remember { mutableStateOf(false) }
-                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("ssh_more_$rowId")) {
-                    Icon(NetKitIcons.More, stringResource(R.string.shortcut_more_actions, profile.name), tint = colors.muted)
-                }
-                NetKitMenu(expanded = menu, onDismiss = { menu = false }) {
-                    DropdownMenuItem(text = { MenuText(stringResource(R.string.shortcut_pin)) }, onClick = { menu = false; onPin() },
-                        modifier = Modifier.testTag("ssh_pin_$rowId"))
-                }
-            }
+            ItemActionsMenu(actions, menu, { menu = it }, stringResource(R.string.shortcut_more_actions, profile.name), "ssh_more_$rowId")
         }
     }
 }
 
 @Composable
 internal fun ConfirmDialog(message: String, onCancel: () -> Unit, warning: String? = null, onConfirm: () -> Unit) {
-    NetKitAlert(onDismiss = onCancel, text = {
+    NetKitDialog(onDismiss = onCancel, text = {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
             if (warning != null) Box(Modifier.testTag("ssh_local_warning")) { StatusBanner(warning, StatusKind.WARNING) }
             Text(message, style = NetKitType.body)
@@ -1049,7 +1013,7 @@ private fun HostDialog(challenge: HostChallenge, viewModel: SshViewModel) {
     val context = LocalContext.current
     val colors = NetKitTheme.colors
     val changed = challenge.previous != null
-    NetKitAlert(onDismiss = { viewModel.confirmHost(challenge.requestId, false) },
+    NetKitDialog(onDismiss = { viewModel.confirmHost(challenge.requestId, false) },
         title = stringResource(if (!changed) R.string.ssh_unknown_host else R.string.ssh_changed_host), titleColor = if (changed) colors.err else colors.text,
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
             if (!changed) Text(stringResource(R.string.ssh_verify_fingerprint), style = NetKitType.body, color = colors.text)
@@ -1068,7 +1032,7 @@ private fun HostDialog(challenge: HostChallenge, viewModel: SshViewModel) {
 private fun AuthenticationDialog(challenge: AuthChallenge, viewModel: SshViewModel) {
     var answers by remember { mutableStateOf(List(challenge.prompts.size) { "" }) }
     val colors = NetKitTheme.colors
-    NetKitAlert(onDismiss = { viewModel.answerAuthentication(challenge.requestId, null) }, title = stringResource(R.string.ssh_authenticate),
+    NetKitDialog(onDismiss = { viewModel.answerAuthentication(challenge.requestId, null) }, title = stringResource(R.string.ssh_authenticate),
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             Text(stringResource(R.string.ssh_auth_identity, challenge.trustedIdentity), style = NetKitType.addressFor(NetKitType.body), color = colors.text)
             Text(stringResource(R.string.ssh_server_prompts), style = NetKitType.label, color = colors.muted)
@@ -1282,7 +1246,7 @@ private fun Terminal(session: SshSessionState, viewModel: SshViewModel, snippets
             Hint(stringResource(R.string.ssh_input_hint))
         }
     }
-    paste?.let { value -> NetKitAlert(onDismiss = { paste = null }, title = stringResource(R.string.ssh_paste_confirm),
+    paste?.let { value -> NetKitDialog(onDismiss = { paste = null }, title = stringResource(R.string.ssh_paste_confirm),
         text = { Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             Text(stringResource(R.string.ssh_paste_warning), style = NetKitType.body)
             Text(safeTerminalPaste(value).take(1000), Modifier.fillMaxWidth().clip(NetKitShape.nested).background(colors.terminalBackground).padding(Spacing.medium),

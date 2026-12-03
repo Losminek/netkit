@@ -4,7 +4,9 @@ import cz.netkit.shared.lan.LanNumericAddress
 import cz.netkit.shared.lan.lanNumericAddress
 import cz.netkit.shared.lan.pingStatistics
 import cz.netkit.shared.lan.sanitizeLanText
+import cz.netkit.shared.net.InternetValidation
 import cz.netkit.shared.net.NetKind
+import cz.netkit.shared.net.internetValidationName
 import cz.netkit.shared.net.isPrivateOrLocalTarget
 import cz.netkit.shared.speed.SpeedEngine
 import cz.netkit.shared.speed.SpeedRecord
@@ -74,6 +76,8 @@ data class DiagnosticReportInput(
     val publicIp: DiagnosticPublicIpInput?,
     val lastSpeedTest: SpeedRecord?,
     val lastIperf3: SpeedRecord?,
+    /** Vlna 6 B6: system validation of the default network (null = unknown, no network). */
+    val internet: InternetValidation? = null,
 )
 
 /**
@@ -99,6 +103,8 @@ data class ReportNetwork(
     val privateDnsHost: String?,
     val dhcpServer: String?,
     val mtu: Int?,
+    /** Vlna 6 B6: `validated`, `captive_portal`, `not_validated` or null (unknown). */
+    val internet: String? = null,
 )
 
 @Serializable
@@ -197,6 +203,7 @@ fun buildDiagnosticReport(input: DiagnosticReportInput, options: DiagnosticRepor
             privateDnsHost = if (options.includePublicIp) input.activePrivateDnsHost() else null,
             dhcpServer = consented(numeric(input.dhcpServer)?.takeIf { it != "0.0.0.0" }, options),
             mtu = input.mtu?.takeIf { it in 68..65_535 },
+            internet = input.internet?.let(::internetValidationName),
         ),
         wifi = wifi,
         gatewayLatency = input.gatewayLatency?.let { latency(it)?.let { l -> l.copy(target = consented(l.target, options)) } },

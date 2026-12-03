@@ -159,6 +159,11 @@ Pod každou SIM (kompaktní karta i hlavní mobilní karta) je řádek „Detail
   nemá a `PhysicalChannelConfig` vyžaduje privilegované oprávnění), timing advance (jen když je:
   LTE 0..1282, NR surový index T_A 0..3846 od API 34), RSRP / RSRQ / SINR (NR SS s CSI zálohou
   jako měřidlo).
+- **Zdroj SINR:** přednost má platná hodnota z `CellInfo`. Při chybějící hodnotě nebo hodnotě mimo
+  rozsah (§4) detail použije poslední `SignalStrength` téže SIM. LTE RSSNR lze přiřadit jen hlavní
+  LTE buňce. NR SS-SINR (případně CSI-SINR) lze přiřadit jediné obsluhující NR buňce, včetně
+  sekundární nohy NSA. Záloha vyžaduje právě jedno měření dané technologie. Pokud platná hodnota
+  chybí nebo je párování nejednoznačné, zůstane pomlčka. RSRP a RSRQ pocházejí vždy z `CellInfo`.
 - **Sousední buňky** (`NeighborCell`): technologie, pásmo, PCI, ARFCN a RSRP; seřazené od
   nejsilnější, bez RSRP na konci, duplicity (tech, ARFCN, PCI) sloučené, nejvýš 16. Soused bez PCI
   i ARFCN se vynechá.

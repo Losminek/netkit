@@ -28,6 +28,16 @@ ALLOWED_BINARY = {
     # Brand graphics rendered from the SVGs next to them; checked 2026-10-31: no text/EXIF chunks.
     'docs/public/grafika/feature-graphic.png',
     'docs/public/grafika/ikona-512.png',
+    # Widget picker previews (zadání 55), rendered on the emulator from synthetic data; checked 2026-12-03:
+    # only IHDR/IDAT/IEND (+ sBIT/sRGB), no text/EXIF chunks, documentation addresses only.
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_cell.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_netstatus.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_publicip.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_reach.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_speed.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_ssh.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_wol.png',
+    'androidApp/src/main/res/drawable-nodpi/widget_preview_wol_multi.png',
 }
 FORBIDDEN_PARTS = {'.git', 'artifacts', 'build', '.gradle', '.kotlin', '__pycache__',
                    '.idea', '.vscode', '.codex', '.claude', 'prace', 'prompty'}

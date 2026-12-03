@@ -300,11 +300,26 @@ fun sortNeighbors(cells: List<NeighborCell>, limit: Int = CELL_DETAIL_MAX_NEIGHB
 /**
  * Detail of one `requestCellInfoUpdate` answer: serving cells (primary first, then LTE before NR,
  * then by ARFCN), neighbours ([sortNeighbors]) and, without an LTE/NR serving cell, the standard
- * of a registered 2G/3G cell.
+ * of a registered 2G/3G cell. Optional signal readings must come from the same subscription.
  */
-fun cellDetailOf(readings: List<CellInfoReading>): CellDetail {
-    val serving = readings.filter { it.isServing() }.mapNotNull(::servingOf)
-        .sortedWith(compareBy<ServingCell> { !it.primary }.thenBy { it.tech }.thenBy { it.arfcn ?: Int.MAX_VALUE })
+fun cellDetailOf(readings: List<CellInfoReading>, signalReadings: List<CellStrengthReading> = emptyList()): CellDetail {
+    val servingReadings = readings.filter { it.isServing() }
+    // SignalStrength has no cell identity. Only the LTE PCell and a sole serving NR cell can match.
+    val primaryLte = servingReadings.singleOrNull {
+        it is CellInfoReading.Lte && it.connectionStatus != CellConnection.SECONDARY_SERVING
+    }
+    val soleNr = servingReadings.singleOrNull { it is CellInfoReading.Nr }
+    val serving = servingReadings.mapNotNull { reading ->
+        val cell = servingOf(reading) ?: return@mapNotNull null
+        if (cell.sinrDb != null) return@mapNotNull cell
+        val fallback = when {
+            reading === primaryLte -> signalReadings.singleOrNull { it is CellStrengthReading.Lte }
+            reading === soleNr -> signalReadings.singleOrNull { it is CellStrengthReading.Nr }
+            else -> null
+        }
+        val sinr = fallback?.let { cellSignalOf(it)?.sinrDb }
+        if (sinr == null) cell else cell.copy(sinrDb = sinr)
+    }.sortedWith(compareBy<ServingCell> { !it.primary }.thenBy { it.tech }.thenBy { it.arfcn ?: Int.MAX_VALUE })
     val neighbors = sortNeighbors(readings.filterNot { it.isServing() }.mapNotNull(::neighborOf))
     val otherRat = if (serving.isEmpty()) {
         readings.filterIsInstance<CellInfoReading.Other>().firstOrNull { it.isPrimary() }?.rat

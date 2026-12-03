@@ -33,11 +33,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +73,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.R
+import cz.netkit.app.ui.lanScanHaptic
+import cz.netkit.app.ui.HapticOnChange
+import cz.netkit.app.ui.motion.animateListItem
 import cz.netkit.app.ui.EmptyState
 import cz.netkit.app.ui.Eyebrow
 import cz.netkit.app.ui.InfoNote
@@ -105,10 +112,15 @@ import cz.netkit.app.ui.tone
 import cz.netkit.shared.lan.DiscoveryConsent
 import cz.netkit.shared.lan.LanAliveMethod
 import cz.netkit.shared.lan.LanDevice
+import cz.netkit.shared.lan.LanDeviceKind
+import cz.netkit.shared.lan.lanDeviceKind
 import cz.netkit.shared.lan.LanNameSource
 import cz.netkit.shared.lan.LanRunStatus
 import cz.netkit.shared.lan.LanUpnpInfo
 import cz.netkit.shared.lan.OpenPort
+import cz.netkit.shared.lan.PortAction
+import cz.netkit.shared.lan.portActions
+import cz.netkit.shared.lan.portUrl
 import cz.netkit.shared.lan.commonPorts
 import cz.netkit.shared.lan.lanDeviceDisplayName
 import cz.netkit.shared.lan.LanWolAction
@@ -125,7 +137,9 @@ import java.util.Locale
  */
 @Composable
 fun DevicesScreen(viewModel: LanDevicesViewModel, onTrace: (String) -> Unit, onSsh: (String) -> Unit, modifier: Modifier = Modifier,
-    wol: LanWolBridge? = null) {
+    wol: LanWolBridge? = null,
+    /** Vlna 6 F1: SSH/Telnet/TCP ping/Web-TLS for a tapped open port; browser actions are handled here. */
+    onPortAction: (address: String, port: Int, action: PortAction) -> Unit = { _, _, _ -> }) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activity = androidx.activity.compose.LocalActivity.current
     LifecycleResumeEffect(Unit) {
@@ -141,7 +155,7 @@ fun DevicesScreen(viewModel: LanDevicesViewModel, onTrace: (String) -> Unit, onS
         if (state.selectedAddress != null && device == null) viewModel.closeDevice()
     }
     BackHandler(enabled = device != null) { viewModel.closeDevice() }
-    if (device != null) DeviceDetail(state, device, viewModel, onTrace, onSsh, modifier, wol)
+    if (device != null) DeviceDetail(state, device, viewModel, onTrace, onSsh, modifier, wol, onPortAction)
     else DeviceList(state, viewModel, listState, modifier)
 }
 
@@ -162,6 +176,8 @@ private fun DeviceList(state: LanDevicesState, viewModel: LanDevicesViewModel, l
     val launchExport = rememberDevicesExportLauncher { uri -> exportModel?.save(uri) }
     var exportOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val canExport = exportModel != null && state.devices.isNotEmpty() && !scan.running
+    // Vlna 6 (V8): a scan the user started ends with a touch confirmation (automatic scans stay silent).
+    HapticOnChange(scan.status, lanScanHaptic(scan.status, scan.automatic))
     // No list-wide spacing: device rows are adjacent slices of one panel; every other block adds its own gap.
     LazyColumn(modifier.testTag("devices_screen"), state = listState, contentPadding = PaddingValues(Spacing.normal)) {
         block("header") {
@@ -205,7 +221,7 @@ private fun DeviceList(state: LanDevicesState, viewModel: LanDevicesViewModel, l
 
 /** A list block followed by the screen's standard gap. */
 private fun LazyListScope.block(key: String, content: @Composable () -> Unit) =
-    item(key = key) { Box(Modifier.padding(bottom = Spacing.medium)) { content() } }
+    item(key = key) { Box(animateListItem().padding(bottom = Spacing.medium)) { content() } }
 
 /**
  * One lazy item per device (zadání 39 §2.1), keyed by address: only visible rows compose, a row
@@ -216,7 +232,7 @@ private fun LazyListScope.block(key: String, content: @Composable () -> Unit) =
 internal fun LazyListScope.deviceRows(devices: List<LanDevice>, onOpen: (String) -> Unit) {
     itemsIndexed(devices, key = { _, device -> "device:" + device.address }, contentType = { _, _ -> "device" }) { index, device ->
         val last = index == devices.lastIndex
-        PanelSegment(first = index == 0, last = last, modifier = if (last) Modifier.padding(bottom = Spacing.medium) else Modifier,
+        PanelSegment(first = index == 0, last = last, modifier = animateListItem(if (last) Modifier.padding(bottom = Spacing.medium) else Modifier),
             padding = Spacing.normal) {
             DeviceRow(device, showDivider = index > 0, onOpen = onOpen)
         }
@@ -351,6 +367,7 @@ internal fun DeviceRow(device: LanDevice, showDivider: Boolean, onOpen: (String)
 private fun DeviceDetail(
     state: LanDevicesState, device: LanDevice, viewModel: LanDevicesViewModel,
     onTrace: (String) -> Unit, onSsh: (String) -> Unit, modifier: Modifier, wol: LanWolBridge?,
+    onPortAction: (String, Int, PortAction) -> Unit,
 ) {
     val address = device.address
     LazyColumn(modifier.testTag("device_detail"), contentPadding = PaddingValues(Spacing.normal),
@@ -364,7 +381,7 @@ private fun DeviceDetail(
         if (!device.isSelf) item(key = "ping") { PingStats(state, device, viewModel) }
         if (state.error != null) item(key = "error") { ErrorBanner(state, viewModel) }
         if (!device.isSelf || device.names.isNotEmpty()) item(key = "identity") { IdentityPanel(state, device) }
-        item(key = "ports") { PortsPanel(state, device, viewModel) }
+        item(key = "ports") { PortsPanel(state, device, viewModel) { port, action -> onPortAction(address, port, action) } }
         if (!device.isSelf) item(key = "services") { ServicesPanel(state, device, viewModel) }
         if (!device.isSelf) item(key = "actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
@@ -585,7 +602,7 @@ private fun openInBrowser(context: Context, url: String) {
 }
 
 @Composable
-private fun PortsPanel(state: LanDevicesState, device: LanDevice, viewModel: LanDevicesViewModel) {
+private fun PortsPanel(state: LanDevicesState, device: LanDevice, viewModel: LanDevicesViewModel, onPortAction: (Int, PortAction) -> Unit) {
     val colors = NetKitTheme.colors
     val address = device.address
     val scan = state.portScan?.takeIf { it.address == address }
@@ -613,7 +630,7 @@ private fun PortsPanel(state: LanDevicesState, device: LanDevice, viewModel: Lan
                     TonalButton(stringResource(R.string.lan_devices_scan_ports), { viewModel.scanPorts(address) }, Modifier.testTag("device_scan_ports"))
                 }
             }
-            if (device.openPorts.isNotEmpty()) PortGrid(device.openPorts)
+            if (device.openPorts.isNotEmpty()) PortGrid(device.openPorts, address, onPortAction)
             else if (!running && scanned) Text(stringResource(R.string.lan_devices_no_open_ports), style = NetKitType.label, color = colors.muted)
             if (!running && (scan != null || scanned || device.openPorts.isNotEmpty())) {
                 if (scan?.status == LanRunStatus.CANCELLED || (!scanned && device.openPorts.isNotEmpty()))
@@ -625,18 +642,40 @@ private fun PortsPanel(state: LanDevicesState, device: LanDevice, viewModel: Lan
     }
 }
 
-/** Three columns of `surface2` cells: port in accent, service muted (docs/design.md §5 "Mřížka portů"). */
+/**
+ * Three columns of `surface2` cells: port in accent, service muted (docs/design.md §5 "Mřížka portů").
+ * Vlna 6 F1: a tap opens the port's actions ([portActions]); nothing starts without a second tap.
+ */
 @Composable
-private fun PortGrid(ports: List<OpenPort>) {
+private fun PortGrid(ports: List<OpenPort>, address: String, onPortAction: (Int, PortAction) -> Unit) {
     val colors = NetKitTheme.colors
+    val context = LocalContext.current
+    var menuPort by rememberSaveable(address) { mutableStateOf<Int?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
         ports.chunked(PORT_COLUMNS).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 line.forEach { port ->
-                    Column(Modifier.weight(1f).clip(NetKitShape.buttonSmall).background(colors.surface2)
-                        .semantics(mergeDescendants = true) {}.padding(horizontal = Spacing.medium, vertical = Spacing.small)) {
-                        Text(port.port.toString(), style = PortNumber, color = colors.accent)
-                        if (port.service.isNotEmpty()) Text(port.service, style = NetKitType.label.copy(fontSize = 12.sp), color = colors.muted)
+                    Box(Modifier.weight(1f)) {
+                        Column(Modifier.fillMaxWidth().clip(NetKitShape.buttonSmall).background(colors.surface2)
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lan_port_actions)) { menuPort = port.port }
+                            .semantics(mergeDescendants = true) {}.testTag("device_port_${port.port}")
+                            .padding(horizontal = Spacing.medium, vertical = Spacing.small)) {
+                            Text(port.port.toString(), style = PortNumber, color = colors.accent)
+                            if (port.service.isNotEmpty()) Text(port.service, style = NetKitType.label.copy(fontSize = 12.sp), color = colors.muted)
+                        }
+                        DropdownMenu(expanded = menuPort == port.port, onDismissRequest = { menuPort = null }) {
+                            portActions(port.port).forEach { action ->
+                                DropdownMenuItem(text = { Text(stringResource(portActionLabel(action)), style = NetKitType.body) },
+                                    modifier = Modifier.testTag("device_port_action_${action.name.lowercase()}"),
+                                    onClick = {
+                                        menuPort = null
+                                        when (action) {
+                                            PortAction.OPEN_HTTP, PortAction.OPEN_HTTPS -> portUrl(address, port.port)?.let { openInBrowser(context, it) }
+                                            else -> onPortAction(port.port, action)
+                                        }
+                                    })
+                            }
+                        }
                     }
                 }
                 repeat(PORT_COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
@@ -656,6 +695,15 @@ internal val LanRowValue: TextStyle = NetKitType.label.copy(fontSize = 13.sp, li
 private val HeroTitle: TextStyle = NetKitType.screenTitle.copy(fontSize = 22.sp, lineHeight = 28.sp)
 private val PortNumber: TextStyle = NetKitType.value.copy(fontSize = 15.sp, lineHeight = 20.sp)
 private const val PORT_COLUMNS = 3
+
+private fun portActionLabel(action: PortAction): Int = when (action) {
+    PortAction.OPEN_HTTP -> R.string.lan_port_open_http
+    PortAction.OPEN_HTTPS -> R.string.lan_port_open_https
+    PortAction.SSH -> R.string.lan_port_ssh
+    PortAction.TELNET -> R.string.lan_port_telnet
+    PortAction.TCP_PING -> R.string.lan_port_tcp_ping
+    PortAction.WEB_TLS -> R.string.lan_port_web_tls
+}
 
 /**
  * Screen header like `ScreenHeader`, but the subtitle is an [AnnotatedString] so an address in
@@ -752,10 +800,18 @@ private val PhoneIcon: ImageVector by lazy {
     }.build()
 }
 
-private fun deviceIcon(device: LanDevice): ImageVector = when {
-    device.isGateway -> NetKitIcons.Router
-    device.isSelf -> PhoneIcon
-    else -> NetKitIcons.Device
+/** Vlna 6 (V4): icon by the guessed device type ([lanDeviceKind]); the gateway and this phone as before. */
+private fun deviceIcon(device: LanDevice): ImageVector = when (lanDeviceKind(device)) {
+    LanDeviceKind.ROUTER -> NetKitIcons.Router
+    LanDeviceKind.SELF -> PhoneIcon
+    LanDeviceKind.PRINTER -> NetKitIcons.Printer
+    LanDeviceKind.TV -> NetKitIcons.Tv
+    LanDeviceKind.SPEAKER -> NetKitIcons.Speaker
+    LanDeviceKind.NAS -> NetKitIcons.Nas
+    LanDeviceKind.CAMERA -> NetKitIcons.Camera
+    LanDeviceKind.PHONE -> NetKitIcons.Phone
+    LanDeviceKind.COMPUTER -> NetKitIcons.Computer
+    LanDeviceKind.GENERIC -> NetKitIcons.Device
 }
 
 private fun nameSourceLabel(source: LanNameSource): Int = when (source) {

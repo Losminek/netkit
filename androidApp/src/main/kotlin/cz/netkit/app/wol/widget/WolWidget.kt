@@ -71,6 +71,28 @@ import cz.netkit.shared.wol.syncWolWidgetState
 import cz.netkit.shared.wol.wolWidgetRepeatCount
 import cz.netkit.shared.wol.wolWidgetStatus
 import cz.netkit.shared.wol.wolWidgetView
+import cz.netkit.shared.wol.syncWolMultiState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.DpSize
+import androidx.glance.action.Action
+import cz.netkit.app.widget.WidgetIconButton
+import cz.netkit.app.widget.WidgetIconTile
+import cz.netkit.app.widget.WidgetPalette
+import cz.netkit.app.widget.WidgetPrimaryButton
+import cz.netkit.app.widget.WidgetStyleStore
+import cz.netkit.app.widget.WidgetStyles
+import cz.netkit.app.widget.WidgetSurface
+import cz.netkit.app.widget.WidgetTheme
+import cz.netkit.app.widget.WidgetType
+import cz.netkit.app.widget.widgetPalette
+import cz.netkit.app.widget.widgetText
+import cz.netkit.shared.widget.WidgetStyleConfig
+import cz.netkit.shared.widget.WidgetTone
+import cz.netkit.shared.wol.WolDeviceKind
+import cz.netkit.shared.wol.wolDeviceKind
+import cz.netkit.shared.wol.wolStatusTone
 import android.os.SystemClock
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -96,14 +118,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 /*
- * WoL home-screen widget (zadání 36 §2.6, Jetpack Glance): device name, "Wake" button and the last
- * result. No MAC on the home screen, no periodic updates (updatePeriodMillis = 0), no wake probe.
+ * WoL home-screen widget (zadání 36 §2.6, Jetpack Glance; předělání zadání 55): device type icon (guessed from the
+ * name), device name, the last attempt in its colour and a prominent "Wake" action, in the style of the widget. No MAC on the home screen, no periodic updates (updatePeriodMillis = 0), no wake probe.
  * The widget redraws only after its own action and after the device list changed in the app.
  */
 
 /** Home-screen widget receiver; not exported, the system delivers the AppWidget broadcasts (docs/bezpecnost.md). */
 class WolWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WolWidget()
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        WidgetStyleStore(context).delete(appWidgetIds)
+    }
 }
 
 private val KEY_DEVICE = stringPreferencesKey("wol_device_id")
@@ -153,83 +180,147 @@ internal suspend fun transactWolWidget(context: Context, glanceId: GlanceId, cha
     return result
 }
 
-class WolWidget : GlanceAppWidget() {
+/**
+ * Responsive classes of the WoL widget: one row (2×1; from 180 dp, i.e. the default 3×1, with the device icon; 4×1)
+ * and a block with a big button (2×2 and up).
+ */
+internal val WOL_SIZES = setOf(DpSize(110.dp, 40.dp), DpSize(180.dp, 40.dp), DpSize(250.dp, 40.dp), DpSize(110.dp, 110.dp),
+    DpSize(250.dp, 110.dp))
+
+/** Synthetic state of the picker preview and the configuration preview (no real device). */
+internal fun wolPreviewState(nowMillis: Long, sent: Boolean = true) = WolWidgetState(deviceId = "preview", deviceKey = "0123456789abcdef",
+    name = "PC", status = if (sent) WolWidgetStatus.SENT else WolWidgetStatus.READY, atMillis = if (sent) nowMillis - 60_000 else null, revision = 1)
+
+/**
+ * @param previewStyle non-null = a drawing with synthetic data in this style (configuration preview, no actions).
+ */
+class WolWidget(private val previewStyle: WidgetStyleConfig? = null) : GlanceAppWidget(errorUiLayout = R.layout.widget_error) {
     override val stateDefinition = PreferencesGlanceStateDefinition
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = SizeMode.Responsive(WOL_SIZES)
+    override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 40.dp), DpSize(110.dp, 110.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val colors = ColorProviders(light = netKitMaterialColorScheme(false), dark = netKitMaterialColorScheme(true))
+        if (previewStyle != null) {
+            val state = wolPreviewState(System.currentTimeMillis())
+            provideContent { WolDrawing(state, previewStyle, preview = true) }
+            return
+        }
+        val appWidgetId = try { GlanceAppWidgetManager(context).getAppWidgetId(id) } catch (_: IllegalArgumentException) { null }
+        val store = WidgetStyleStore(context)
         provideContent {
-            GlanceTheme(colors = colors) {
-                WolWidgetContent(wolWidgetView(currentState<Preferences>().toWolWidgetState(), System.currentTimeMillis()),
-                    currentState<Preferences>().toWolWidgetState())
+            val styleVersion by WidgetStyles.version.collectAsState()
+            val style = remember(styleVersion) { appWidgetId?.let(store::style) ?: WidgetStyleConfig() }
+            WolDrawing(currentState<Preferences>().toWolWidgetState(), style, preview = false)
+        }
+    }
+
+    /** Generated preview for the widget picker (API 35+). */
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        // "Ready" rather than a send time: the picker keeps this drawing for a long time.
+        val state = wolPreviewState(System.currentTimeMillis(), sent = false)
+        provideContent { WolDrawing(state, WidgetStyleConfig(), preview = true) }
+    }
+}
+
+@Composable
+private fun WolDrawing(state: WolWidgetState, style: WidgetStyleConfig, preview: Boolean) {
+    WidgetTheme(style) {
+        WolWidgetContent(wolWidgetView(state, System.currentTimeMillis()), state, widgetPalette(style), preview)
+    }
+}
+
+internal fun WolDeviceKind.icon(): Int = when (this) {
+    WolDeviceKind.DESKTOP -> R.drawable.ic_widget_desktop
+    WolDeviceKind.LAPTOP -> R.drawable.ic_widget_laptop
+    WolDeviceKind.SERVER -> R.drawable.ic_widget_server
+    WolDeviceKind.NAS -> R.drawable.ic_widget_nas
+    WolDeviceKind.TV -> R.drawable.ic_widget_tv
+    WolDeviceKind.CONSOLE -> R.drawable.ic_widget_console
+    WolDeviceKind.OTHER -> R.drawable.ic_widget_device
+}
+
+@Composable
+private fun WolWidgetContent(view: WolWidgetView, state: WolWidgetState, palette: WidgetPalette, preview: Boolean) {
+    val context = LocalContext.current
+    val glanceId = LocalGlanceId.current
+    val title = view.title ?: context.getString(R.string.wol_widget_choose)
+    val status = wolStatusText(context, view, state)
+    val tone = wolViewTone(view)
+    val appWidgetId = if (preview) null else try { GlanceAppWidgetManager(context).getAppWidgetId(glanceId) } catch (_: IllegalArgumentException) { null }
+    // Title tap: the WoL tab with this device (never a wake), otherwise the configuration to pick one.
+    val openTitle = when {
+        appWidgetId == null -> null
+        view.opensDevice -> actionStartActivity(AppShortcuts.openIntent(context, AppTarget.WolDevice(requireNotNull(state.deviceKey))))
+        else -> actionStartActivity(Intent(context, WolWidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+    }
+    // No button without a device to wake (unconfigured, deleted): the title then opens the configuration.
+    // Always clickable: the receiver decides atomically. The explicit broadcast carries widget ID, device key and
+    // revision in its data URI, so each drawing has its own PendingIntent and a stale drawing or a second tap is refused.
+    // A running send only gets the muted colours.
+    val wake = if (view.opensDevice && appWidgetId != null)
+        actionSendBroadcast(WolWidgetWakeReceiver.intent(context, appWidgetId, requireNotNull(view.tap))) else null
+    val showWake = view.opensDevice
+    val icon = wolDeviceKind(view.title).icon()
+    val summary = listOf(context.getString(R.string.wol_widget_label), title, status).joinToString(". ")
+    WidgetSurface(palette, openTitle, summary, padding = 10.dp) {
+        val size = LocalSize.current
+        val wakeLabel = context.getString(R.string.wol_widget_wake)
+        val statusStyle = widgetText(palette.tone(tone), WidgetType.label, if (tone == WidgetTone.NEUTRAL) FontWeight.Normal else FontWeight.Bold)
+        if (size.height < 100.dp) {
+            // One cell high: device icon (from 180 dp width), name and last attempt, round power button (48 dp).
+            Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                if (size.width >= 180.dp) {
+                    WidgetIconTile(icon, palette.accent, palette, 36.dp)
+                    Spacer(GlanceModifier.width(10.dp))
+                }
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(title, style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 1)
+                    Text(status, style = statusStyle, maxLines = 1)
+                }
+                if (showWake) {
+                    Spacer(GlanceModifier.width(8.dp))
+                    WakeButton(wake, wakeLabel, palette, view.wakeEnabled, round = true)
+                }
+            }
+        } else {
+            // 2×2 and up: icon with the name, the last attempt across the full width, a wide wake button.
+            Column(GlanceModifier.fillMaxSize()) {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    WidgetIconTile(icon, palette.accent, palette, 40.dp)
+                    Spacer(GlanceModifier.width(10.dp))
+                    Text(title, style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 2,
+                        modifier = GlanceModifier.defaultWeight())
+                }
+                Spacer(GlanceModifier.height(6.dp))
+                Text(status, style = statusStyle, maxLines = 2)
+                Spacer(GlanceModifier.defaultWeight())
+                if (showWake) WakeButton(wake, wakeLabel, palette, view.wakeEnabled, round = false)
             }
         }
     }
 }
 
+/** Text of the last attempt (shared with the multi-device widget). */
+internal fun wolStatusText(context: Context, view: WolWidgetView, state: WolWidgetState): String = when (view.status) {
+    WolWidgetStatus.UNCONFIGURED -> context.getString(R.string.wol_widget_unconfigured)
+    WolWidgetStatus.READY -> context.getString(R.string.wol_widget_ready)
+    WolWidgetStatus.SENDING -> context.getString(R.string.wol_widget_sending)
+    WolWidgetStatus.SENT -> if (view.showTime) context.getString(R.string.wol_widget_sent_at,
+        DateFormat.getTimeFormat(context).format(Date(requireNotNull(state.atMillis)))) else context.getString(R.string.wol_widget_ready)
+    WolWidgetStatus.NO_WIFI -> context.getString(R.string.wol_widget_no_wifi)
+    WolWidgetStatus.NO_BROADCAST -> context.getString(R.string.wol_widget_no_broadcast)
+    WolWidgetStatus.FAILED -> context.getString(R.string.wol_widget_failed)
+    WolWidgetStatus.DELETED -> context.getString(R.string.wol_widget_deleted)
+    WolWidgetStatus.SECURE_ON_UNAVAILABLE -> context.getString(R.string.wol_widget_secureon_unavailable)
+}
+
+internal fun wolViewTone(view: WolWidgetView): WidgetTone =
+    if (view.status == WolWidgetStatus.SENT && !view.showTime) WidgetTone.NEUTRAL else wolStatusTone(view.status)
+
 @Composable
-private fun WolWidgetContent(view: WolWidgetView, state: WolWidgetState) {
-    val context = LocalContext.current
-    val glanceId = LocalGlanceId.current
-    val title = view.title ?: context.getString(R.string.wol_widget_choose)
-    val status = when (view.status) {
-        WolWidgetStatus.UNCONFIGURED -> context.getString(R.string.wol_widget_unconfigured)
-        WolWidgetStatus.READY -> context.getString(R.string.wol_widget_ready)
-        WolWidgetStatus.SENDING -> context.getString(R.string.wol_widget_sending)
-        WolWidgetStatus.SENT -> if (view.showTime) context.getString(R.string.wol_widget_sent_at,
-            DateFormat.getTimeFormat(context).format(Date(requireNotNull(state.atMillis)))) else context.getString(R.string.wol_widget_ready)
-        WolWidgetStatus.NO_WIFI -> context.getString(R.string.wol_widget_no_wifi)
-        WolWidgetStatus.NO_BROADCAST -> context.getString(R.string.wol_widget_no_broadcast)
-        WolWidgetStatus.FAILED -> context.getString(R.string.wol_widget_failed)
-        WolWidgetStatus.DELETED -> context.getString(R.string.wol_widget_deleted)
-        WolWidgetStatus.SECURE_ON_UNAVAILABLE -> context.getString(R.string.wol_widget_secureon_unavailable)
-    }
-    // Title tap: the WoL tab with this device (never a wake), otherwise the configuration to pick one.
-    val openTitle = if (view.opensDevice) actionStartActivity(AppShortcuts.openIntent(context, AppTarget.WolDevice(requireNotNull(state.deviceKey))))
-        else actionStartActivity(Intent(context, WolWidgetConfigActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, GlanceAppWidgetManager(context).getAppWidgetId(glanceId)))
-    val colors = GlanceTheme.colors
-    // No button without a device to wake (unconfigured, deleted): the title then opens the configuration.
-    val showWake = view.opensDevice
-    val wakeButton = @Composable { modifier: GlanceModifier ->
-        // Always clickable: the receiver decides atomically. The explicit broadcast carries widget ID,
-        // device key and revision in its data URI, so each drawing has its own PendingIntent (Glance
-        // creates them with FLAG_UPDATE_CURRENT) and a stale drawing or a second tap is refused.
-        // A running send only gets the muted colours.
-        val tap = requireNotNull(view.tap)
-        val wake = WolWidgetWakeReceiver.intent(context, GlanceAppWidgetManager(context).getAppWidgetId(glanceId), tap)
-        Button(context.getString(R.string.wol_widget_wake), modifier = modifier,
-            onClick = actionSendBroadcast(wake),
-            maxLines = 1,
-            colors = if (view.wakeEnabled) ButtonDefaults.buttonColors(backgroundColor = colors.primary, contentColor = colors.onPrimary)
-                else ButtonDefaults.buttonColors(backgroundColor = colors.surfaceVariant, contentColor = colors.onSurfaceVariant))
-    }
-    val texts = @Composable { modifier: GlanceModifier ->
-        Column(modifier.clickable(openTitle)) {
-            Text(title, style = TextStyle(color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-            Text(status, style = TextStyle(color = if (view.error) colors.error else colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 2)
-        }
-    }
-    val box = GlanceModifier.fillMaxSize().appWidgetBackground().background(colors.surface).cornerRadius(16.dp).padding(12.dp)
-    // One cell high: name and status beside the button; taller: the button below.
-    if (LocalSize.current.height < 100.dp) {
-        Row(box, verticalAlignment = Alignment.CenterVertically) {
-            texts(GlanceModifier.defaultWeight())
-            if (showWake) {
-                Spacer(GlanceModifier.width(8.dp))
-                wakeButton(GlanceModifier)
-            }
-        }
-    } else {
-        Column(box, verticalAlignment = Alignment.Top) {
-            texts(GlanceModifier.fillMaxWidth().defaultWeight())
-            if (showWake) {
-                Spacer(GlanceModifier.height(8.dp))
-                wakeButton(GlanceModifier.fillMaxWidth())
-            }
-        }
-    }
+private fun WakeButton(action: Action?, label: String, palette: WidgetPalette, enabled: Boolean, round: Boolean) {
+    if (round) WidgetIconButton(R.drawable.ic_widget_power, label, action, palette, filled = enabled)
+    else WidgetPrimaryButton(label, R.drawable.ic_widget_power, action, palette, enabled, GlanceModifier.fillMaxWidth())
 }
 
 private val wakeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -293,6 +384,18 @@ object WolWidgets {
             var changed = false
             // Derived from the current state inside the transaction, so a running send is merged, not overwritten.
             transactWolWidget(context, id) { current -> syncWolWidgetState(current, devices).also { changed = it != current } }
+            if (changed) widget.update(context, id)
+        }
+        syncMulti(context, devices)
+    }
+
+    /** Same for every "WoL – více zařízení" widget, slot by slot (zadání 55 S4). */
+    internal suspend fun syncMulti(context: Context, devices: List<WolDevice>) {
+        val widget = WolMultiWidget()
+        val ids = try { GlanceAppWidgetManager(context).getGlanceIds(WolMultiWidget::class.java) } catch (_: IllegalStateException) { return }
+        for (id in ids) {
+            var changed = false
+            transactWolMulti(context, id) { current -> syncWolMultiState(current, devices).also { changed = it != current } }
             if (changed) widget.update(context, id)
         }
     }

@@ -20,6 +20,19 @@ class CellularTest {
     private fun signal(source: CellRat, rsrp: Int? = null, rssi: Int? = null) =
         CellSignal(rsrp, null, null, rssi, null, source)
 
+    @Test fun primaryMetricFollowsTheStandard() {
+        // Revize S1 (P2): the stored primary value is RSRP only for LTE/NR; 3G stores RSCP, 2G RSSI.
+        assertEquals(CellSignalMetric.RSRP, cellPrimaryMetric(CellRat.LTE))
+        assertEquals(CellSignalMetric.RSRP, cellPrimaryMetric(CellRat.NR_NSA))
+        assertEquals(CellSignalMetric.RSRP, cellPrimaryMetric(CellRat.NR_SA))
+        assertEquals(CellSignalMetric.RSCP, cellPrimaryMetric(CellRat.UMTS))
+        assertEquals(CellSignalMetric.RSSI, cellPrimaryMetric(CellRat.GSM))
+        assertNull(cellPrimaryMetric(CellRat.UNKNOWN))
+        // Consistent with the value primaryDbm takes for each standard.
+        assertEquals(-85, primaryDbm(signal(CellRat.UMTS, rssi = -85)))
+        assertEquals(-95, primaryDbm(signal(CellRat.LTE, rsrp = -95, rssi = -70)))
+    }
+
     // --- Ranges and UNAVAILABLE -------------------------------------------------------------
 
     @Test fun unavailableAndOutOfRangeBecomeNull() {

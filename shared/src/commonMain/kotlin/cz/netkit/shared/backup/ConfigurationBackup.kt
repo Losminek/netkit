@@ -3,7 +3,9 @@ package cz.netkit.shared.backup
 import cz.netkit.shared.json.JSON_MAX_DEPTH
 import cz.netkit.shared.json.jsonNestingDepth
 import cz.netkit.shared.lan.*
+import cz.netkit.shared.settings.AppColorScheme
 import cz.netkit.shared.settings.AppLanguage
+import cz.netkit.shared.settings.AppSettings
 import cz.netkit.shared.settings.ThemeMode
 import cz.netkit.shared.speed.*
 import cz.netkit.shared.ssh.*
@@ -53,8 +55,25 @@ data class BackupTools(val count: String, val seconds: String, val payload: Stri
     val subnetInput: String?, val ports: String, val mask: MaskInterpretation)
 @Serializable
 data class BackupServers(val libreSpeed: String?, val iperfHost: String, val iperfPort: Int)
+/**
+ * Settings section. [colorScheme] and [pureBlack] came with 2.1.0 (zadání 55 §3): a backup written
+ * before has neither field and restores the defaults (NetKit, Čistě černá off).
+ */
 @Serializable
-data class BackupSettings(val theme: ThemeMode, val language: AppLanguage, val keepScreenOn: Boolean)
+data class BackupSettings(val theme: ThemeMode, val language: AppLanguage, val keepScreenOn: Boolean,
+    val colorScheme: AppColorScheme = AppColorScheme.NETKIT, val pureBlack: Boolean = false)
+
+/** The backed-up part of [AppSettings] next to the app language, which the system stores. */
+fun AppSettings.toBackup(language: AppLanguage): BackupSettings =
+    BackupSettings(theme, language, keepScreenOn, colorScheme, pureBlack)
+
+/** [this] settings file with the restored [backup] fields; the language is not in the file. */
+fun AppSettings.restoredFrom(backup: BackupSettings): AppSettings =
+    copy(theme = backup.theme, keepScreenOn = backup.keepScreenOn, colorScheme = backup.colorScheme, pureBlack = backup.pureBlack)
+
+/** Whether restoring [after] over [before] changes the settings file (everything but the language). */
+fun settingsFileChanges(before: BackupSettings, after: BackupSettings): Boolean =
+    before.copy(language = after.language) != after
 
 @Serializable
 data class ConfigurationBackup(

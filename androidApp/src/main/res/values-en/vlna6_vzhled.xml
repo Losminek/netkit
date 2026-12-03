@@ -1,0 +1,8 @@
+<resources>
+    <!-- Wave 6, S5a (V2): list item menu of SSH and WoL. -->
+    <string name="item_more_actions">More actions</string>
+    <string name="wol_edit_device">Edit device %1$s</string>
+    <string name="wol_delete_device">Delete device %1$s</string>
+    <string name="wol_move_device_up">Move device %1$s up</string>
+    <string name="wol_move_device_down">Move device %1$s down</string>
+</resources>

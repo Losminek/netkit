@@ -19,10 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +35,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
 import cz.netkit.app.ssh.netKitSwitchColors
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.Spacing
@@ -122,6 +118,10 @@ internal fun reportLabels(context: Context): ReportLabels {
             ReportLabel.NET_ETHERNET -> R.string.net_kind_ethernet
             ReportLabel.NET_VPN -> R.string.net_kind_vpn
             ReportLabel.NET_OTHER -> R.string.net_kind_other
+            ReportLabel.INTERNET -> R.string.report_label_internet
+            ReportLabel.INTERNET_VALIDATED -> R.string.internet_validated
+            ReportLabel.INTERNET_CAPTIVE_PORTAL -> R.string.internet_captive_portal
+            ReportLabel.INTERNET_NOT_VALIDATED -> R.string.internet_not_validated
         }
     }.mapValues { (_, id) -> res.getString(id) }
     return ReportLabels { ids.getValue(it) }
@@ -175,11 +175,10 @@ internal fun DiagnosticReportDialog(
     val sensitive = includeSsid || includeBssid || includePublicIp
     val shareTitle = stringResource(R.string.report_share_chooser)
     val subject = stringResource(R.string.report_title)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        modifier = Modifier.testTag("report_dialog").semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        title = { Text(stringResource(R.string.report_title), style = NetKitType.panelTitle, color = colors.text) },
+    NetKitDialog(
+        onDismiss = onDismiss,
+        modifier = Modifier.testTag("report_dialog"),
+        title = stringResource(R.string.report_title),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 StatusBanner(stringResource(R.string.report_identifiers_note), StatusKind.INFO)
@@ -221,8 +220,8 @@ internal fun DiagnosticReportDialog(
                 Text(stringResource(R.string.report_local_note), style = NetKitType.label, color = colors.muted)
             }
         },
-        confirmButton = {
-            TextButton(onDismiss, Modifier.testTag("report_close")) { Text(stringResource(R.string.report_close), color = colors.accent) }
+        confirm = {
+            PrimaryButton(stringResource(R.string.report_close), onDismiss, Modifier.testTag("report_close"), small = true)
         },
     )
 }

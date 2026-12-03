@@ -2,4 +2,10 @@
 <resources>
     <!-- = DarkNetKitColors.muted (Theme.kt). -->
     <color name="netstatus_widget_muted">#FF93A6B3</color>
+    <!-- = DarkNetKitColors.surface / text / accent / ok / surface3 (zadání 55). -->
+    <color name="widget_surface">#FF141E28</color>
+    <color name="widget_text">#FFE8F1F5</color>
+    <color name="widget_accent">#FF2DD4BF</color>
+    <color name="widget_ok">#FF3DDC97</color>
+    <color name="widget_container">#FF22303E</color>
 </resources>

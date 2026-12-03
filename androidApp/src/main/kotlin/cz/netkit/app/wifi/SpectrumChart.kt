@@ -216,7 +216,8 @@ internal fun BandSpectrum.strongestTrace(): SpectrumTrace? = traces.maxByOrNull 
     }
 }
 
-@Composable private fun MarkerGlyph(index: Int, color: Color) {
+/** Marker of trace [index] (legend, and vlna 6 V3 the AP row), the same shape as on the chart peak. */
+@Composable internal fun MarkerGlyph(index: Int, color: Color) {
     Canvas(Modifier.size(12.dp)) { drawWifiMarker(index, color, Offset(size.width / 2, size.height / 2), 4.dp.toPx()) }
 }
 

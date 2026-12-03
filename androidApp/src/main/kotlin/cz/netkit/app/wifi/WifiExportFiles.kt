@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import cz.netkit.app.R
+import cz.netkit.app.ui.NetKitDialog
+import cz.netkit.app.ui.NeutralButton
+import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
@@ -98,10 +99,9 @@ fun rememberExportLauncher(onResult: (Uri?) -> Unit): (WifiExportFormat, String)
 fun ExportDialog(title: String, warning: String, note: String?, onDismiss: () -> Unit, onExport: (WifiExportFormat) -> Unit) {
     val colors = NetKitTheme.colors
     var format by rememberSaveable { mutableStateOf(WifiExportFormat.CSV) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        title = { Text(title, style = NetKitType.panelTitle, color = colors.text) },
+    NetKitDialog(
+        onDismiss = onDismiss,
+        title = title,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 StatusBanner(warning, StatusKind.WARNING)
@@ -114,12 +114,11 @@ fun ExportDialog(title: String, warning: String, note: String?, onDismiss: () ->
                 }
             }
         },
-        confirmButton = {
-            TextButton({ onExport(format); onDismiss() }, Modifier.testTag("export_confirm")) {
-                Text(stringResource(R.string.wifi_export_confirm), color = colors.accent)
-            }
+        confirm = {
+            PrimaryButton(stringResource(R.string.wifi_export_confirm), { onExport(format); onDismiss() },
+                Modifier.testTag("export_confirm"), small = true)
         },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.wifi_export_cancel), color = colors.muted) } },
+        dismiss = { NeutralButton(stringResource(R.string.wifi_export_cancel), onDismiss, small = true) },
     )
 }
 

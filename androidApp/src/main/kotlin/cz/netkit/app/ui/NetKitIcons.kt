@@ -76,4 +76,23 @@ object NetKitIcons {
     /** Favourite target: outline = not starred, [StarFilled] = starred. */
     val Star = icon("star", "M12 3.5l2.6 5.3l5.9 0.9l-4.25 4.15l1 5.85L12 16.9l-5.25 2.8l1-5.85L3.5 9.7l5.9-0.9z")
     val StarFilled = icon("star-filled", "M12 3.5l2.6 5.3l5.9 0.9l-4.25 4.15l1 5.85L12 16.9l-5.25 2.8l1-5.85L3.5 9.7l5.9-0.9z", filled = setOf(0))
+    /** Vlna 6 (V5): warning banner, a triangle with an exclamation mark. */
+    val Warning = icon("warning", "M12 3.5L21.5 20H2.5z", "M12 10v4.5", "M12 17.3h.01")
+    /** Vlna 6 (V5): error banner, a circle with ×. */
+    val Error = icon("error", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M9 9l6 6", "M15 9l-6 6")
+    /** Vlna 6 (V2): item menu actions: edit, pin to home screen, move up / down, delete. */
+    val Edit = icon("edit", "M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4")
+    val Pin = icon("pin", "M9 3h6", "M10 3v6l-3 4h10l-3-4V3", "M12 13v8")
+    val ArrowUp = icon("arrow-up", "M12 19V5", "M6 11l6-6 6 6")
+    val ArrowDown = icon("arrow-down", "M12 5v14", "M6 13l6 6 6-6")
+    val Delete = icon("delete", "M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6", "M14 11v6")
+    /** Vlna 6 (V4): device types in Zařízení (a guess, see `lanDeviceKind`). */
+    val Printer = icon("printer", "M7 9V4h10v5", "M5 9h14a2 2 0 0 1 2 2v5h-4", "M7 16H3v-5a2 2 0 0 1 2-2", "M7 13h10v7H7z")
+    val Tv = icon("tv", "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M8 21h8", "M12 17v4")
+    val Speaker = icon("speaker", "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M12 11a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z", "M12 6.5h.01")
+    val Nas = icon("nas", "M5 3h14v18H5z", "M5 9h14", "M5 15h14", "M8 6h.01", "M8 12h.01", "M8 18h.01")
+    val Computer = icon("computer", "M5 5h14a1 1 0 0 1 1 1v9H4V6a1 1 0 0 1 1-1z", "M2 19h20", "M4 15l-2 4", "M20 15l2 4")
+    val Camera = icon("camera", "M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z",
+        "M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z")
 }

@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -94,6 +93,7 @@ import cz.netkit.app.ui.LiveBadge
 import cz.netkit.app.ui.MetricOption
 import cz.netkit.app.ui.MetricPicker
 import cz.netkit.app.ui.NetKitIcons
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.Panel
 import cz.netkit.app.ui.PrimaryButton
@@ -112,6 +112,7 @@ import cz.netkit.app.ui.chart.ChartLine
 import cz.netkit.app.ui.chart.ChartMetric
 import cz.netkit.app.ui.chart.FullscreenChart
 import cz.netkit.app.ui.chart.TimeSeriesChart
+import cz.netkit.app.ui.motion.animateListItem
 import cz.netkit.app.ui.motion.AnimatedNumber
 import cz.netkit.app.ui.motion.MINUS_SIGN
 import cz.netkit.app.ui.motion.numberFormat
@@ -253,9 +254,10 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
     ) {
         item(key = "header") { Header(state, mode, onOpenAbout, onOpenSettings, openReport) }
         // Update card (D14) right under the header; it is the only card the user can close.
-        topCard?.let { card -> item(key = "update") { card() } }
+        topCard?.let { card -> item(key = "update") { Box(animateListItem()) { card() } } }
         items(issues, key = { "issue_${it.name}" }) { issue ->
             IssueBlock(
+                modifier = animateListItem(),
                 issue = issue,
                 cellularMode = mode == OverviewMode.CELLULAR,
                 permissionBlocked = permissionBlocked,
@@ -270,36 +272,51 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
             )
         }
         if (settingsFailed) item(key = "settings_failed") {
-            StatusBanner(stringResource(R.string.wifi_signal_settings_failed), StatusKind.ERROR)
+            Box(animateListItem()) { StatusBanner(stringResource(R.string.wifi_signal_settings_failed), StatusKind.ERROR) }
         }
-        item(key = "path") {
-            ConnectionPathCard(state, mode, apDetail = apDetail(state.link), onRefresh = viewModel::refreshPublicIp,
-                onLookupChange = viewModel::setPublicIpLookup, onRdap = onRdap)
+        // Vlna 6 (V1): the main gauge (Wi-Fi or mobile) comes first, the path card under it.
+        val pathCard: () -> Unit = {
+            item(key = "path") {
+                Box(animateListItem()) {
+                    ConnectionPathCard(state, mode, onRefresh = viewModel::refreshPublicIp,
+                        onLookupChange = viewModel::setPublicIpLookup, onRdap = onRdap)
+                }
+            }
         }
         when (mode) {
             OverviewMode.WIFI -> {
-                item(key = "hero") { HeroPanel(state) }
+                item(key = "hero") { Box(animateListItem()) { HeroPanel(state) } }
+                pathCard()
                 // A phone without any SIM on Wi-Fi: the mobile card would only say "Bez SIM".
                 if (state.hasTelephony && state.cellular?.noSim != true) item(key = "cellular") {
-                    CellularCompactCard(state, phoneDenied, requestPhone, cellDetail)
+                    Box(animateListItem()) { CellularCompactCard(state, phoneDenied, requestPhone, cellDetail) }
                 }
             }
-            OverviewMode.CELLULAR -> item(key = "cellular_hero") { CellularHeroPanel(state, phoneDenied, requestPhone, cellDetail) }
-            OverviewMode.ETHERNET -> if (state.hasTelephony) item(key = "cellular") {
-                CellularCompactCard(state, phoneDenied, requestPhone, cellDetail)
+            OverviewMode.CELLULAR -> {
+                item(key = "cellular_hero") { Box(animateListItem()) { CellularHeroPanel(state, phoneDenied, requestPhone, cellDetail) } }
+                pathCard()
             }
-            OverviewMode.NO_TELEPHONY -> item(key = "hero") { HeroPanel(state) }
+            OverviewMode.ETHERNET -> {
+                pathCard()
+                if (state.hasTelephony) item(key = "cellular") {
+                    Box(animateListItem()) { CellularCompactCard(state, phoneDenied, requestPhone, cellDetail) }
+                }
+            }
+            OverviewMode.NO_TELEPHONY -> {
+                item(key = "hero") { Box(animateListItem()) { HeroPanel(state) } }
+                pathCard()
+            }
         }
-        if (wifiMode) state.link?.mlo?.let { mlo -> item(key = "mlo") { MloCard(mlo) } }
+        if (wifiMode) state.link?.mlo?.let { mlo -> item(key = "mlo") { Box(animateListItem()) { MloCard(mlo) } } }
         item(key = "chart") {
             ChartPanel(state, mode, metric, events, onSelect = { metricIndex = it.ordinal }, onExpand = { expanded = true })
         }
         item(key = "latency") { LatencyPanel(state, gatewayRow = wifiMode, onChangeTarget = { targetDialog = true }) }
-        if (showWalk) item(key = "walk") {
+        if (showWalk) item(key = "walk") { Box(animateListItem()) {
             WalkCard(state.walk, onStart = viewModel::startWalk, onStop = viewModel::stopWalk, onMark = viewModel::markWalk,
                 onExport = { walkExportOpen = true }, onDiscard = viewModel::discardWalk)
-        }
-        if (state.roamingEvents.isNotEmpty()) item(key = "roaming") { RoamingPanel(state.roamingEvents) }
+        } }
+        if (state.roamingEvents.isNotEmpty()) item(key = "roaming") { Box(animateListItem()) { RoamingPanel(state.roamingEvents) } }
         item(key = "note") {
             InfoNote(stringResource(R.string.wifi_signal_sources_summary), stringResource(R.string.wifi_signal_sources_detail))
         }
@@ -443,13 +460,6 @@ private fun networkName(link: LiveLink?): String = when {
     else -> link.ssid
 }
 
-/** "5 GHz · kanál 100" under the access point node. */
-@Composable
-private fun apDetail(link: LiveLink?): String? = link?.let {
-    listOfNotNull(bandText(it.band), it.channel?.let { channel -> stringResource(R.string.wifi_signal_channel, channel) })
-        .joinToString(" · ").ifEmpty { null }
-}
-
 @Composable
 private fun IssueBlock(
     issue: WifiLiveIssue,
@@ -458,6 +468,7 @@ private fun IssueBlock(
     onRequestPermission: () -> Unit,
     onAppSettings: () -> Unit,
     onLocationSettings: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // Without Wi-Fi the location permission matters for the operator name only.
     val text = when {
@@ -471,18 +482,20 @@ private fun IssueBlock(
         WifiLiveIssue.ICMP_UNAVAILABLE -> StatusKind.WARNING
         WifiLiveIssue.NO_GATEWAY, WifiLiveIssue.TRAFFIC_STATS_UNAVAILABLE -> StatusKind.INFO
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        StatusBanner(text, kind)
-        when (issue) {
-            WifiLiveIssue.PERMISSION_MISSING -> TonalButton(
+    // Vlna 6 (V5): the action sits inside the banner, under its text.
+    val action: (@Composable () -> Unit)? = when (issue) {
+        WifiLiveIssue.PERMISSION_MISSING -> { {
+            TonalButton(
                 stringResource(if (permissionBlocked) R.string.wifi_signal_open_app_settings else R.string.wifi_signal_allow_location),
                 onClick = if (permissionBlocked) onAppSettings else onRequestPermission, small = true,
             )
-            WifiLiveIssue.LOCATION_DISABLED ->
-                TonalButton(stringResource(R.string.wifi_signal_open_location_settings), onClick = onLocationSettings, small = true)
-            else -> Unit
-        }
+        } }
+        WifiLiveIssue.LOCATION_DISABLED -> { {
+            TonalButton(stringResource(R.string.wifi_signal_open_location_settings), onClick = onLocationSettings, small = true)
+        } }
+        else -> null
     }
+    StatusBanner(text, kind, modifier, action)
 }
 
 // --- Hero --------------------------------------------------------------------------------------
@@ -1002,11 +1015,9 @@ private fun TargetDialog(current: String, currentDnsName: String, onDismiss: () 
     var dnsName by rememberSaveable { mutableStateOf(currentDnsName) }
     var dnsInvalid by rememberSaveable { mutableStateOf(false) }
     val submit = { onSubmit(text, dnsName).let { (targetOk, nameOk) -> invalid = !targetOk; dnsInvalid = !nameOk } }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        containerColor = colors.surface,
-        title = { Text(stringResource(R.string.wifi_signal_target_title), style = NetKitType.panelTitle, color = colors.text) },
+    NetKitDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wifi_signal_target_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 OutlinedTextField(
@@ -1040,8 +1051,8 @@ private fun TargetDialog(current: String, currentDnsName: String, onDismiss: () 
                 Text(stringResource(R.string.wifi_signal_target_hint), style = NetKitType.label, color = colors.muted)
             }
         },
-        confirmButton = { PrimaryButton(stringResource(R.string.wifi_signal_save), onClick = submit, small = true) },
-        dismissButton = { NeutralButton(stringResource(R.string.wifi_signal_cancel), onClick = onDismiss, small = true) },
+        confirm = { PrimaryButton(stringResource(R.string.wifi_signal_save), onClick = submit, small = true) },
+        dismiss = { NeutralButton(stringResource(R.string.wifi_signal_cancel), onClick = onDismiss, small = true) },
     )
 }
 

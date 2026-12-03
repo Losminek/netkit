@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vlna 6 F5: detail chyby vyjednání SSH algoritmů -->
+    <string name="ssh_algo_title">Vyjednání algoritmů SSH selhalo</string>
+    <string name="ssh_algo_cat_kex">Výměna klíčů (KEX)</string>
+    <string name="ssh_algo_cat_host_key">Klíč serveru (host key)</string>
+    <string name="ssh_algo_cat_cipher">Šifra</string>
+    <string name="ssh_algo_cat_mac">Integrita (MAC)</string>
+    <string name="ssh_algo_cat_compression">Komprese</string>
+    <string name="ssh_algo_cat_other">Jiný seznam algoritmů</string>
+    <string name="ssh_algo_dir_c2s">klient → server</string>
+    <string name="ssh_algo_dir_s2c">server → klient</string>
+    <string name="ssh_algo_server">Server nabízí</string>
+    <string name="ssh_algo_permitted">NetKit povoluje</string>
+    <string name="ssh_algo_none">(nic)</string>
+    <plurals name="ssh_algo_omitted">
+        <item quantity="one">%d neplatná nebo nadbytečná položka serveru vynechána</item>
+        <item quantity="few">%d neplatné nebo nadbytečné položky serveru vynechány</item>
+        <item quantity="many">%d neplatné nebo nadbytečné položky serveru vynecháno</item>
+        <item quantity="other">%d neplatných nebo nadbytečných položek serveru vynecháno</item>
+    </plurals>
+    <string name="ssh_algo_policy">NetKit politiku algoritmů neoslabuje. Na serveru je potřeba povolit některý z algoritmů, které NetKit podporuje.</string>
+    <string name="ssh_algo_show">Podrobnosti</string>
+    <string name="ssh_algo_hide">Skrýt</string>
+    <string name="ssh_algo_copy">Kopírovat</string>
+    <!-- Vlna 6 F1: akce u otevřených portů v detailu zařízení -->
+    <string name="lan_port_actions">Akce portu</string>
+    <string name="lan_port_open_http">Otevřít v prohlížeči (HTTP)</string>
+    <string name="lan_port_open_https">Otevřít v prohlížeči (HTTPS)</string>
+    <string name="lan_port_ssh">Nový SSH profil</string>
+    <string name="lan_port_telnet">Nová Telnet konzole</string>
+    <string name="lan_port_tcp_ping">TCP ping v Nástrojích</string>
+    <string name="lan_port_web_tls">Web/TLS v Nástrojích</string>
+    <!-- Vlna 6 F4: čip běžícího pingu v liště -->
+    <string name="lan_run_chip_loss">ztráta %1$d %%</string>
+    <string name="lan_run_chip_open">Zpět do Nástrojů</string>
+    <!-- Vlna 6 B6: stav internetu podle systému -->
+    <string name="internet_validated_tag">Internet ověřen</string>
+    <string name="internet_captive_portal_tag">Captive portál – vyžaduje přihlášení</string>
+    <string name="internet_not_validated_tag">Internet bez ověření</string>
+    <string name="report_label_internet">Internet</string>
+    <string name="internet_validated">ověřen systémem</string>
+    <string name="internet_captive_portal">captive portál (vyžaduje přihlášení)</string>
+    <string name="internet_not_validated">bez ověření</string>
+</resources>

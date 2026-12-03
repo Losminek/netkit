@@ -2,6 +2,7 @@ package cz.netkit.app.wifi.live
 
 import cz.netkit.shared.cellular.CellularState
 import cz.netkit.shared.chart.ChartEvent
+import cz.netkit.shared.net.InternetValidation
 import cz.netkit.shared.net.NetKind
 import cz.netkit.shared.overview.DnsResolverNote
 import cz.netkit.shared.publicip.PublicIpInfo
@@ -122,6 +123,8 @@ data class OverviewNetwork(
     val localIpv4: String?,
     val localIpv6: String?,
     val networkHandle: Long,
+    /** Vlna 6 B6: system validation of the default network (Přehled label, diagnostic report). */
+    val validation: InternetValidation = InternetValidation.NOT_VALIDATED,
 )
 
 /**

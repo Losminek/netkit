@@ -59,6 +59,7 @@ import cz.netkit.shared.cellular.CellRat
 import cz.netkit.shared.cellular.CellularSim
 import cz.netkit.shared.cellular.cellQuality
 import cz.netkit.shared.cellular.primaryDbm
+import cz.netkit.shared.net.InternetValidation
 import cz.netkit.shared.net.NetKind
 import cz.netkit.shared.overview.OverviewMode
 import cz.netkit.shared.overview.ProviderNodeState
@@ -75,10 +76,11 @@ private val CELL_SIDE_BY_SIDE_MIN = 320.dp
 
 /**
  * "Připojení": provider (public IP, AS) → access point (Wi-Fi only) → this phone (local IP), with
- * the lookup menu (refresh, on/off switch). [apDetail] is the band and channel line of the AP node.
+ * the lookup menu (refresh, on/off switch). Vlna 6 (V1): the AP node has no band and channel line,
+ * the screen subtitle already says it ("Připojeno · 5 GHz · kanál 100"); the card sits under the gauge.
  */
 @Composable
-internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDetail: String?, onRefresh: () -> Unit,
+internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, onRefresh: () -> Unit,
     onLookupChange: (Boolean) -> Unit, onRdap: ((String) -> Unit)? = null) {
     val network = state.network
     val publicIp = state.publicIp
@@ -113,9 +115,7 @@ internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDeta
             copySensitive = true,
         ))
         if (mode == OverviewMode.WIFI) add(PathNode(
-            NetKitIcons.Router, stringResource(R.string.wifi_signal_access_point),
-            listOfNotNull(apDetail?.let { PathLine(it, mono = false) }), testTag = "overview_node_ap",
-            copyValue = state.link?.channel?.toString(),
+            NetKitIcons.Router, stringResource(R.string.wifi_signal_access_point), emptyList(), testTag = "overview_node_ap",
         ))
         val local = network?.localIpv4 ?: network?.localIpv6
         add(PathNode(
@@ -144,7 +144,19 @@ internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, apDeta
                 firstLinkBroken = provider == ProviderNodeState.DISABLED || provider == ProviderNodeState.UNAVAILABLE ||
                     provider == ProviderNodeState.NO_NETWORK)
         }
+        network?.let { InternetValidationTag(it.validation) }
     }
+}
+
+/** Vlna 6 B6: the system's own internet check of the default network (no probe by NetKit). */
+@Composable
+private fun InternetValidationTag(validation: InternetValidation) {
+    val (text, tone) = when (validation) {
+        InternetValidation.VALIDATED -> R.string.internet_validated_tag to Tone.OK
+        InternetValidation.CAPTIVE_PORTAL -> R.string.internet_captive_portal_tag to Tone.WARN
+        InternetValidation.NOT_VALIDATED -> R.string.internet_not_validated_tag to Tone.NEUTRAL
+    }
+    Tag(stringResource(text), tone, dot = true, modifier = Modifier.testTag("overview_internet_validation"))
 }
 
 @Composable

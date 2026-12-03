@@ -287,13 +287,36 @@ internal fun headerWords(title: String): List<String> = title.split(' ', '\n', '
     }
 }
 
-@Composable fun StatusBanner(text: String, kind: StatusKind = StatusKind.INFO) {
+/**
+ * Status banner (vlna 6, V5): `*Soft` fill of the tone, a 16 dp icon by the tone (info circle, warning
+ * triangle, error circle with ×) so the state does not rest on colour alone, the text and an optional
+ * [action] slot under the text (small button: retry, dismiss, "Povolit polohu").
+ */
+// `kind` stays the second parameter: ~90 existing calls pass it positionally.
+@android.annotation.SuppressLint("ModifierParameter")
+@Composable fun StatusBanner(text: String, kind: StatusKind = StatusKind.INFO, modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null) {
     val tone = NetKitTheme.colors.tone(kind.tone())
-    Row(Modifier.fillMaxWidth().clip(NetKitShape.nested).background(tone.fill).padding(horizontal = 14.dp, vertical = Spacing.medium),
+    Row(modifier.fillMaxWidth().clip(NetKitShape.nested).background(tone.fill).padding(horizontal = 14.dp, vertical = Spacing.medium),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.padding(top = 6.dp).size(7.dp).clip(CircleShape).background(tone.foreground))
-        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = NetKitType.body, color = NetKitTheme.colors.text)
+        Icon(kind.icon(), null, Modifier.padding(top = 2.dp).size(16.dp), tint = tone.foreground)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = NetKitType.body, color = NetKitTheme.colors.text)
+            action?.invoke()
+        }
     }
+}
+
+/** [StatusBanner] with one small neutral action (dismiss, retry); replaces the SSH `BannerWithAction`. */
+@Composable fun StatusBanner(text: String, kind: StatusKind, actionLabel: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    StatusBanner(text, kind, modifier) { NeutralButton(actionLabel, onClick = onAction, small = true) }
+}
+
+/** Banner icon by tone; the shapes differ, not only the colour (docs/design.md §1). */
+private fun StatusKind.icon(): ImageVector = when (this) {
+    StatusKind.INFO -> NetKitIcons.Info
+    StatusKind.WARNING -> NetKitIcons.Warning
+    StatusKind.ERROR -> NetKitIcons.Error
 }
 
 /** Empty list: icon 32 in a `surface2` circle, a short sentence and an optional primary [action] below. */
@@ -459,7 +482,7 @@ data class KeyValue(val label: String, val value: String, val tone: Tone = Tone.
 // --- Controls ----------------------------------------------------------------------------------
 
 /**
- * Segmented control: `surface2` track (radius 12, padding 4) with a sliding `surface` indicator
+ * Segmented control: `surface2` track (radius 12, padding 4) with a sliding `surface` (dark: `surface3`) indicator
  * (radius 9) that animates to the measured bounds of the selected item with the `base` token.
  * Items are at least 48 dp high and share the width equally; [testTags] go on the items.
  */
@@ -467,6 +490,7 @@ data class KeyValue(val label: String, val value: String, val tone: Tone = Tone.
     testTags: List<String>? = null) {
     val colors = NetKitTheme.colors
     val reduce = LocalReduceMotion.current
+    val haptics = rememberNetKitHaptics()
     // Item bounds in px relative to the item row, filled by onPlaced.
     val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val x = remember { Animatable(0f) }
@@ -493,7 +517,8 @@ data class KeyValue(val label: String, val value: String, val tone: Tone = Tone.
                 layout(constraints.maxWidth, constraints.maxHeight) { p.place(x.value.roundToInt(), 0) }
             }
             .then(if (colors.isDark) Modifier else Modifier.shadow(1.dp, thumbShape, clip = false, ambientColor = LightShadowInk, spotColor = LightShadowInk))
-            .clip(thumbShape).background(colors.surface))
+            // Vlna 6 (V6): in the dark theme `surface` sank into the `surface2` track; `surface3` lifts it.
+            .clip(thumbShape).background(if (colors.isDark) colors.surface3 else colors.surface))
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEachIndexed { index, label ->
                 val on = index == selected
@@ -504,7 +529,9 @@ data class KeyValue(val label: String, val value: String, val tone: Tone = Tone.
                     .clip(thumbShape)
                     // Before the first measurement the selected item paints its own fill, so there is no empty frame.
                     .then(if (on && !placed) Modifier.background(colors.surface) else Modifier)
-                    .selectable(selected = on, role = Role.Tab) { onSelect(index) }, contentAlignment = Alignment.Center) {
+                    // Vlna 6 (V8): a user switch ticks (system touch feedback setting applies).
+                    .selectable(selected = on, role = Role.Tab) { if (!on) haptics.perform(NetKitHaptic.SEGMENT_TICK); onSelect(index) },
+                    contentAlignment = Alignment.Center) {
                     Text(label, Modifier.padding(horizontal = 6.dp), style = NetKitType.body.copy(fontWeight = FontWeight.SemiBold),
                         color = ink, maxLines = 1, textAlign = TextAlign.Center)
                 }

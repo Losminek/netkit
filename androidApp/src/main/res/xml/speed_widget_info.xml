@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Speed widget (zadání 55 S4): last result from the local history; no periodic updates (redraws after a new result). configuration_optional: placed with the last used style. -->
+<!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="cz.netkit.app.speed.widget.SpeedWidgetConfigActivity"
+    android:description="@string/speed_widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_preview_speed"
+    android:previewImage="@drawable/widget_preview_speed"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    tools:ignore="UnusedAttribute" />

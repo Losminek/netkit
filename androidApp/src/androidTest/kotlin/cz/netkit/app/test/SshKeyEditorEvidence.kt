@@ -68,12 +68,10 @@ suspend fun sshKeyEditorEvidence(
         check(model.state.value.data.keys.size == 1)
         check(model.state.value.data.profiles.single().keyRef == null)
         ui.clickTag("tab_ssh")
-        // Original UI uses a profile menu; updated UI has a direct management button.
-        val direct = ui.all().find { it.viewIdResourceName == "ssh_edit_${model.state.value.data.profiles.single().id}" }
-        if (direct != null) ui.click(direct) else {
-            ui.clickText("Fixture")
-            ui.clickText(app.getString(R.string.ssh_edit))
-        }
+        // Vlna 6 (V2): "Upravit" is an item of the row's ⋮ menu (`ssh_more_<id>` → `ssh_edit_<id>`).
+        val profileId = model.state.value.data.profiles.single().id
+        ui.clickTag("ssh_more_$profileId")
+        ui.clickTag("ssh_edit_$profileId")
         ui.clickText(app.getString(R.string.ssh_key), scroll = true)
         delay(500)
         screenshot("ssh-key-editor-${if (keyFirst) "key-first" else "import-first"}.png")
@@ -134,6 +132,11 @@ internal class SshEvidenceUi(private val test: Instrumentation) {
     suspend fun clickTag(tag: String) {
         val node = await { it.viewIdResourceName == tag }
         if (!node.isSelected) click(node)
+    }
+    /** Vlna 6 (V2): closes an open popup menu (item ⋮ menu) with Back. */
+    suspend fun dismissMenu() {
+        test.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        delay(300)
     }
     private fun visibleText(text: String): AccessibilityNodeInfo? {
         val nodes = all()

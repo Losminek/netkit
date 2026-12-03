@@ -31,6 +31,34 @@ class AppSettingsTest {
         assertEquals(APP_SETTINGS_SCHEMA, AppSettingsCodec.decode(AppSettingsCodec.encode(AppSettings(schema = 99))).schema)
     }
 
+    @Test fun colourSchemeDefaultsAndRoundTrip() {
+        assertEquals(AppColorScheme.NETKIT, AppSettings().colorScheme)
+        assertFalse(AppSettings().pureBlack)
+        for (scheme in AppColorScheme.entries) for (black in listOf(false, true)) {
+            val settings = AppSettings(theme = ThemeMode.DARK, colorScheme = scheme, pureBlack = black)
+            assertEquals(settings, AppSettingsCodec.decode(AppSettingsCodec.encode(settings)))
+        }
+        // The stored names are part of the file format (and of the backup).
+        assertEquals(listOf("NETKIT", "DYNAMIC", "OCEAN", "ORCHID", "GRAPHITE"), AppColorScheme.entries.map { it.name })
+        assertTrue("\"colorScheme\":\"OCEAN\"" in AppSettingsCodec.encode(AppSettings(colorScheme = AppColorScheme.OCEAN)))
+    }
+
+    @Test fun fileFromBeforeColourSchemesReadsAsNetKit() {
+        // Settings file as 2.0.0 wrote it.
+        val old = AppSettingsCodec.decode("""{"schema":1,"theme":"DARK","keepScreenOn":false}""")
+        assertEquals(AppSettings(theme = ThemeMode.DARK, keepScreenOn = false, colorScheme = AppColorScheme.NETKIT, pureBlack = false), old)
+    }
+
+    @Test fun dynamicFallsBackWithoutPlatformSupportAndPureBlackNeedsDark() {
+        assertEquals(AppColorScheme.NETKIT, AppColorScheme.DYNAMIC.effective(dynamicSupported = false))
+        assertEquals(AppColorScheme.DYNAMIC, AppColorScheme.DYNAMIC.effective(dynamicSupported = true))
+        for (scheme in AppColorScheme.entries - AppColorScheme.DYNAMIC) for (supported in listOf(false, true))
+            assertEquals(scheme, scheme.effective(supported))
+        assertTrue(pureBlackActive(setting = true, dark = true))
+        assertFalse(pureBlackActive(setting = true, dark = false))
+        assertFalse(pureBlackActive(setting = false, dark = true))
+    }
+
     @Test fun codecIgnoresUnknownKeysAndFillsDefaults() {
         assertEquals(AppSettings(theme = ThemeMode.DARK), AppSettingsCodec.decode("""{"schema":1,"theme":"DARK","future":42}"""))
         assertEquals(AppSettings(), AppSettingsCodec.decode("""{"schema":1}"""))
@@ -40,6 +68,7 @@ class AppSettingsTest {
         val bad = listOf(
             "", "{", "[]", "null", """{"theme":"DARK"}""", """{"schema":2,"theme":"DARK"}""",
             """{"schema":1,"theme":"SEPIA"}""", """{"schema":1,"keepScreenOn":"yes"}""",
+            """{"schema":1,"colorScheme":"SEPIA"}""", """{"schema":1,"pureBlack":"yes"}""",
             """{"schema":1,"x":""" + "[".repeat(40) + "]".repeat(40) + "}",
             """{"schema":1,"pad":"""" + "a".repeat(APP_SETTINGS_MAX_BYTES) + "\"}",
         )

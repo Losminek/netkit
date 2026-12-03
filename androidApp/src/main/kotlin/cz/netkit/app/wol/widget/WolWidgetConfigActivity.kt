@@ -43,7 +43,15 @@ import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.app.wol.NetKitApplication
 import cz.netkit.shared.nav.isValidAppTargetId
 import cz.netkit.shared.wol.WolDevice
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import cz.netkit.app.widget.WidgetStyleSection
+import cz.netkit.app.widget.WidgetStyleStore
+import cz.netkit.app.widget.WidgetStyles
+import cz.netkit.shared.widget.WidgetStyleConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -54,6 +62,7 @@ import kotlinx.coroutines.launch
 class WolWidgetConfigActivity : ComponentActivity() {
     private sealed interface Load { data object Loading : Load; data object Failed : Load; data class Done(val devices: List<WolDevice>) : Load }
     private val load = mutableStateOf<Load>(Load.Loading)
+    private val style = mutableStateOf(WidgetStyleConfig())
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var saving = false
 
@@ -69,6 +78,7 @@ class WolWidgetConfigActivity : ComponentActivity() {
         if (provider != ComponentName(this, WolWidgetReceiver::class.java)) { finish(); return }
         enableEdgeToEdge()
         lifecycleScope.launch {
+            style.value = withContext(Dispatchers.IO) { WidgetStyleStore(application).style(appWidgetId) }
             load.value = try { Load.Done((application as NetKitApplication).devices.load().filter { isValidAppTargetId(it.id) }) }
                 catch (e: CancellationException) { throw e } catch (_: Exception) { Load.Failed }
         }
@@ -87,6 +97,10 @@ class WolWidgetConfigActivity : ComponentActivity() {
                             is Load.Done -> if (state.devices.isEmpty()) Box(Modifier.padding(Spacing.normal)) {
                                 Panel { EmptyState(stringResource(R.string.wol_widget_config_empty), NetKitIcons.Power) }
                             } else LazyColumn(contentPadding = PaddingValues(Spacing.normal), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                                // Zadání 55: style of this widget with a live preview; picking a device saves both.
+                                item(key = "style") {
+                                    WidgetStyleSection(style.value, { style.value = it }, { WolWidget(previewStyle = it) }, DpSize(260.dp, 72.dp))
+                                }
                                 items(state.devices, key = { it.id }) { device ->
                                     Panel(Modifier.testTag("wol_widget_pick_${device.id}"), onClick = { pick(device) }) {
                                         Text(device.name, style = NetKitType.panelTitle, color = NetKitTheme.colors.text, maxLines = 2)
@@ -106,6 +120,8 @@ class WolWidgetConfigActivity : ComponentActivity() {
         saving = true
         lifecycleScope.launch {
             try {
+                withContext(Dispatchers.IO) { WidgetStyleStore(application).setStyle(appWidgetId, style.value) }
+                WidgetStyles.changed()
                 WolWidgets.configure(this@WolWidgetConfigActivity, appWidgetId, device)
                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
             } catch (e: CancellationException) { throw e

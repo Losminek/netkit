@@ -1,0 +1,257 @@
+package cz.netkit.shared.widget
+
+import cz.netkit.shared.cellular.CellNetworkType
+import cz.netkit.shared.cellular.CellOverrideType
+import cz.netkit.shared.cellular.CellQuality
+import cz.netkit.shared.cellular.CellRat
+import cz.netkit.shared.cellular.CellSignal
+import cz.netkit.shared.cellular.CellSignalMetric
+import cz.netkit.shared.cellular.CellularSim
+import cz.netkit.shared.cellular.CellularState
+import cz.netkit.shared.cellular.lteCarrierAggregation
+import cz.netkit.shared.net.NetKind
+import cz.netkit.shared.publicip.IpFamily
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Zadání 55 S3: Mobilní síť and Veřejná IP widgets (snapshot, codecs, view rules, action URIs). */
+class NetWidgetsTest {
+    private val now = 1_800_000_000_000L
+    private val elapsed = 5_000_000L
+
+    private fun sim(slot: Int, data: Boolean, rat: CellRat, signal: CellSignal?, operator: String? = "Operator $slot",
+                    ageMs: Long = 2_000, ca: Boolean = false) =
+        CellularSim(slot, 10 + slot, operator, data, rat, signal, false, elapsed - ageMs, ca)
+
+    private fun lte(rsrp: Int, rsrq: Int = -11, sinr: Int = 12) = CellSignal(rsrp, rsrq, sinr, null, 3, CellRat.LTE)
+
+    private fun state(vararg sims: CellularSim, airplane: Boolean = false, noSim: Boolean = false) =
+        CellularState(sims.toList(), phoneStatePermission = true, locationPermission = false, airplaneMode = airplane, noSim = noSim)
+
+    @Test fun snapshotKeepsOwnSignalTimesAndNoIdentifiers() {
+        val d = cellWidgetData(state(sim(0, true, CellRat.NR_NSA, lte(-95)), sim(1, false, CellRat.LTE, lte(-80), ageMs = 60_000)),
+            now, elapsed, CellWidgetSource.WIDGET_REFRESH, askPhoneState = false)
+        assertEquals(listOf(now - 2_000, now - 60_000), d.sims.map { it.atMs })
+        assertEquals(listOf(-95, -80), d.sims.map { it.dbm })
+        assertEquals("LTE", d.sims[0].signalRat)
+        val text = CellWidgetCodec.encode(d)
+        assertEquals(d, CellWidgetCodec.decode(text))
+        assertFalse(text.contains("subscription", ignoreCase = true), "no subscription ID in the file")
+    }
+
+    @Test fun operatorIsShortenedAndCleaned() {
+        val d = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90), operator = "  " + "O".repeat(60) + " ")), now, elapsed,
+            CellWidgetSource.FOREGROUND, false)
+        assertEquals(CELL_WIDGET_OPERATOR_MAX, d.sims.single().operator!!.length)
+        assertNull(cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90), operator = "a\u0007b")), now, elapsed,
+            CellWidgetSource.FOREGROUND, false).sims.single().operator)
+    }
+
+    @Test fun codecRejectsForeignOrDamagedFiles() {
+        val good = CellWidgetCodec.encode(cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90))), now, elapsed, CellWidgetSource.FOREGROUND, false))
+        assertNull(CellWidgetCodec.decode(good.replace("\"schema\":1", "\"schema\":2")))
+        assertNull(CellWidgetCodec.decode(good.replace("-90", "-5")), "value outside the RSRP range")
+        assertNull(CellWidgetCodec.decode(good.replace("\"LTE\"", "\"WIMAX\"")))
+        assertNull(CellWidgetCodec.decode("{"))
+        assertNull(CellWidgetCodec.decode("x".repeat(CELL_WIDGET_MAX_BYTES + 1)))
+    }
+
+    @Test fun oneOffReadWaitsForDisplayInfoWhereThePlatformSendsIt() {
+        // Review of S3: a signal arriving before onDisplayInfoChanged gives rat LTE (measured); stopping there would
+        // store "4G" for a 5G NSA / 4G+ connection.
+        val signalOnly = state(sim(0, true, CellRat.LTE, lte(-90)))
+        assertFalse(cellReadComplete(signalOnly, displayInfoExpected = true))
+        assertTrue(cellReadComplete(signalOnly, displayInfoExpected = false), "API 29 / API 30 without the permission: no display info")
+        val withInfo = state(sim(0, true, CellRat.NR_NSA, lte(-90)).copy(displayInfo = true))
+        assertTrue(cellReadComplete(withInfo, displayInfoExpected = true))
+        val oneSimMissing = state(sim(0, true, CellRat.NR_NSA, lte(-90)).copy(displayInfo = true), sim(1, false, CellRat.LTE, lte(-95)))
+        assertFalse(cellReadComplete(oneSimMissing, displayInfoExpected = true), "every SIM")
+        assertFalse(cellReadComplete(state(sim(0, true, CellRat.UNKNOWN, null).copy(displayInfo = true)), displayInfoExpected = true))
+        assertTrue(cellReadComplete(state(airplane = true), displayInfoExpected = true))
+        assertTrue(cellReadComplete(state(noSim = true), displayInfoExpected = true))
+        assertFalse(cellReadComplete(state(), displayInfoExpected = true), "no SIM listed yet, not reported as no SIM")
+    }
+
+    @Test fun standardLabels() {
+        assertEquals(listOf("4G", "4G+", "5G NSA", "5G SA", "3G", "2G", null),
+            listOf(cellStandardLabel(CellRat.LTE, false), cellStandardLabel(CellRat.LTE, true), cellStandardLabel(CellRat.NR_NSA, true),
+                cellStandardLabel(CellRat.NR_SA, false), cellStandardLabel(CellRat.UMTS, false), cellStandardLabel(CellRat.GSM, false),
+                cellStandardLabel(CellRat.UNKNOWN, false)))
+        assertTrue(lteCarrierAggregation(CellNetworkType.LTE_CA, null))
+        assertTrue(lteCarrierAggregation(CellNetworkType.LTE, CellOverrideType.LTE_CA))
+        assertTrue(lteCarrierAggregation(CellNetworkType.LTE, CellOverrideType.LTE_ADVANCED_PRO))
+        assertFalse(lteCarrierAggregation(CellNetworkType.LTE, CellOverrideType.NR_NSA))
+    }
+
+    @Test fun valueKindFollowsTheMeasurementRat() {
+        val gsm = cellWidgetData(state(sim(0, true, CellRat.GSM, CellSignal(null, null, null, -85, 3, CellRat.GSM))), now, elapsed,
+            CellWidgetSource.FOREGROUND, false)
+        val view = cellWidgetView(gsm, now, WidgetSizeClass.SQUARE)
+        assertEquals(CellSignalMetric.RSSI, view.sims.single().metric)
+        assertEquals(-85, view.sims.single().dbm)
+        assertEquals(CellQuality.EXCELLENT, view.sims.single().quality, "2G thresholds, not LTE ones")
+    }
+
+    @Test fun dataSimFirstAndTwoSimsFromLarge() {
+        val d = cellWidgetData(state(sim(0, false, CellRat.LTE, lte(-105)), sim(1, true, CellRat.NR_SA, CellSignal(-85, -10, 20, null, 3, CellRat.NR_SA))),
+            now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val small = cellWidgetView(d, now, WidgetSizeClass.SMALL)
+        assertEquals(listOf(1), small.sims.map { it.slot })
+        assertEquals(1, small.moreSims)
+        val large = cellWidgetView(d, now, WidgetSizeClass.LARGE)
+        assertEquals(listOf(1, 0), large.sims.map { it.slot })
+        assertEquals(listOf(WidgetTone.GOOD, WidgetTone.POOR), large.sims.map { it.tone })
+        assertEquals(CellWidgetState.FRESH, large.state)
+    }
+
+    @Test fun emptyStates() {
+        assertEquals(CellWidgetState.NO_DATA, cellWidgetView(null, now, WidgetSizeClass.LARGE).state)
+        assertEquals(CellWidgetState.AIRPLANE,
+            cellWidgetView(cellWidgetData(state(airplane = true), now, elapsed, CellWidgetSource.FOREGROUND, false), now, WidgetSizeClass.LARGE).state)
+        assertEquals(CellWidgetState.NO_SIM,
+            cellWidgetView(cellWidgetData(state(noSim = true), now, elapsed, CellWidgetSource.FOREGROUND, false), now, WidgetSizeClass.LARGE).state)
+        assertEquals(CellWidgetState.NO_SIGNAL,
+            cellWidgetView(cellWidgetData(state(sim(0, true, CellRat.UNKNOWN, null)), now, elapsed, CellWidgetSource.FOREGROUND, false), now, WidgetSizeClass.LARGE).state)
+        val old = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90))), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        assertEquals(CellWidgetState.STALE, cellWidgetView(old, now + CELL_WIDGET_STALE_AFTER_MS + 10_000, WidgetSizeClass.LARGE).state)
+        assertEquals(CellWidgetState.STALE, cellWidgetView(old, now - 3_600_000, WidgetSizeClass.LARGE).state, "time in the future")
+    }
+
+    @Test fun phoneStateHintOnlyWithRoomAndOneSim() {
+        val d = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90))), now, elapsed, CellWidgetSource.FOREGROUND, askPhoneState = true)
+        assertTrue(cellWidgetView(d, now, WidgetSizeClass.LARGE).askPhoneState)
+        assertFalse(cellWidgetView(d, now, WidgetSizeClass.SQUARE).askPhoneState)
+        assertFalse(cellWidgetView(d.copy(askPhoneState = false), now, WidgetSizeClass.TALL).askPhoneState)
+    }
+
+    @Test fun mergeKeepsAnOlderValueWithItsOwnTime() {
+        val before = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90), ageMs = 10_000)), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val next = cellWidgetData(state(sim(0, true, CellRat.LTE, null, ageMs = 0)), now + 60_000, elapsed + 60_000, CellWidgetSource.WIDGET_REFRESH, false)
+        val merged = mergeCellWidget(before, next).sims.single()
+        assertEquals(-90, merged.dbm)
+        assertEquals(now - 10_000, merged.atMs)
+        val fresh = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-70), ageMs = 0)), now + 60_000, elapsed + 60_000, CellWidgetSource.WIDGET_REFRESH, false)
+        assertEquals(-70, mergeCellWidget(before, fresh).sims.single().dbm)
+    }
+
+    @Test fun throttleWritesStructureAtOnceValuesEvery30s() {
+        val a = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90))), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val b = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-93))), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val c = cellWidgetData(state(sim(0, true, CellRat.NR_NSA, lte(-93))), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        assertTrue(cellWidgetWriteNow(null, null, a, elapsed))
+        assertFalse(cellWidgetWriteNow(a, elapsed, b, elapsed + 5_000))
+        assertTrue(cellWidgetWriteNow(a, elapsed, b, elapsed + CELL_WIDGET_WRITE_INTERVAL_MS))
+        assertTrue(cellWidgetWriteNow(a, elapsed, c, elapsed + 5_000), "standard changed")
+    }
+
+    // --- Public IP ---
+
+    @Test fun publicIpProviderIsShortenedNotDropped() {
+        val d = publicIpWidgetData(now, "203.0.113.7", "2001:db8::7", 64500, "P".repeat(80), NetKind.WIFI)
+        assertEquals(PUBLIC_IP_WIDGET_PROVIDER_MAX, d.provider!!.length)
+        assertEquals(d, PublicIpWidgetCodec.decode(PublicIpWidgetCodec.encode(d)))
+    }
+
+    @Test fun publicIpRejectsPrivateOrForeignValues() {
+        assertNull(publicIpWidgetData(now, "192.168.1.1", null, null, null, null).v4)
+        assertNull(publicIpWidgetData(now, "2001:db8::1", null, null, null, null).v4, "wrong family")
+        val good = PublicIpWidgetCodec.encode(publicIpWidgetData(now, "203.0.113.7", null, 64500, "EXAMPLE-AS", NetKind.CELLULAR))
+        assertNull(PublicIpWidgetCodec.decode(good.replace("203.0.113.7", "10.0.0.1")))
+        assertNull(PublicIpWidgetCodec.decode(good.replace("CELLULAR", "MARS")))
+        assertNull(PublicIpWidgetCodec.decode(good.replace("\"schema\":1", "\"schema\":9")))
+    }
+
+    @Test fun failedRefreshKeepsTheOldAddressWithItsOwnAge() {
+        val ok = publicIpWidgetData(now, "203.0.113.7", null, 64500, "EXAMPLE-AS", NetKind.WIFI)
+        val failed = publicIpWidgetFailed(ok, now + 120_000)
+        val view = publicIpWidgetView(failed, true, now + 130_000, WidgetSizeClass.LARGE, false)
+        assertEquals(PublicIpWidgetState.READY, view.state)
+        assertEquals(now, view.atMs)
+        assertEquals(now + 120_000, view.failedAtMs)
+        assertEquals(PublicIpWidgetState.FAILED, publicIpWidgetView(publicIpWidgetFailed(null, now), true, now, WidgetSizeClass.LARGE, false).state)
+        assertNull(publicIpWidgetView(publicIpWidgetData(now + 200_000, "203.0.113.8", null, null, null, null), true, now, WidgetSizeClass.LARGE, false).failedAtMs)
+    }
+
+    @Test fun olderLookupResultNeverReplacesANewerWidgetResult() {
+        // Review of S3: the widget refreshed at now+5 min (203.0.113.8); Přehled then hands over its cached result from now.
+        val cached = publicIpWidgetData(now, "203.0.113.7", null, 64500, "EXAMPLE-AS", NetKind.WIFI)
+        val widget = publicIpWidgetData(now + 300_000, "203.0.113.8", null, 64500, "EXAMPLE-AS", NetKind.CELLULAR)
+        assertEquals(widget, mergePublicIpWidget(widget, cached, now + 310_000))
+        // A later failed refresh stays recorded when the older cached result arrives.
+        val failedLater = publicIpWidgetFailed(widget, now + 400_000)
+        assertEquals(failedLater, mergePublicIpWidget(failedLater, cached, now + 410_000))
+        // Stored addresses older than the result, failure after it: new addresses, failure kept.
+        val failedOnly = publicIpWidgetFailed(publicIpWidgetData(now - 600_000, "203.0.113.9", null, null, null, null), now + 60_000)
+        val merged = mergePublicIpWidget(failedOnly, cached, now + 70_000)
+        assertEquals("203.0.113.7", merged.v4)
+        assertEquals(now, merged.atMs)
+        assertEquals(now + 60_000, merged.failedAtMs)
+        // A newer result replaces the addresses and clears an older failure.
+        val newer = publicIpWidgetData(now + 500_000, "203.0.113.10", null, null, null, null)
+        assertEquals(newer, mergePublicIpWidget(failedLater, newer, now + 510_000))
+        assertEquals(cached, mergePublicIpWidget(null, cached, now))
+    }
+
+    @Test fun clockSetBackDoesNotFreezeThePublicIp() {
+        // Review of S3: stored at 10:00, the clock then moved back an hour. A result at 09:00 (now) must be taken.
+        val tenOClock = publicIpWidgetData(now + 3_600_000, "203.0.113.7", null, null, null, null)
+        val nine = publicIpWidgetData(now, "203.0.113.8", null, null, null, null)
+        assertEquals(nine, mergePublicIpWidget(tenOClock, nine, now))
+        // The same with a future failure: ignored, not kept on the new result.
+        assertNull(mergePublicIpWidget(publicIpWidgetFailed(tenOClock, now + 3_600_000), nine, now).failedAtMs)
+        // Within the tolerance the order still holds (Přehled's cache stays older than a widget refresh).
+        val justNow = publicIpWidgetData(now + 30_000, "203.0.113.9", null, null, null, null)
+        assertEquals(justNow, mergePublicIpWidget(justNow, nine, now))
+        // The widget's own tap is new by definition, whatever the stored time says.
+        val tap = publicIpWidgetData(now - 1_000, "203.0.113.10", null, null, null, null)
+        assertEquals(tap, mergePublicIpWidget(justNow, tap, now, fresh = true))
+        assertNull(mergePublicIpWidget(publicIpWidgetFailed(justNow, now + 20_000), tap, now, fresh = true).failedAtMs)
+    }
+
+    @Test fun publicIpLookupOffAndLockscreenShowNothing() {
+        val d = publicIpWidgetData(now, "203.0.113.7", "2001:db8::7", 64500, "EXAMPLE-AS", NetKind.WIFI)
+        val off = publicIpWidgetView(d, lookupEnabled = false, now, WidgetSizeClass.TALL, lockscreen = false)
+        assertEquals(PublicIpWidgetState.LOOKUP_OFF, off.state)
+        assertNull(off.primary)
+        val locked = publicIpWidgetView(d, true, now, WidgetSizeClass.TALL, lockscreen = true)
+        assertEquals(PublicIpWidgetState.LOCKSCREEN, locked.state)
+        assertNull(locked.primary)
+        assertNull(locked.provider)
+    }
+
+    @Test fun publicIpRowsBySize() {
+        val d = publicIpWidgetData(now, "203.0.113.7", "2001:db8::7", 64500, "EXAMPLE-AS", NetKind.WIFI)
+        fun rows(size: WidgetSizeClass) = publicIpWidgetView(d, true, now, size, false).rows
+        assertEquals(emptyList(), rows(WidgetSizeClass.SMALL))
+        assertEquals(listOf(PublicIpRow.PROVIDER), rows(WidgetSizeClass.SQUARE))
+        assertEquals(listOf(PublicIpRow.PROVIDER, PublicIpRow.IPV6), rows(WidgetSizeClass.LARGE))
+        assertEquals(listOf(PublicIpRow.PROVIDER, PublicIpRow.IPV6, PublicIpRow.NETWORK), rows(WidgetSizeClass.TALL))
+        val v6only = publicIpWidgetView(publicIpWidgetData(now, null, "2001:db8::7", null, null, null), true, now, WidgetSizeClass.TALL, false)
+        assertEquals("2001:db8::7", v6only.primary)
+        assertEquals(IpFamily.V6, v6only.primaryFamily)
+        assertEquals(emptyList(), v6only.rows)
+        assertTrue(publicIpWidgetView(d, true, now + PUBLIC_IP_WIDGET_STALE_AFTER_MS + 1, WidgetSizeClass.LARGE, false).stale)
+    }
+
+    @Test fun copyAndShorten() {
+        assertEquals("203.0.113.7", publicIpCopyText(publicIpWidgetData(now, "203.0.113.7", "2001:db8::7", null, null, null)))
+        assertEquals("2001:db8::7", publicIpCopyText(publicIpWidgetData(now, null, "2001:db8::7", null, null, null)))
+        assertNull(publicIpCopyText(null))
+        assertEquals("2001:db8:85a3…", shortenIpv6("2001:db8:85a3:0:0:8a2e:370:7334", 15))
+        assertEquals("2001:db8::7", shortenIpv6("2001:db8::7", 15))
+    }
+
+    @Test fun actionUrisAreStrict() {
+        val text = netWidgetActionData(NetWidgetKind.PUBLIC_IP, NetWidgetAction.COPY, 42)
+        assertEquals(NetWidgetActionData(NetWidgetKind.PUBLIC_IP, NetWidgetAction.COPY, 42), parseNetWidgetActionData(text))
+        assertEquals(NetWidgetActionData(NetWidgetKind.CELL, NetWidgetAction.REFRESH, 7),
+            parseNetWidgetActionData(netWidgetActionData(NetWidgetKind.CELL, NetWidgetAction.REFRESH, 7)))
+        for (bad in listOf(null, "", "netkit-widget://cell/copy/7", "netkit-widget://cell/refresh/0", "netkit-widget://cell/refresh/-1",
+            "netkit-widget://cell/refresh/7/x", "netkit-widget://wifi/refresh/7", "https://cell/refresh/7", "netkit-widget://cell/refresh/99999999999")) {
+            assertNull(parseNetWidgetActionData(bad), bad)
+        }
+    }
+}

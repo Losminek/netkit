@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 55, řez S3: widgets Mobilní síť and Veřejná IP. -->
+    <string name="cellwidget_label">Mobilní síť</string>
+    <string name="cellwidget_description">Operátor, standard (4G, 5G NSA/SA), RSRP s barvou kvality, RSRQ a SINR se stářím; ve větší velikosti obě SIM</string>
+    <string name="cellwidget_title">Mobilní síť</string>
+    <string name="cellwidget_refresh">Obnovit mobilní signál</string>
+    <string name="cellwidget_no_data">Zatím bez měření</string>
+    <string name="cellwidget_tap_refresh">Klepněte na obnovení</string>
+    <string name="cellwidget_airplane">Režim letadlo</string>
+    <string name="cellwidget_airplane_detail">Mobilní síť je vypnutá</string>
+    <string name="cellwidget_no_sim">Bez SIM karty</string>
+    <string name="cellwidget_no_sim_detail">Vložte SIM nebo zapněte eSIM</string>
+    <string name="cellwidget_no_signal">Bez mobilní sítě</string>
+    <string name="cellwidget_no_signal_detail">SIM není v síti</string>
+    <string name="cellwidget_stale">Starší měření</string>
+    <string name="cellwidget_ask_phone_state">Druhá SIM: povolte „Zobrazit obě SIM“ v Přehledu</string>
+    <string name="cellwidget_data">Data</string>
+    <string name="cellwidget_sim">SIM %1$d</string>
+    <string name="cellwidget_more">+%1$d SIM</string>
+    <string name="cellwidget_rsrp">RSRP</string>
+    <string name="cellwidget_rscp">RSCP</string>
+    <string name="cellwidget_rssi">RSSI</string>
+    <string name="cellwidget_rsrq">RSRQ</string>
+    <string name="cellwidget_sinr">SINR</string>
+    <string name="cellwidget_db">%1$s dB</string>
+    <string name="cellwidget_summary">Mobilní síť. %1$s</string>
+    <string name="cellwidget_config_title">Widget Mobilní síť</string>
+    <string name="cellwidget_config_subtitle">Vzhled platí jen pro tento widget.</string>
+    <string name="cellwidget_config_info">Widget ukazuje mobilní signál z Přehledu a po klepnutí na obnovení: NetKit se na okamžik otevře v popředí a přečte signál bez polohy. Klepnutí na widget otevře Přehled. Ukládá se jen operátor, standard a hodnoty signálu, nikdy ID buňky, PCI, kanál ani čísla SIM.</string>
+    <string name="cellwidget_config_phone_state">Bez oprávnění k telefonu widget ukáže jen datovou SIM. Obě SIM povolíte v Přehledu tlačítkem „Zobrazit obě SIM“.</string>
+    <string name="cellwidget_config_reading">Načítám mobilní signál…</string>
+
+    <string name="ipwidget_label">Veřejná IP</string>
+    <string name="ipwidget_description">Veřejná IPv4 a IPv6, poskytovatel (AS) a stáří; klepnutí zjistí znovu, tlačítko zkopíruje adresu</string>
+    <string name="ipwidget_title">Veřejná IP</string>
+    <string name="ipwidget_refresh">Zjistit veřejnou IP znovu</string>
+    <string name="ipwidget_copy">Kopírovat IP adresu</string>
+    <string name="ipwidget_copied">IP adresa zkopírována</string>
+    <string name="ipwidget_off">Zjišťování vypnuto</string>
+    <string name="ipwidget_off_detail">Zapněte „Zjišťovat veřejnou IP“ v Přehledu</string>
+    <string name="ipwidget_locked">Skryto na zamčené obrazovce</string>
+    <string name="ipwidget_no_data">Zatím nezjištěno</string>
+    <string name="ipwidget_tap">Klepněte pro zjištění</string>
+    <string name="ipwidget_failed">Zjištění se nezdařilo</string>
+    <string name="ipwidget_failed_at">Obnovení %1$s se nezdařilo</string>
+    <string name="ipwidget_row_provider">Poskytovatel</string>
+    <string name="ipwidget_row_v6">IPv6</string>
+    <string name="ipwidget_row_network">Síť</string>
+    <string name="ipwidget_asn">AS%1$s</string>
+    <string name="ipwidget_net_wifi">Wi-Fi</string>
+    <string name="ipwidget_net_cellular">Mobilní data</string>
+    <string name="ipwidget_net_ethernet">Ethernet</string>
+    <string name="ipwidget_net_vpn">VPN</string>
+    <string name="ipwidget_net_other">Jiná síť</string>
+    <!-- Chronometer format: %s = elapsed time. -->
+    <string name="ipwidget_age_format">zjištěno před %s</string>
+    <string name="ipwidget_summary">Veřejná IP. %1$s</string>
+    <string name="ipwidget_config_title">Widget Veřejná IP</string>
+    <string name="ipwidget_config_subtitle">Vzhled platí jen pro tento widget.</string>
+    <string name="ipwidget_config_info">Widget ukazuje veřejnou IP z Přehledu, nebo zjištěnou po klepnutí na widget či Uložit (Cloudflare, DNS Team Cymru; tytéž služby jako Přehled). Na pozadí se nic nezjišťuje. Ikona kopírování dá adresu do schránky. Na zamčené obrazovce widget adresu ani poskytovatele neukazuje.</string>
+    <string name="ipwidget_config_lookup_off">Zjišťování veřejné IP je v Přehledu vypnuté. Widget ukáže „Zjišťování vypnuto“ a nic nezjistí.</string>
+    <string name="ipwidget_config_reading">Zjišťuji veřejnou IP…</string>
+</resources>

@@ -631,7 +631,7 @@ v checklistu a nebylo fyzicky ověřeno.
 ## 10. IEEE OUI Public Listing (1.1.0, ověřeno 2026-11-02)
 
 Nejde o knihovnu ani o Gradle závislost: datový soubor `androidApp/src/main/assets/oui/ieee-oui.tsv`
-(rozhodnutí Daniela 2026-11-02: offline seznam v APK, výrobce pod SSID). Nahrazuje dřívější větu
+(rozhodnutí správce 2026-11-02: offline seznam v APK, výrobce pod SSID). Nahrazuje dřívější větu
 „OUI databáze IEEE se nepřebírá bez doložené licence“.
 
 | Položka | Hodnota |
@@ -817,6 +817,7 @@ jen nové komponenty, stávající záznamy a jejich původ beze změny), poté 
 |---|---|
 | `TelephonyManager.requestCellInfoUpdate(Executor, CellInfoCallback)` | [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager#requestCellInfoUpdate(java.util.concurrent.Executor,%20android.telephony.TelephonyManager.CellInfoCallback)): API 29; „Requests all available cell information from the current subscription“; vyžaduje `ACCESS_FINE_LOCATION` a `FEATURE_TELEPHONY_RADIO_ACCESS` (jinak `UnsupportedOperationException`). Voláno na `createForSubscriptionId(subId)`, takže jedna SIM. |
 | `TelephonyManager.CellInfoCallback` | [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager.CellInfoCallback): API 29; `onCellInfo(List<CellInfo>)` (prázdný seznam = nic), `onError(int, Throwable)` s `ERROR_TIMEOUT` = 1, `ERROR_MODEM_ERROR` = 2. |
+| `TelephonyManager.getSignalStrength()` (zadání 54, ověřeno 2026-12-02) | Od API 28 vrací poslední měření modemu, které může být starší nebo `null`. Dokumentace uvádí požadavek na funkci zařízení `FEATURE_TELEPHONY_RADIO_ACCESS`, žádné oprávnění. Detail čte hodnotu na manageru příslušného předplatného. [Android Developers](https://developer.android.com/reference/android/telephony/TelephonyManager#getSignalStrength()) |
 | `TelephonyManager.getAllCellInfo()` | **Nepoužívá se.** [Reference](https://developer.android.com/reference/android/telephony/TelephonyManager#getAllCellInfo()): „from all radios on the device“; aplikace s target API 29+ dostanou jen cache, obnova přes `requestCellInfoUpdate`, „updates will be rate-limited and are not guaranteed“. |
 | `CellInfo` | [Reference](https://developer.android.com/reference/android/telephony/CellInfo): `isRegistered()`, `getCellConnectionStatus()` (API 28; `CONNECTION_NONE` 0, `PRIMARY_SERVING` 1, `SECONDARY_SERVING` 2, `UNKNOWN` 0x7fffffff), `UNAVAILABLE` = 0x7fffffff, `UNAVAILABLE_LONG` = 0x7fffffffffffffff. |
 | `CellIdentityLte` | [Reference](https://developer.android.com/reference/android/telephony/CellIdentityLte): `getEarfcn` 18 bit (API 24), `getPci` 0..503, `getCi` 28 bit, `getTac` 16 bit, `getBandwidth` kHz bez rozsahu (API 28; validace 1400..20000 podle kanálů LTE TS 36.101 §5.6), `getBands` API 30. |
@@ -928,3 +929,22 @@ assembleDebug assembleDebugAndroidTest` prošel.
 
 Implementace používá platformní `javax.crypto` a stávající Kotlin serialization. Pro verzi 1
 bylo 2026-12-02 ověřeno doporučení 600 000 iterací PBKDF2-HMAC-SHA256. [OWASP Password Storage Cheat Sheet, PBKDF2](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2)
+
+## 20. Widgety: generované náhledy a styly (zadání 55 S1, ověřeno 2026-12-02)
+
+**Žádná nová knihovna** — jen API již přítomného Glance 1.2.0 (§11) a platformy; `verification-metadata.xml`
+beze změny. Použitá API a zdroje:
+
+| API | Od | Zdroj ověření (2026-12-02) |
+|---|---|---|
+| `GlanceAppWidget.providePreview(context, widgetCategory)`, `previewSizeMode` (`PreviewSizeMode`, `SizeMode.Responsive`), `GlanceAppWidgetManager.setWidgetPreviews(KClass, IntSet)` → `SET_WIDGET_PREVIEWS_RESULT_SUCCESS` / `…_RATE_LIMITED` | Glance 1.2.0; generované náhledy Android 15 (API 35), compileSdk 35 | [Generated previews (developer.android.com)](https://developer.android.com/develop/ui/compose/glance/generated-previews): systém náhledy sám nežádá, volání je omezené četností (~2/h), výchozí `previewSizeMode` je Single, pro starší verze a jako zálohu uvést `previewImage`; signatury `javap` nad `glance-appwidget-1.2.0` AAR z Gradle cache |
+| `GlanceAppWidget(errorUiLayout)`, `onCompositionError(...)`, `compose(context, id, options, size, state)` (render pro náhled v konfiguraci a evidenci) | Glance 1.2.0 | `javap` nad AAR (`AppWidgetComposerKt.compose-DR8WL-M`) |
+| `androidx.glance.color.ColorProvider(day, night)`, `GlanceTheme` bez parametrů (dynamické barvy) | Glance 1.2.0, dynamické barvy API 31 | `javap` nad `glance-1.2.0`; `DayNightColorProvidersKt.isNightMode` je `@RestrictTo` (lint RestrictedApi), proto vlastní kontrola `uiMode` |
+| `android:previewLayout`, `android:targetCellWidth/Height` | API 31 | `platforms/android-35/data/api-versions.xml` (`since="31"`) |
+| `android.R.dimen.system_app_widget_background_radius`, `RemoteViews.setColorInt` | API 31 | totéž; pod API 31 Glance rohy neaplikuje a barva Chronometeru se nastaví podle režimu |
+
+Glance (RemoteViews) nepodporuje vlastní fonty, proto widgety používají systémový sans-serif a monospace
+(`docs/design.md` §10). Testovací knihovna `androidx.glance:glance-appwidget-testing` se **nepřidala**
+(viz report 66): rozvržení a výběr hodnot jsou čistá logika v `shared` s unit testy a skutečná Glance
+kompozice se ověřuje instrumentací na emulátoru (fáze `netstatus-widget`: `compose()` → RemoteViews →
+inflate, kontrola textů a snímky).

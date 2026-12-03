@@ -134,6 +134,8 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
     private val hasTelephony = application.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
     /** Network status widget snapshot (zadání 37): foreground values only, throttled by the service. */
     private val netStatus = (application as? cz.netkit.app.wol.NetKitApplication)?.netStatus
+    /** Widget snapshots of zadání 55, S3 (Mobilní síť, Veřejná IP); null in plain test applications. */
+    private val widgetApp = application as? cz.netkit.app.wol.NetKitApplication
     private val direct = Executor { it.run() }
 
     private val _state = MutableStateFlow(WifiLiveState())
@@ -218,6 +220,9 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         if (!active) {
             // No background sampling: leaving the screen or the app ends a running walk log.
             walk.stop(SystemClock.elapsedRealtime(), WalkStopReason.PAUSED)
+            // Zadání 55: what the widget has not written yet goes to the file now, before the process may be frozen.
+            netStatus?.flush()
+            widgetApp?.cellWidget?.flush()
             session?.cancel()
             session = null
             cellularJob?.cancel()
@@ -295,6 +300,8 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
                 cellularMonitor.observe().collect { value ->
                     cellular = value
                     cellularPermission = withContext(Dispatchers.IO) { cellularPermissionNeeded(app) }
+                    // Zadání 55, S3: the Mobilní síť widget snapshot (throttled; structure changes at once).
+                    widgetApp?.cellWidget?.offer(value, cellularPermission)
                     publish()
                 }
             } catch (cancel: CancellationException) {
@@ -320,6 +327,13 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         if (!enabled && status != null) {
             viewModelScope.launch(Dispatchers.IO) {
                 try { status.clearPublicIp() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            }
+        }
+        // Zadání 55, S3: the Veřejná IP widget keeps no copy either (deleted after the setting is stored).
+        widgetApp?.let { a ->
+            viewModelScope.launch(Dispatchers.IO) {
+                try { if (enabled) a.publicIpWidget.lookupSwitchedOn() else a.publicIpWidget.clear() }
+                catch (e: CancellationException) { throw e } catch (_: Exception) { }
             }
         }
         if (!enabled) {
@@ -486,6 +500,8 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
+        netStatus?.flush()
+        widgetApp?.cellWidget?.flush()
         session?.cancel()
         session = null
         cellularJob?.cancel()
@@ -695,6 +711,10 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             link != null -> status.offerLink(now, link.frequencyMhz, link.rssiDbm, link.rxLinkMbps, link.txLinkMbps, link.ssid)
             current == null && linkKnown && !monitorFailed -> status.offerNoWifi(now)
         }
+        // Zadání 55: mobile data of the data SIM, shown by the widget when there is no Wi-Fi.
+        cellular?.sims?.firstOrNull { it.isDataSim }?.let { sim ->
+            status.offerCell(now, sim.operatorName, sim.rat, sim.signal)
+        }
     }
 
     /** Zadání 37 §2.5: the public IP shown here (lookup enabled), timed when it was looked up. */
@@ -702,7 +722,9 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         val address = info.v4?.address ?: info.v6?.address ?: return
         if (!publicIpEnabled) return
         val at = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - info.fetchedAtMs).coerceAtLeast(0)
-        netStatus?.offerPublicIp(at, address)
+        netStatus?.offerPublicIp(at, address, info.provider)
+        // Zadání 55, S3: the Veřejná IP widget gets both families, the AS number and the network kind.
+        widgetApp?.publicIpWidget?.offer(info, activeNetwork?.kind)
     }
 
     private class EchoResult(val status: LiveProbeStatus, val milliseconds: Double?)
@@ -796,7 +818,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
             issues = issues,
             sampleIntervalMs = LIVE_SAMPLE_INTERVAL_MS,
             network = network?.let {
-                OverviewNetwork(it.kind, it.metered, it.viaVpn, it.interfaceName, it.localIpv4, it.localIpv6, it.network.networkHandle)
+                OverviewNetwork(it.kind, it.metered, it.viaVpn, it.interfaceName, it.localIpv4, it.localIpv6, it.network.networkHandle, it.validation)
             },
             networkKnown = activeKnown,
             cellular = cellular,

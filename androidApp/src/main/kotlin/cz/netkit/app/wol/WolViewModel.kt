@@ -61,6 +61,10 @@ open class NetKitApplication : Application() {
      * the widget reads and refreshes it. One instance per process (single writer of its file).
      */
     val netStatus: cz.netkit.app.netstatus.NetStatusService by lazy { cz.netkit.app.netstatus.NetStatusService(this, appScope) }
+    /** Snapshot of the "Mobilní síť" widget (zadání 55, S3): single writer of its file, fed by Přehled and widget taps. */
+    val cellWidget: cz.netkit.app.cellular.widget.CellWidgetStore by lazy { cz.netkit.app.cellular.widget.CellWidgetStore(this, appScope) }
+    /** Snapshot of the "Veřejná IP" widget (zadání 55, S3): only lookups the app ran with the lookup enabled. */
+    val publicIpWidget: cz.netkit.app.publicip.widget.PublicIpWidgetStore by lazy { cz.netkit.app.publicip.widget.PublicIpWidgetStore(this, appScope) }
 
     internal var restoreApplied: Boolean? = null
         private set
@@ -94,6 +98,11 @@ open class NetKitApplication : Application() {
         // stored SSID / public IP (also checked on every widget update).
         appScope.launch {
             try { netStatus.enforcePrivacy() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            try { publicIpWidget.enforcePrivacy() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        }
+        // Zadání 55: generated widget-picker previews (API 35+), once per version and language.
+        appScope.launch(Dispatchers.IO) {
+            try { cz.netkit.app.widget.WidgetPreviews.publishIfNeeded(this@NetKitApplication) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         }
     }
     /** Link between the SSH sessions (ViewModel) and the session foreground service (zadání 42). */

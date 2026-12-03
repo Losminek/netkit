@@ -37,7 +37,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -68,7 +67,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -79,15 +77,17 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
 import cz.netkit.app.net.netKindLabel
 import cz.netkit.app.overview.ratText
 import cz.netkit.app.overview.signed
 import cz.netkit.shared.cellular.CellRat
+import cz.netkit.app.ui.HapticOnChange
+import cz.netkit.app.ui.NetKitHaptic
 import cz.netkit.app.ui.InfoNote
 import cz.netkit.app.ui.KeepScreenOn
 import cz.netkit.app.ui.KeyValue
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.KeyValueRow
 import cz.netkit.app.ui.KeyValueRows
 import cz.netkit.app.ui.LiveBadge
@@ -147,6 +147,8 @@ import java.util.Locale
 @Composable
 fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Vlna 6 (V8): a finished test confirms by touch, a failed one rejects.
+    HapticOnChange(state.phase, speedHaptic(state.phase))
     // Zadání 46 §4: a running LibreSpeed, NDT7 or iperf3 test keeps the display on.
     KeepScreenOn(state.running)
     val context = LocalContext.current
@@ -225,21 +227,22 @@ fun SpeedTestScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier
     }
 
     state.iperfTargetPrompt?.let { target ->
-        NetKitDialog("iperf_target", viewModel::stop, stringResource(R.string.lan_confirm_title),
-            confirm = { PrimaryButton(stringResource(R.string.lan_confirm), viewModel::acceptIperfTarget) },
-            dismiss = { NeutralButton(stringResource(R.string.speed_custom_cancel), viewModel::stop) }) {
+        NetKitDialog(onDismiss = viewModel::stop, title = stringResource(R.string.lan_confirm_title),
+            modifier = Modifier.testTag("iperf_target"),
+            confirm = { PrimaryButton(stringResource(R.string.lan_confirm), viewModel::acceptIperfTarget, small = true) },
+            dismiss = { NeutralButton(stringResource(R.string.speed_custom_cancel), viewModel::stop, small = true) }) {
             Text(stringResource(R.string.iperf_confirm, target))
         }
     }
     if (state.consentPending) {
         NetKitDialog(
-            tag = "speed_consent",
+            modifier = Modifier.testTag("speed_consent"),
             onDismiss = viewModel::dismissNdt7Notice,
             title = stringResource(R.string.speed_consent_title),
             confirm = { PrimaryButton(stringResource(R.string.speed_consent_accept), viewModel::acceptNdt7Notice,
-                Modifier.testTag("speed_consent_accept")) },
+                Modifier.testTag("speed_consent_accept"), small = true) },
             dismiss = { NeutralButton(stringResource(R.string.speed_consent_decline), viewModel::dismissNdt7Notice,
-                Modifier.testTag("speed_consent_decline")) },
+                Modifier.testTag("speed_consent_decline"), small = true) },
         ) { Text(stringResource(R.string.speed_consent_text), style = NetKitType.body, color = NetKitTheme.colors.muted) }
     }
     state.meteredPrompt?.let { prompt -> MeteredDialog(prompt, onAccept = viewModel::acceptMetered, onDismiss = viewModel::dismissMetered) }
@@ -733,23 +736,11 @@ private fun daysBefore(epochMs: Long, nowMs: Long): Int {
 
 // --- Dialogs ------------------------------------------------------------------------------------
 
-/** AlertDialog on NetKit tokens: `surface` card (radius 16), `panelTitle`, primary + neutral action. */
-@Composable
-private fun NetKitDialog(tag: String, onDismiss: () -> Unit, title: String, confirm: @Composable () -> Unit,
-    dismiss: @Composable () -> Unit, content: @Composable () -> Unit) {
-    val colors = NetKitTheme.colors
-    AlertDialog(
-        modifier = Modifier.testTag(tag).semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        onDismissRequest = onDismiss,
-        title = { Text(title, style = NetKitType.panelTitle) },
-        text = content,
-        confirmButton = confirm,
-        dismissButton = dismiss,
-        shape = NetKitShape.card,
-        containerColor = colors.surface,
-        titleContentColor = colors.text,
-        textContentColor = colors.muted,
-    )
+/** Vlna 6 (V8): a finished test confirms by touch, a failed one rejects; other phases are silent. */
+internal fun speedHaptic(phase: SpeedPhase): NetKitHaptic? = when (phase) {
+    SpeedPhase.DONE -> NetKitHaptic.CONFIRM
+    SpeedPhase.FAILED -> NetKitHaptic.REJECT
+    else -> null
 }
 
 @Composable
@@ -759,11 +750,11 @@ private fun CustomServerDialog(onDismiss: () -> Unit, onSubmit: (String) -> Libr
     var error by rememberSaveable { mutableStateOf<LibreSpeedUrlError?>(null) }
     val submit = { error = onSubmit(text) }
     NetKitDialog(
-        tag = "speed_custom_dialog",
+        modifier = Modifier.testTag("speed_custom_dialog"),
         onDismiss = onDismiss,
         title = stringResource(R.string.speed_custom_title),
-        confirm = { PrimaryButton(stringResource(R.string.speed_custom_save), submit, Modifier.testTag("speed_custom_save")) },
-        dismiss = { NeutralButton(stringResource(R.string.speed_custom_cancel), onDismiss) },
+        confirm = { PrimaryButton(stringResource(R.string.speed_custom_save), submit, Modifier.testTag("speed_custom_save"), small = true) },
+        dismiss = { NeutralButton(stringResource(R.string.speed_custom_cancel), onDismiss, small = true) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             OutlinedTextField(
@@ -797,11 +788,11 @@ private fun MeteredDialog(prompt: MeteredPrompt, onAccept: () -> Unit, onDismiss
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     NetKitDialog(
-        tag = "speed_metered",
+        modifier = Modifier.testTag("speed_metered"),
         onDismiss = onDismiss,
         title = stringResource(R.string.speed_metered_title),
-        confirm = { PrimaryButton(stringResource(R.string.speed_metered_accept), onAccept, Modifier.testTag("speed_metered_accept")) },
-        dismiss = { NeutralButton(stringResource(R.string.speed_metered_decline), onDismiss, Modifier.testTag("speed_metered_decline")) },
+        confirm = { PrimaryButton(stringResource(R.string.speed_metered_accept), onAccept, Modifier.testTag("speed_metered_accept"), small = true) },
+        dismiss = { NeutralButton(stringResource(R.string.speed_metered_decline), onDismiss, Modifier.testTag("speed_metered_decline"), small = true) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             val estimate = prompt.estimate

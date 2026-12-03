@@ -71,8 +71,8 @@ rozhodnutí (D7), nekopíruje kód.
 ## 6. Implementační stav M1d (2026-10-25)
 
 §1–5 zůstávají specifikací a akceptačními kritérii. Tento oddíl popisuje napsaný kód,
-**neoznačuje M1d za přijaté**. Souhrn skutečných běhů testů je v reportu příslušného
-řezu v `prace/`; samotná implementace nebo unit test nenahrazuje ověření v emulátoru
+**neoznačuje M1d za přijaté**. Souhrn skutečných běhů testů je v interním reportu příslušného
+řezu; samotná implementace nebo unit test nenahrazuje ověření v emulátoru
 ani na správcově telefonu.
 
 | Oblast | Implementace | Zbývající rozdíl / ověření |
@@ -529,3 +529,25 @@ V připojené relaci dostane terminál na šířku prostor hlavní navigace i li
 Přepínač **Zámek SSH** je v seznamu profilů u ochrany obrazovky. Zapnutí i vypnutí potvrzuje systém. Odemčení platí standardně pět minut od ověření. Uživatel může zvolit 0 až 15 minut. Při nule se ověřuje každý nový vstup do SSH a každá chráněná akce. Vypršení zakryje i otevřený terminál, dialog klíčů nebo SFTP. Běžící spojení může dál obsluhovat služba na pozadí. Připnutá zkratka po odemčení ukáže obvyklé potvrzení připojení.
 
 SSH, Telnet a USB konzole sdílejí seznam. Hledání odpovídá části aliasu, hostu, uživatelského jména nebo skupiny bez ohledu na velikost písmen. Skupina se nastavuje v editoru, maximum je 60 znaků. Ruční přesun vymění dvě zobrazené položky stejné skupiny. Abecední řazení a řazení podle posledního úspěšného připojení zachovávají uložené ruční pořadí. Nepoužité profily jsou v režimu podle použití poslední.
+
+## 15. Vlna 6: detail chyby vyjednání algoritmů, předvyplnění z portu (2026-12-02)
+
+- **Detail vyjednání (F5).** Když se se serverem neshodne žádný povolený algoritmus, JSch vyhodí
+  `JSchAlgoNegoFailException`. Kategorie zůstává `ALGORITHMS` a banner beze změny; pod ním je nově
+  detail z veřejných getterů JSch 2.28 (`getAlgorithmName`, `getJSchProposal`, `getServerProposal`):
+  - nadpis s kategorií: výměna klíčů (KEX), klíč serveru (host key), šifra, integrita (MAC), komprese,
+    u šifry/MAC/komprese i směr (klient → server / server → klient);
+  - po rozbalení „Server nabízí“ a „NetKit povoluje“ a věta, že politika se neoslabuje; tlačítko
+    **Kopírovat** dá totéž jako prostý text do schránky (pro správce serveru nebo tiket).
+- Návrh serveru je text řízený serverem: `shared/ssh/SshAlgorithmMismatch.kt` ponechá jen tokeny ze znaků
+  názvů algoritmů (`[A-Za-z0-9][A-Za-z0-9@._+-]`, max. 64 znaků), nejvýš 40 položek, ostatní spočítá jako
+  vynechané; značky `ext-info-*` a `kex-strict-*` se nevypisují. Zpráva výjimky se nezobrazuje ani neloguje.
+  Testy: `SshAlgorithmMismatchTest` (commonTest), `SshRevisionTest.algorithmMismatchUsesOnlyJschGettersAndIsSanitized` (JVM).
+- **Politika algoritmů se nemění** (`SshAlgorithms`, `bezpecnost.md` §5); detail nenabízí „povolit
+  přesto“. Legacy algoritmy v profilu zůstávají otevřenou otázkou pro správce (audit 66).
+- **Předvyplnění z detailu zařízení (F1).** Port 22 otevře formulář nového SSH profilu s hostem
+  a portem, port 23 formulář nové Telnet konzole s hostem a portem. Nic se neuloží ani nepřipojí bez
+  potvrzení uživatele; dosavadní „Otevřít SSH“ v detailu zůstává (port 22).
+- Ověření v aplikaci (banner s detailem proti serveru jen se slabými algoritmy, Kopírovat, předvyplnění):
+  NOT RUN v emulátoru, fyzický checklist `docs/testovani.md`.
+

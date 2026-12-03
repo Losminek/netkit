@@ -6,7 +6,7 @@
     <string name="wol_widget_unconfigured">Tap to choose</string>
     <string name="wol_widget_ready">Ready</string>
     <string name="wol_widget_sending">Sending…</string>
-    <string name="wol_widget_sent_at">Sent %1$s</string>
+    <string name="wol_widget_sent_at">Packet sent %1$s</string>
     <string name="wol_widget_no_wifi">No Wi-Fi</string>
     <string name="wol_widget_no_broadcast">Cannot determine broadcast</string>
     <string name="wol_widget_failed">Sending failed</string>

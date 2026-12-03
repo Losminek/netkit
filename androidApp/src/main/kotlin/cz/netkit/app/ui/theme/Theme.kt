@@ -11,8 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -26,14 +28,16 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import cz.netkit.app.R
 import cz.netkit.app.ui.motion.ProvideReduceMotion
+import cz.netkit.shared.settings.AppColorScheme
 
 /**
  * NetKit M3 palette "Čistý UniFi" (docs/design.md §2): flat surface layers instead of borders,
  * teal accent, semantic colours kept apart from the accent. `*Soft` variants are translucent
  * fills behind tags, tonal buttons and banners.
  *
- * Keep the literals in the `name = Color(0xAARRGGBB)` form inside the two palette constructors:
- * `tools/check_contrast.py` parses them from this file to verify WCAG ratios.
+ * Keep the literals in the `name = Color(0xAARRGGBB)` form inside the palette constructors:
+ * `tools/check_contrast.py` parses them from this directory to verify WCAG ratios. The other
+ * colour schemes (zadání 55 §3) live in ColorSchemes.kt.
  */
 @Immutable
 data class NetKitColors(
@@ -218,13 +222,31 @@ private fun NetKitColors.toMaterial() = if (isDark) darkColorScheme(
 /** The app's Material 3 scheme outside Compose UI (WoL widget via Glance, zadání 36 §2.6); no dynamic colours. */
 internal fun netKitMaterialColorScheme(dark: Boolean) = (if (dark) DarkNetKitColors else LightNetKitColors).toMaterial()
 
+/** Material 3 scheme of any NetKit palette, e.g. one from [netKitColors] (colour schemes, zadání 55 §3). */
+internal fun netKitMaterialColorScheme(colors: NetKitColors) = colors.toMaterial()
+
 object NetKitTheme {
     val colors: NetKitColors @Composable @ReadOnlyComposable get() = LocalNetKitColors.current
 }
 
+/**
+ * NetKit theme. [colorScheme] and [pureBlack] (zadání 55 §3) default to the NetKit palette, so
+ * callers that only pass [darkTheme] keep the previous look. [AppColorScheme.DYNAMIC] reads the
+ * wallpaper colours (Android 12+) and falls back to NetKit below.
+ */
 @Composable
-fun NetKitTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colors = if (darkTheme) DarkNetKitColors else LightNetKitColors
+fun NetKitTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    colorScheme: AppColorScheme = AppColorScheme.NETKIT,
+    pureBlack: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    // A wallpaper colour change recreates the activity, so the scheme is read once per composition.
+    val dynamic = remember(colorScheme, darkTheme, context) {
+        if (colorScheme == AppColorScheme.DYNAMIC) dynamicMaterialScheme(context, darkTheme) else null
+    }
+    val colors = remember(colorScheme, darkTheme, pureBlack, dynamic) { netKitColors(colorScheme, darkTheme, pureBlack, dynamic) }
     CompositionLocalProvider(LocalNetKitColors provides colors) {
         ProvideReduceMotion {
             MaterialTheme(colorScheme = colors.toMaterial(), typography = NetKitTypography, shapes = NetKitMaterialShapes, content = content)

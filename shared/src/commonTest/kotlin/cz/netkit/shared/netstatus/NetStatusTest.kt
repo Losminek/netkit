@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -97,19 +98,121 @@ class NetStatusTest {
         assertEquals(t0 + 94_000, store.data.radio?.atMs)
     }
 
-    @Test fun speedResultInsideTheWindowIsWrittenByTheTrailingWrite() = runTest {
+    @Test fun speedResultInsideTheWindowIsWrittenAtOnce() = runTest {
+        // Zadání 55: a finished speed test is a new fact for the widget, not a 1 Hz reading.
         val store = Store()
         val recorder = recorder(store)
         recorder.offer(NetStatusPatch(radio = radio(t0)))
         runCurrent()
         advanceTimeBy(5_000)
         recorder.offer(NetStatusPatch(speed = NetStatusSpeed(t0 + 5_000, 300.0, 50.0, 12.0)))
-        advanceTimeBy(20_000); runCurrent()
-        assertEquals(1, store.writes.size, "no second write inside 30 s")
-        advanceTimeBy(10_000); runCurrent()
+        runCurrent()
         assertEquals(2, store.writes.size)
         assertEquals(300.0, store.data.speed?.downloadMbps)
-        assertEquals(30_000L, store.writes[1].first)
+        assertEquals(5_000L, store.writes[1].first)
+    }
+
+    // --- Zadání 55: SSID / public IP missing on the widget (oprava) --------------------------------
+
+    /**
+     * The cause on the phone: Přehled offers the first link at once (one write), the public IP arrives ~1 s
+     * later and an SSID only after the location-aware callback. Both used to wait for the 30 s trailing write;
+     * leaving Přehled earlier let HyperOS freeze/kill the cached process and the values never reached the file.
+     */
+    @Test fun publicIpAndLateSsidAreWrittenAtOnceNotAfterTheInterval() = runTest {
+        val store = Store(NetStatusData(settings = NetStatusSettings(showSsid = true, showPublicIp = true)))
+        val recorder = recorder(store)
+        recorder.offer(NetStatusPatch(radio = radio(t0), ssid = NetStatusSsidReport(t0, null)))
+        runCurrent()
+        assertEquals(1, store.writes.size)
+        assertNull(store.data.ssid)
+        advanceTimeBy(1_000)
+        recorder.offer(NetStatusPatch(publicIp = NetStatusLabel(t0 + 1_000, "198.51.100.20", "EXAMPLE-AS")))
+        runCurrent()
+        assertEquals("198.51.100.20", store.data.publicIp?.value, "public IP must not wait 30 s")
+        assertEquals("EXAMPLE-AS", store.data.publicIp?.detail)
+        advanceTimeBy(1_000)
+        recorder.offer(ssidPatch(t0 + 2_000))
+        runCurrent()
+        assertEquals("TestNet", store.data.ssid?.value, "an SSID that appeared after the first tick must not wait 30 s")
+        assertTrue(store.writes.all { it.first <= 2_000L })
+        // The same SSID on the next 1 Hz ticks is throttled again (no write per second).
+        val before = store.writes.size
+        for (i in 3..20) { advanceTimeBy(1_000); recorder.offer(ssidPatch(t0 + i * 1_000L)) }
+        runCurrent()
+        assertEquals(before, store.writes.size)
+    }
+
+    @Test fun ssidWithTheOptionOffNeverForcesAWrite() = runTest {
+        val store = Store()
+        val recorder = recorder(store)
+        recorder.offer(ssidPatch(t0))
+        runCurrent()
+        for (i in 1..10) { advanceTimeBy(1_000); recorder.offer(ssidPatch(t0 + i * 1_000L)) }
+        runCurrent()
+        assertEquals(1, store.writes.size)
+    }
+
+    @Test fun flushWritesPendingValuesWithoutWaiting() = runTest {
+        val store = Store()
+        val recorder = recorder(store)
+        recorder.offer(NetStatusPatch(radio = radio(t0, rssi = -60)))
+        runCurrent()
+        advanceTimeBy(2_000)
+        recorder.offer(NetStatusPatch(radio = radio(t0 + 2_000, rssi = -45)))
+        runCurrent()
+        assertEquals(-60, store.data.radio?.rssiDbm, "throttled")
+        recorder.flush()
+        runCurrent()
+        assertEquals(-45, store.data.radio?.rssiDbm)
+        assertEquals(2_000L, store.writes.last().first)
+    }
+
+    @Test fun urgentRules() {
+        val last = NetStatusData(settings = NetStatusSettings(showSsid = true, showPublicIp = true), radio = radio(t0),
+            ssid = NetStatusLabel(t0, "TestNet"), publicIp = NetStatusLabel(t0, "198.51.100.20"),
+            cell = NetStatusCell(t0, "Operator", "LTE", -95))
+        assertTrue(isUrgentNetStatusPatch(NetStatusPatch(radio = radio(t0)), null), "first write of the process")
+        assertTrue(!isUrgentNetStatusPatch(NetStatusPatch(radio = radio(t0 + 1_000, rssi = -70)), last), "1 Hz signal")
+        assertTrue(isUrgentNetStatusPatch(NetStatusPatch(radio = radio(t0 + 1_000, frequency = 2437)), last), "channel change")
+        assertTrue(isUrgentNetStatusPatch(NetStatusPatch(radio = NetStatusRadio(t0 + 1_000, wifi = false)), last), "Wi-Fi lost")
+        assertTrue(isUrgentNetStatusPatch(NetStatusPatch(ssid = NetStatusSsidReport(t0, "Other")), last))
+        assertTrue(!isUrgentNetStatusPatch(NetStatusPatch(ssid = NetStatusSsidReport(t0, "TestNet")), last))
+        assertTrue(isUrgentNetStatusPatch(NetStatusPatch(publicIp = NetStatusLabel(t0, "198.51.100.21")), last))
+        assertTrue(!isUrgentNetStatusPatch(NetStatusPatch(publicIp = NetStatusLabel(t0, "198.51.100.21")),
+            last.copy(settings = NetStatusSettings())), "option off: nothing to show")
+        assertTrue(!isUrgentNetStatusPatch(NetStatusPatch(cell = NetStatusCell(t0 + 1, "Operator", "LTE", -90)), last))
+        assertTrue(isUrgentNetStatusPatch(NetStatusPatch(cell = NetStatusCell(t0 + 1, "Operator", "NR_NSA", -90)), last))
+        assertTrue(!isUrgentNetStatusPatch(NetStatusPatch(cell = NetStatusCell(t0 + 1, "Operator", "BOGUS", -90)), last), "invalid never urgent")
+    }
+
+    @Test fun cellAndProviderRoundTripAndValidation() {
+        val data = NetStatusData(cell = NetStatusCell(t0, "Operator CZ", "NR_NSA", -97, -11, 14),
+            publicIp = NetStatusLabel(t0, "198.51.100.20", "EXAMPLE-AS Example s.r.o."))
+        assertEquals(data, NetStatusCodec.decode(NetStatusCodec.encode(data)))
+        for (bad in listOf(NetStatusCell(t0, rat = "XX"), NetStatusCell(t0, dbm = 5), NetStatusCell(t0, operator = "a\u0001"),
+            NetStatusCell(t0, operator = "x".repeat(NET_STATUS_OPERATOR_MAX + 1)))) assertNull(NetStatusCodec.decode(NetStatusCodec.encode(NetStatusData(cell = bad))).cell)
+        assertNull(NetStatusCodec.decode(NetStatusCodec.encode(NetStatusData(ssid = NetStatusLabel(t0, "Net", "detail")))).ssid)
+        // A 2.0 file (no cell, no provider) still reads.
+        assertNull(NetStatusCodec.decode("""{"schema":1,"publicIp":{"atMs":1,"value":"198.51.100.20"}}""").publicIp?.detail)
+    }
+
+    @Test fun longProviderIsCutNotTheWholePublicIpDropped() = runTest {
+        // Revize S1 (P2): the lookup's provider may have up to 80 chars, the file at most 64. Unnormalised, the
+        // validation dropped the whole part, address included.
+        val long = "A".repeat(80)
+        val raw = NetStatusLabel(t0, "203.0.113.7", long)
+        assertFalse(validPublicIp(raw), "precondition: the raw lookup result is invalid as stored")
+        val label = netStatusPublicIp(t0, "203.0.113.7", "  $long  ")
+        assertEquals(NET_STATUS_PROVIDER_MAX, label.detail?.length)
+        assertTrue(validPublicIp(label))
+        assertNull(netStatusPublicIp(t0, "203.0.113.7", "   ").detail)
+        assertNull(netStatusPublicIp(t0, "203.0.113.7", null).detail)
+        val store = Store(NetStatusData(settings = NetStatusSettings(showPublicIp = true)))
+        // TestNG shares one instance between tests: the wall clock is read, never moved here.
+        recorder(store).applyNow(NetStatusPatch(publicIp = netStatusPublicIp(wallNow, "203.0.113.7", long)))
+        assertEquals("203.0.113.7", store.data.publicIp?.value)
+        assertEquals("A".repeat(NET_STATUS_PROVIDER_MAX), store.data.publicIp?.detail)
     }
 
     @Test fun olderPartNeverOverwritesNewerOne() = runTest {
@@ -249,13 +352,13 @@ class NetStatusTest {
         val store = Store(NetStatusData(settings = NetStatusSettings(showSsid = true), radio = radio(future, rssi = -80),
             gateway = NetStatusGateway(future, 9.0), ssid = NetStatusLabel(future, "OldNet")))
         val recorder = recorder(store)
-        assertEquals(NetStatusState.STALE, netStatusView(store.data, wallNow, NetStatusWidgetSize.MEDIUM, false).state)
+        assertEquals(NetStatusState.STALE, netStatusView(store.data, wallNow, cz.netkit.shared.widget.WidgetSizeClass.LARGE, false).state)
         recorder.offer(ssidPatch(wallNow, value = "TestNet").copy(radio = radio(wallNow, rssi = -55)))
         advanceUntilIdle()
         assertEquals(-55, store.data.radio?.rssiDbm)
         assertEquals("TestNet", store.data.ssid?.value)
         assertNull(store.data.gateway, "an untrusted future gateway value is dropped")
-        assertEquals(NetStatusState.FRESH, netStatusView(store.data, wallNow, NetStatusWidgetSize.MEDIUM, false).state)
+        assertEquals(NetStatusState.FRESH, netStatusView(store.data, wallNow, cz.netkit.shared.widget.WidgetSizeClass.LARGE, false).state)
         // The refresh tap replaces a future radio part as well (it used to report UPDATED and keep it).
         val again = Store(NetStatusData(radio = radio(future)))
         assertEquals(NetStatusRefreshResult.UPDATED, refreshNetStatus({ NetStatusRadioReading(2412, -48, 72, 72) }, recorder(again), { wallNow }))
@@ -278,7 +381,7 @@ class NetStatusTest {
         assertTrue(currentTime - started < 10_000)
         val radio = assertNotNull(store.data.radio)
         assertEquals(-48, radio.rssiDbm); assertEquals(5500, radio.frequencyMhz); assertEquals(NetStatusRadioSource.WIDGET_REFRESH, radio.source)
-        val view = netStatusView(store.data, t0 + 600_000, NetStatusWidgetSize.MEDIUM, lockscreen = false)
+        val view = netStatusView(store.data, t0 + 600_000, cz.netkit.shared.widget.WidgetSizeClass.LARGE, lockscreen = false)
         assertEquals(100, view.channel)
         // SSID is not touched by the refresh: same value and time, shown with its own (older) time.
         assertEquals(ssid, store.data.ssid)

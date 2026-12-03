@@ -53,6 +53,12 @@ class ManifestExportsTest {
                 "cz.netkit.app.tile.SignalTileService",
                 "cz.netkit.app.wol.widget.WolWidgetConfigActivity",
                 "cz.netkit.app.netstatus.NetStatusWidgetConfigActivity",
+                "cz.netkit.app.widget.NetWidgetConfigActivity",
+                // Zadání 55 S4: configuration of the action widgets (APPWIDGET_CONFIGURE only).
+                "cz.netkit.app.wol.widget.WolMultiWidgetConfigActivity",
+                "cz.netkit.app.ssh.widget.SshWidgetConfigActivity",
+                "cz.netkit.app.speed.widget.SpeedWidgetConfigActivity",
+                "cz.netkit.app.lan.widget.ReachWidgetConfigActivity",
                 "androidx.glance.appwidget.GlanceRemoteViewsService",
                 "androidx.work.impl.background.systemjob.SystemJobService",
             ), exported.keys, variant)
@@ -67,6 +73,8 @@ class ManifestExportsTest {
                 exported.getValue("cz.netkit.app.wol.widget.WolWidgetConfigActivity").actions(), variant)
             assertEquals(setOf("android.appwidget.action.APPWIDGET_CONFIGURE"),
                 exported.getValue("cz.netkit.app.netstatus.NetStatusWidgetConfigActivity").actions(), variant)
+            assertEquals(setOf("android.appwidget.action.APPWIDGET_CONFIGURE"),
+                exported.getValue("cz.netkit.app.widget.NetWidgetConfigActivity").actions(), variant)
             assertEquals("android.permission.BIND_REMOTEVIEWS", exported.getValue("androidx.glance.appwidget.GlanceRemoteViewsService").attr("permission"))
             assertEquals("android.permission.BIND_JOB_SERVICE",
                 exported.getValue("androidx.work.impl.background.systemjob.SystemJobService").attr("permission"))
@@ -82,13 +90,38 @@ class ManifestExportsTest {
             val wake = assertNotNull(byName["cz.netkit.app.wol.widget.WolWidgetWakeReceiver"], variant)
             assertFalse(wake.exported(), "$variant: wake receiver not exported")
             assertTrue(wake.children("intent-filter").isEmpty(), "$variant: wake receiver has no intent filter")
-            // Network status widget (zadání 37): receiver from the system only, refresh only by its own explicit broadcast.
+            // Network status widget (zadání 37, 55): receiver from the system only, refresh only by its own explicit activity intent.
             val status = assertNotNull(byName["cz.netkit.app.netstatus.NetStatusWidgetReceiver"], variant)
             assertFalse(status.exported(), "$variant: status widget receiver not exported")
             assertEquals(setOf("android.appwidget.action.APPWIDGET_UPDATE"), status.actions())
-            val refresh = assertNotNull(byName["cz.netkit.app.netstatus.NetStatusRefreshReceiver"], variant)
-            assertFalse(refresh.exported(), "$variant: refresh receiver not exported")
-            assertTrue(refresh.children("intent-filter").isEmpty(), "$variant: refresh receiver has no intent filter")
+            assertNull(byName["cz.netkit.app.netstatus.NetStatusRefreshReceiver"], "$variant: the 2.0 refresh broadcast is gone")
+            val refresh = assertNotNull(byName["cz.netkit.app.netstatus.NetStatusRefreshActivity"], variant)
+            assertFalse(refresh.exported(), "$variant: refresh activity not exported")
+            assertTrue(refresh.children("intent-filter").isEmpty(), "$variant: refresh activity has no intent filter")
+            // Zadání 55, S3: Mobilní síť and Veřejná IP receivers from the system only; taps by their own explicit activity intent.
+            for (name in listOf("cz.netkit.app.cellular.widget.CellWidgetReceiver", "cz.netkit.app.publicip.widget.PublicIpWidgetReceiver")) {
+                val widget = assertNotNull(byName[name], "$variant: $name")
+                assertFalse(widget.exported(), "$variant: $name not exported")
+                assertEquals(setOf("android.appwidget.action.APPWIDGET_UPDATE"), widget.actions(), name)
+            }
+            val action = assertNotNull(byName["cz.netkit.app.widget.NetWidgetActionActivity"], variant)
+            assertFalse(action.exported(), "$variant: widget action activity not exported")
+            assertTrue(action.children("intent-filter").isEmpty(), "$variant: widget action activity has no intent filter")
+            // Zadání 55 S4: action widgets. Receivers only from the system; actions only through own explicit components.
+            for (config in listOf("wol.widget.WolMultiWidgetConfigActivity", "ssh.widget.SshWidgetConfigActivity",
+                    "speed.widget.SpeedWidgetConfigActivity", "lan.widget.ReachWidgetConfigActivity"))
+                assertEquals(setOf("android.appwidget.action.APPWIDGET_CONFIGURE"), exported.getValue("cz.netkit.app.$config").actions(), variant)
+            for (widget in listOf("wol.widget.WolMultiWidgetReceiver", "ssh.widget.SshWidgetReceiver", "speed.widget.SpeedWidgetReceiver",
+                    "lan.widget.ReachWidgetReceiver")) {
+                val element = assertNotNull(byName["cz.netkit.app.$widget"], "$variant: $widget")
+                assertFalse(element.exported(), "$variant: $widget not exported")
+                assertEquals(setOf("android.appwidget.action.APPWIDGET_UPDATE"), element.actions(), "$variant: $widget")
+            }
+            for (action in listOf("wol.widget.WolMultiWakeReceiver", "lan.widget.ReachWidgetRefreshReceiver", "speed.widget.SpeedWidgetLaunchActivity")) {
+                val element = assertNotNull(byName["cz.netkit.app.$action"], "$variant: $action")
+                assertFalse(element.exported(), "$variant: $action not exported")
+                assertTrue(element.children("intent-filter").isEmpty(), "$variant: $action has no intent filter")
+            }
             assertFalse(assertNotNull(byName["androidx.glance.appwidget.action.ActionCallbackBroadcastReceiver"], variant).exported())
             assertNull(byName["androidx.work.impl.diagnostics.DiagnosticsReceiver"], "$variant: DiagnosticsReceiver removed")
         }

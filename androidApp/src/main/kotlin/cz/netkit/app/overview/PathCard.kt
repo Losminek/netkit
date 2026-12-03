@@ -157,7 +157,8 @@ private fun StackedNodes(nodes: List<PathNode>, live: Boolean, firstLinkBroken: 
             }
         },
     ) { measurables, constraints ->
-        val gap = (NodeGap * 2).roundToPx()
+        // Vlna 6 (V1): denser stacked rows (was 2 × NodeGap); the line still joins the icon centres.
+        val gap = NodeGap.roundToPx()
         val width = constraints.maxWidth
         val placeables = measurables.map { it.measure(Constraints(maxWidth = width)) }
         var y = 0

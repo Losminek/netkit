@@ -15,7 +15,11 @@ import cz.netkit.shared.netstatus.NET_STATUS_MAX_BYTES
 import cz.netkit.shared.netstatus.NetStatusCodec
 import cz.netkit.shared.netstatus.NetStatusCorrupt
 import cz.netkit.shared.netstatus.NetStatusData
-import cz.netkit.shared.netstatus.NetStatusLabel
+import cz.netkit.shared.cellular.CellRat
+import cz.netkit.shared.cellular.CellSignal
+import cz.netkit.shared.cellular.primaryDbm
+import cz.netkit.shared.netstatus.NET_STATUS_OPERATOR_MAX
+import cz.netkit.shared.netstatus.NetStatusCell
 import cz.netkit.shared.netstatus.NetStatusPatch
 import cz.netkit.shared.netstatus.NetStatusPrivacy
 import cz.netkit.shared.netstatus.NetStatusRadioReader
@@ -30,6 +34,7 @@ import cz.netkit.shared.netstatus.NetStatusStore
 import cz.netkit.shared.netstatus.NetStatusWidth
 import cz.netkit.shared.netstatus.NetStatusGateway
 import cz.netkit.shared.netstatus.netStatusRadio
+import cz.netkit.shared.netstatus.netStatusPublicIp
 import cz.netkit.shared.netstatus.refreshNetStatus
 import java.io.File
 import java.io.IOException
@@ -145,8 +150,23 @@ class NetStatusService internal constructor(
     /** Wi-Fi analyzer: channel width of the connected AP on [frequencyMhz]. */
     fun offerWidth(atMs: Long, frequencyMhz: Int, widthMhz: Int) = recorder.offer(NetStatusPatch(width = NetStatusWidth(atMs, frequencyMhz, widthMhz)))
 
-    /** Public IP shown in Přehled (only while its lookup is enabled; the widget never looks it up). */
-    fun offerPublicIp(atMs: Long, address: String) = recorder.offer(NetStatusPatch(publicIp = NetStatusLabel(atMs, address)))
+    /**
+     * Public IP shown in Přehled (only while its lookup is enabled) with its provider (AS name). The widget itself
+     * looks it up only after an explicit tap (refresh, configuration save), never in the background.
+     */
+    fun offerPublicIp(atMs: Long, address: String, provider: String?) = recorder.offer(NetStatusPatch(
+        publicIp = netStatusPublicIp(atMs, address, provider)))
+
+    /** Zadání 55: the data SIM from Přehled (operator, standard, primary value); throttled like the link. */
+    fun offerCell(atMs: Long, operator: String?, rat: CellRat, signal: CellSignal?) = recorder.offer(NetStatusPatch(cell = NetStatusCell(
+        atMs = atMs, operator = operator?.trim()?.take(NET_STATUS_OPERATOR_MAX)?.takeIf { it.isNotBlank() }, rat = rat.name,
+        dbm = primaryDbm(signal), rsrqDb = signal?.rsrqDb, sinrDb = signal?.sinrDb)))
+
+    /** Přehled leaves the foreground: write what is pending now (zadání 55). */
+    fun flush() = recorder.flush()
+
+    /** A foreground read outside Přehled (refresh activity, configuration save): stored at once. */
+    suspend fun applyForeground(patch: NetStatusPatch): NetStatusData = recorder.applyNow(patch)
 
     /** The lookup was switched off in Přehled: the stored copy goes at once. */
     suspend fun clearPublicIp() { recorder.update { it.copy(publicIp = null) } }

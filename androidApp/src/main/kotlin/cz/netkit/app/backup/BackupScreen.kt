@@ -23,6 +23,7 @@ import cz.netkit.app.ssh.*
 import cz.netkit.app.ui.*
 import cz.netkit.app.ui.about.SubscreenHeader
 import cz.netkit.app.ui.theme.NetKitTheme
+import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.shared.backup.BackupSection
 
 internal val BackupSection.title: Int get() = when (this) {
@@ -181,12 +182,14 @@ private fun BackupContent(model: BackupViewModel, access: SshAccess, canClose: (
         if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (blocked || pickerFailed) item { StatusBanner(stringResource(if (blocked) R.string.backup_blocked else R.string.backup_failed), StatusKind.WARNING) }
     }
-    if (warning || confirm) AlertDialog(onDismissRequest = { warning = false; confirm = false },
-        title = { Text(stringResource(if (warning) R.string.backup_plain_title else R.string.backup_restore)) },
-        text = { Text(stringResource(if (warning) R.string.backup_plain_warning else R.string.backup_restart_note)) },
-        confirmButton = { TextButton({ if (warning) { encrypt = false; password = ""; warning = false } else {
-            confirm = false
-            access.protect { if (canClose()) model.apply(close) else blocked = true }
-        } }, Modifier.testTag("backup_confirm")) { Text(stringResource(if (warning) R.string.backup_plain_button else R.string.backup_restart)) } },
-        dismissButton = { TextButton({ warning = false; confirm = false }) { Text(stringResource(R.string.settings_cancel)) } })
+    if (warning || confirm) NetKitDialog(onDismiss = { warning = false; confirm = false },
+        title = stringResource(if (warning) R.string.backup_plain_title else R.string.backup_restore),
+        text = { Text(stringResource(if (warning) R.string.backup_plain_warning else R.string.backup_restart_note), style = NetKitType.body) },
+        confirm = { PrimaryButton(stringResource(if (warning) R.string.backup_plain_button else R.string.backup_restart), {
+            if (warning) { encrypt = false; password = ""; warning = false } else {
+                confirm = false
+                access.protect { if (canClose()) model.apply(close) else blocked = true }
+            }
+        }, Modifier.testTag("backup_confirm"), small = true) },
+        dismiss = { NeutralButton(stringResource(R.string.settings_cancel), { warning = false; confirm = false }, small = true) })
 }

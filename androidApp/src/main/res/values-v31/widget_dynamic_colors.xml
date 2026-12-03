@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 55: style "Systémový" on API 31+ follows the wallpaper; the live age Chronometer (a plain RemoteViews
+         view, outside the Glance palette) takes the same on-surface-variant tone as Glance's dynamic colours.
+         Other styles override it at run time (RemoteViews.setColorInt). -->
+    <color name="netstatus_widget_muted">@android:color/system_neutral2_700</color>
+</resources>

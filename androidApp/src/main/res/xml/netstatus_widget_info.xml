@@ -1,21 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Network status widget (zadání 37): no periodic updates (updatePeriodMillis 0, no WorkManager). It redraws
-     after a snapshot write in the app and after its own refresh icon. Small 2×1 and medium 4×2 drawings
-     (SizeMode.Responsive). keyguard: an Android 15+ lock-screen host gets the widget without SSID / public IP. -->
+<!-- Network status widget (zadání 37, předělání zadání 55): no periodic updates (updatePeriodMillis 0, no WorkManager).
+     It redraws after a snapshot write in the app and after its own refresh icon. Five responsive layouts
+     (2×1, 4×1, 2×2, 4×2, 4×3; SizeMode.Responsive). keyguard: an Android 15+ lock-screen host gets the widget
+     without SSID / public IP. Picker preview: generated (API 35+, Glance providePreview), previewLayout (API 31+),
+     previewImage (all). configuration_optional: placed with sensible defaults (system style, SSID/IP off). -->
 <!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:configure="cz.netkit.app.netstatus.NetStatusWidgetConfigActivity"
     android:description="@string/netstatus_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
-    android:minWidth="110dp"
-    android:minHeight="40dp"
+    android:previewLayout="@layout/widget_preview_netstatus"
+    android:previewImage="@drawable/widget_preview_netstatus"
+    android:minWidth="250dp"
+    android:minHeight="130dp"
     android:minResizeWidth="100dp"
     android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellWidth="2"
-    android:targetCellHeight="1"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen|keyguard"
-    android:widgetFeatures="reconfigurable"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     tools:ignore="UnusedAttribute" />

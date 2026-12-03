@@ -32,7 +32,8 @@ class BackupRepositoryTest {
                 LanToolPreferences(targets = ToolTargets(listOf("source-history.example.org"), listOf(favorite))), it) }
             path(source, ConfigFile.SPEED).writeText(SpeedStoreCodec.encode(SpeedStoreData(customUrl = "https://example.org/",
                 iperfHost = "192.0.2.5", iperfPort = 5202)))
-            path(source, ConfigFile.SETTINGS).outputStream().use { AppSettingsSerializer.writeTo(AppSettings(theme = ThemeMode.DARK), it) }
+            path(source, ConfigFile.SETTINGS).outputStream().use { AppSettingsSerializer.writeTo(
+                AppSettings(theme = ThemeMode.DARK, colorScheme = AppColorScheme.OCEAN, pureBlack = true), it) }
 
             val record = SpeedRecord(1, SpeedEngine.LIBRESPEED, "local-history")
             path(target, ConfigFile.SPEED).writeText(SpeedStoreCodec.encode(SpeedStoreData(ndt7ConsentMs = 42, records = listOf(record))))
@@ -60,6 +61,8 @@ class BackupRepositoryTest {
             assertEquals(42L, after.speed.ndt7ConsentMs)
             assertEquals(listOf(device), after.state.devices)
             assertEquals(AppLanguage.EN, language)
+            // Colour scheme and Čistě černá (zadání 55 §3) reach the settings file of the target.
+            assertEquals(AppSettings(theme = ThemeMode.DARK, colorScheme = AppColorScheme.OCEAN, pureBlack = true), after.appSettings)
         } finally { root.deleteRecursively() }
         Unit
     }

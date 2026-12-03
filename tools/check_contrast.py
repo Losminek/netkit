@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""WCAG contrast check of the NetKit colour tokens (docs/design.md §2).
+"""WCAG contrast check of the NetKit colour tokens (docs/design.md §2 and §2.1).
 
-Parses ``DarkNetKitColors`` and ``LightNetKitColors`` from ``Theme.kt`` (literals in the form
-``name = Color(0xAARRGGBB)``), prints a table and exits non-zero when a required ratio fails.
+Parses every ``val <Scheme>(Dark|Light)NetKitColors = NetKitColors(...)`` palette (literals in the
+form ``name = Color(0xAARRGGBB)``) from the theme sources: by default all ``*.kt`` files of
+``ui/theme`` (``Theme.kt`` holds the NetKit palette, ``ColorSchemes.kt`` the other schemes; no
+prefix = ``netkit``). Every scheme is checked light, dark and in the "Čistě černá" dark variant
+(``background`` and ``navBackground`` black). Prints a table and exits non-zero when a required
+ratio fails. The dynamic scheme (Material You) depends on the wallpaper and cannot be checked here.
 No third-party dependencies; run with ``python3 -I tools/check_contrast.py``.
 """
 
@@ -15,10 +19,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-THEME_KT = (
-    Path(__file__).resolve().parent.parent
-    / "androidApp/src/main/kotlin/cz/netkit/app/ui/theme/Theme.kt"
-)
+THEME_DIR = Path(__file__).resolve().parent.parent / "androidApp/src/main/kotlin/cz/netkit/app/ui/theme"
+THEME_KT = THEME_DIR / "Theme.kt"
+
+RGBA = tuple[float, float, float, float]
 
 TEXT_MIN = 4.5
 GRAPHIC_MIN = 3.0
@@ -32,10 +36,10 @@ SOFT = {
     "err": "errSoft",
 }
 
-_PALETTE = re.compile(r"val\s+(Dark|Light)NetKitColors\s*=\s*NetKitColors\((.*?)\n\)", re.S)
+_PALETTE = re.compile(r"val\s+(\w*?)(Dark|Light)NetKitColors\s*=\s*NetKitColors\((.*?)\n\)", re.S)
+DEFAULT_SCHEME = "netkit"
+PURE_BLACK: RGBA = (0.0, 0.0, 0.0, 1.0)
 _COLOR_LITERAL = re.compile(r"(\w+)\s*=\s*Color\(0x([0-9A-Fa-f]{8})\)")
-
-RGBA = tuple[float, float, float, float]
 
 
 @dataclass(frozen=True)
@@ -58,9 +62,15 @@ class Check:
         return f"{math.floor(self.ratio * 100) / 100:.2f}"
 
 
+def _scheme_name(prefix: str) -> str:
+    """``Ocean`` → ``ocean``, ``""`` → ``netkit``."""
+    return prefix.lower() or DEFAULT_SCHEME
+
+
 def parse_palettes(source: str) -> dict[str, dict[str, RGBA]]:
+    """Palettes keyed ``<scheme>/<dark|light>``; NetKit must exist and every scheme needs both modes."""
     palettes: dict[str, dict[str, RGBA]] = {}
-    for name, body in _PALETTE.findall(source):
+    for prefix, mode, body in _PALETTE.findall(source):
         colors: dict[str, RGBA] = {}
         for token, argb in _COLOR_LITERAL.findall(body):
             value = int(argb, 16)
@@ -69,10 +79,32 @@ def parse_palettes(source: str) -> dict[str, dict[str, RGBA]]:
             g = (value >> 8) & 0xFF
             b = value & 0xFF
             colors[token] = (r / 255, g / 255, b / 255, a / 255)
-        palettes[name.lower()] = colors
-    if set(palettes) != {"dark", "light"}:
+        key = f"{_scheme_name(prefix)}/{mode.lower()}"
+        if key in palettes:
+            raise ValueError(f"palette {key} is defined twice")
+        palettes[key] = colors
+    if not {"netkit/dark", "netkit/light"} <= set(palettes):
         raise ValueError("Theme.kt must define DarkNetKitColors and LightNetKitColors")
+    for scheme in {key.split("/")[0] for key in palettes}:
+        if not {f"{scheme}/dark", f"{scheme}/light"} <= set(palettes):
+            raise ValueError(f"scheme {scheme} needs both a Dark and a Light palette")
     return palettes
+
+
+def pure_black(palette: dict[str, RGBA]) -> dict[str, RGBA]:
+    """The "Čistě černá" variant of a dark palette (``NetKitColors.pureBlack()`` in ColorSchemes.kt)."""
+    return {**palette, "background": PURE_BLACK, "navBackground": PURE_BLACK}
+
+
+def variants(palettes: dict[str, dict[str, RGBA]]) -> dict[str, dict[str, RGBA]]:
+    """Every palette plus a ``<scheme>/black`` variant of each dark one; NetKit first, then by name."""
+    out: dict[str, dict[str, RGBA]] = {}
+    schemes = sorted({key.split("/")[0] for key in palettes}, key=lambda name: (name != DEFAULT_SCHEME, name))
+    for scheme in schemes:
+        out[f"{scheme}/dark"] = palettes[f"{scheme}/dark"]
+        out[f"{scheme}/black"] = pure_black(palettes[f"{scheme}/dark"])
+        out[f"{scheme}/light"] = palettes[f"{scheme}/light"]
+    return out
 
 
 def composite(fg: RGBA, bg: RGBA) -> RGBA:
@@ -129,8 +161,13 @@ def checks_for(theme: str, t: dict[str, RGBA]) -> list[Check]:
 
 
 def run_checks(source: str) -> list[Check]:
-    palettes = parse_palettes(source)
-    return [c for theme in ("dark", "light") for c in checks_for(theme, palettes[theme])]
+    return [c for theme, palette in variants(parse_palettes(source)).items() for c in checks_for(theme, palette)]
+
+
+def read_sources(path: Path) -> str:
+    """One file, or every ``*.kt`` file of a directory in name order."""
+    files = sorted(path.glob("*.kt")) if path.is_dir() else [path]
+    return "\n".join(file.read_text(encoding="utf-8") for file in files)
 
 
 def format_table(checks: list[Check]) -> str:
@@ -145,9 +182,10 @@ def format_table(checks: list[Check]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="WCAG contrast check of the NetKit colour tokens.")
-    parser.add_argument("theme", nargs="?", type=Path, default=THEME_KT, help="path to Theme.kt")
+    parser.add_argument("theme", nargs="?", type=Path, default=THEME_DIR,
+        help="Kotlin file or directory with the palettes (default: the ui/theme directory)")
     args = parser.parse_args(argv)
-    checks = run_checks(args.theme.read_text(encoding="utf-8"))
+    checks = run_checks(read_sources(args.theme))
     print(format_table(checks))
     failed = [c for c in checks if not c.passed]
     print(f"\n{len(checks) - len(failed)}/{len(checks)} PASS")

@@ -924,6 +924,14 @@ Testovací telefon, dual SIM; data, která detail ukáže (ID buňky, TAC), nika
 - [ ] M53-10 Režim letadlo a hlavní mobilní karta (bez Wi-Fi): detail pod měřidlem i u druhé SIM; v letadle
   se řádek „Detail buňky“ neukáže. Rotace a tmavý režim čitelné, TalkBack přečte „Detail buňky, Sbaleno/Rozbaleno“.
 
+### SINR v detailu buňky (zadání 54)
+
+Testovací telefon, dual SIM. Výsledek zapíše správce pro každou SIM zvlášť, pouze v dB. Ověří se až na vydaném APK 2.1.0 (rozhodnutí správce 2026-12-02), samostatný testovací build se neinstaluje.
+
+- [ ] M54-1 **NOT RUN** — Na LTE postupně vybrat každou SIM pro mobilní data. U téže SIM ve stejnou chvíli porovnat SINR hlavní LTE buňky s dlaždicí SINR v Přehledu. Tolerance ±2 dB.
+- [ ] M54-2 **NOT RUN** — V 5G NSA ověřit SINR hlavní LTE kotvy i sekundární NR nohy, pokud ji modem v detailu ukáže. Zapsat obě hodnoty nebo chybějící nohu.
+- [ ] M54-3 **NOT RUN** — Když modem SINR nehlásí ani v Přehledu, ověřit pomlčku také v detailu téže SIM a zapsat výsledek.
+
 ## 20. LAN rozšíření a SecureOn — fyzický checklist (zadání 39)
 
 Pouze správce na fyzickém telefonu (testovací telefon) ve **vlastní** síti a na vlastních zařízeních.
@@ -1195,6 +1203,44 @@ Správce na testovacím telefonu s vlastní testovací konfigurací:
 - [ ] Zkusit nedostupný dokument a poškozený JSON. U probíhající terminálové relace ověřit blokování potvrzení a zachování relace.
 - [ ] Otočit telefon hned po „Vytvořit zálohu“ (během odvození klíče): výběr souboru se otevře jednou a bez pádu (revize 51, kolo 1).
 
+## 32. Vzhledy aplikace — barevná schémata, Dynamické, Čistě černá (zadání 55 §3, řez S2)
+
+Stav: **NOT RUN** (fyzický telefon testuje správce; emulátor v tomto řezu nebyl k dispozici).
+Statický kontrast všech schémat ověřuje `tools/check_contrast.py`; Dynamické jen tady.
+
+- [ ] Nastavení → Vzhled: výběr ukazuje NetKit, Dynamické, Oceán, Orchidej, Grafit, každé s miniaturou
+  v barvách schématu pro aktuální režim; zvolené má vybraný přepínač, TalkBack čte název, popis a stav.
+- [ ] Klepnutí na schéma přebarví aplikaci hned (bez restartu), včetně spodní navigace, karet, grafů
+  Přehledu a Spektra; barvy kvality signálu (zelená/jantarová/červená) a série grafů (↓ modrá, ↑ fialová
+  čárkovaná) jsou ve všech schématech stejné.
+- [ ] Dynamické (testovací telefon, Android 15): barvy odpovídají tapetě; po změně tapety se aplikace přebarví;
+  text, popisky a štítky jsou čitelné ve světlém i tmavém režimu (vizuálně, kontrast nejde ověřit skriptem).
+- [ ] Čistě černá v tmavém režimu: pozadí obrazovky a spodní navigace černé, karty zůstanou odlišené;
+  ve světlém režimu se nic nezmění a popisek říká „Projeví se jen v tmavém režimu“.
+- [ ] Studený start (aplikaci zavřít z Nedávných): s vynuceným Tmavým na světlém systému (a obráceně)
+  a s Čistě černou nepreblikne startovní okno jinou barvou. Volba Systém pak znovu sleduje přepnutí
+  tmavého režimu v systému (ověřit, že `MODE_NIGHT_AUTO` = podle systému).
+- [ ] Přepnutí motivu v Nastavení: aktivita se znovu vytvoří (změna konfigurace), Nastavení zůstane otevřené.
+- [ ] Terminál SSH zůstává tmavý ve všech schématech.
+- [ ] Záloha konfigurace: export se schématem Oceán + Čistě černá, obnova na jiném schématu → po
+  restartu Oceán + Čistě černá. Obnova zálohy ze 2.0.0 → NetKit, Čistě černá vypnutá.
+- [ ] Widgety (Stav sítě, WoL) se schématem aplikace nemění (styly widgetů řeší řez S1).
+
+## 33. Vlna 6 — funkce S5b: porty, ping mezi záložkami, PTR hopů, SSH algoritmy, stav internetu (2026-12-02)
+
+Pouze správce na fyzickém telefonu ve **vlastní** síti a na vlastních zařízeních. Emulátor: NOT RUN
+(řez S5b emulátor nevlastnil); jednotkové testy logiky viz interní report 66.
+
+| # | Krok | Očekávání | Výsledek |
+|---|---|---|---|
+| V6-01 | Zařízení → detail routeru → Skenovat porty; klepnout na 80/443/8291/22/23 (co je otevřené). | Nabídka: 80/8080 HTTP, 443/8443 HTTPS v prohlížeči, 22 Nový SSH profil, 23 Nová Telnet konzole; u všech TCP ping a Web/TLS. Nic se nespustí bez dalšího klepnutí. | NOT RUN |
+| V6-02 | Z nabídky portu 22 a 23 otevřít formulář; z jiného portu TCP ping a Web/TLS. | SSH/Telnet formulář má host i port (nic se neuložilo ani nepřipojilo); Nástroje mají předvyplněný cíl/port nebo URL `https://host:port/`. | NOT RUN |
+| V6-03 | Spustit Ping na bránu, přepnout na Přehled, SSH a segment Zařízení. | Ping běží; v liště čip „Ping … · ms · ztráta %“; klepnutí vrátí do Nástrojů, Zastavit ukončí. Stejně TCP ping (s `:port`). S volbou „Displej zapnutý během měření“ displej nezhasne ani na jiné záložce (déle než časový limit displeje); bez volby zhasne a ping skončí. | NOT RUN |
+| V6-04 | Při běžícím pingu odejít na plochu (Home) a vrátit se; zvlášť přepnout při běhu Traceroute nebo Portů. | Po Home ping skončil (Zrušeno, čip zmizel); Traceroute/Porty se přepnutím záložky ruší jako dřív. | NOT RUN |
+| V6-05 | Traceroute na veřejný cíl (např. `1.1.1.1`) na Wi-Fi i mobilních datech. | U hopů s PTR záznamem jméno pod adresou; trasa se nezdrží o víc než ≈1,5 s na hop; export obsahuje jména. | NOT RUN |
+| V6-06 | SSH na vlastní testovací server s povolenými jen slabými algoritmy (např. jen `diffie-hellman-group1-sha1` nebo jen `aes128-cbc`). | Banner „není společný algoritmus“ + detail s kategorií (KEX / šifra), Podrobnosti ukážou nabídku serveru a povolené algoritmy NetKitu; Kopírovat dá stejný text. Připojení se neuskuteční. | NOT RUN |
+| V6-07 | Přehled na domácí Wi-Fi, na mobilních datech a na Wi-Fi s captive portálem (hotel / hotspot s přihlášením), pokud je k dispozici. | Štítek „Internet ověřen“ / „Captive portál – vyžaduje přihlášení“ / „Internet bez ověření“ odpovídá stavu systému; diagnostický report má řádek Internet a JSON `network.internet`. | NOT RUN |
+
 ## 2.0.0 — souhrnný fyzický test vydaného APK (D30, 2026-12-02)
 
 2.0.0 vychází bez předchozího fyzického testu (D30). Správce testuje oficiální podepsané APK
@@ -1214,7 +1260,7 @@ záznamu. Podrobné kroky jsou v odkazovaných oddílech; zde jen pořadí a min
 **Nejdřív to, co emulátor neověří (HyperOS, pozadí, hardware)**
 
 - [ ] Zkratky, dlaždice Signál Wi-Fi a WoL widget: §15.
-- [ ] Widget stavu sítě: §21.
+- [ ] Widget stavu sítě: §21; od 2.1.0 widgety, styly a náhledy: §35.
 - [ ] SSH na pozadí, oznámení, odpojení všech relací a SFTP: §23.
 - [ ] Telnet a USB-OTG konzole (vlastní převodník): §25.
 - [ ] Zámek SSH s otiskem a PIN, skupiny profilů: §30.
@@ -1229,7 +1275,197 @@ záznamu. Podrobné kroky jsou v odkazovaných oddílech; zde jen pořadí a min
 - [ ] SSH produktivita (snippety, log, `-L`/`-D`, ProxyJump): §18; terminál xterm-256color: §24.
 - [ ] Systém a nastavení (jazyk, Zpět, displej, mazání historií): §22.
 - [ ] Sdílení výsledků a diagnostický report (veřejné adresy jen s volbou): §28.
+- [ ] Vlna 6 (akce portů, ping mezi záložkami, PTR hopů, detail SSH algoritmů, stav internetu): §33.
 - [ ] TalkBack při měření: §26.
 
 **Zápis.** Ke každému bodu verze, SHA-256 instalovaného APK (z `SHA256SUMS` releasu) a PASS / FAIL;
 FAIL s krokem a snímkem bez identifikátorů sítě (SSID, BSSID, veřejná IP, ID buňky).
+
+## 34. Vlna 6, řez S5a — vzhled: fyzický checklist (2026-12-02)
+
+Kód a kontroly: interní report 66. Emulátor ani telefon agent nepoužil; vše **NOT RUN**.
+Jen vlastní síť a vlastní zařízení. Tmavý i světlý režim, písmo 1,0 a 1,3.
+
+- [ ] **Přehled (V1):** na Wi-Fi i na mobilních datech je hlavní měřidlo první karta pod hlavičkou,
+      karta Připojení až pod ním; uzel Přístupový bod nemá řádek s pásmem a kanálem (jsou jen
+      v podtitulu); uzly pod sebou (IPv6, písmo 1,3) jsou hustší a linka dál spojuje středy ikon.
+- [ ] **Banner (V5):** bez povolení polohy má banner trojúhelník a tlačítko „Povolit polohu“ uvnitř;
+      chybový banner (např. SSH chyba) má kruh s × a „OK“ uvnitř banneru.
+- [ ] **Segment (V6):** v tmavém režimu je vybraná položka segmentu (Zařízení/Nástroje, Spektrum,
+      Rychlost) zřetelně světlejší než stopa; ve světlém beze změny.
+- [ ] **SSH a WoL (V2):** položka má jen Připojit / Probudit a ⋮; menu ⋮ i dlouhý stisk položky
+      nabídnou Upravit, Přidat na plochu, Nahoru, Dolů a oddělené červené Smazat; Nahoru u první a
+      Dolů u poslední je vypnuté; Smazat se ptá. TalkBack na položce nabídne akce v „Akcích“
+      (např. „Upravit profil …“) bez otevření menu.
+- [ ] **Spektrum (V3):** řádky AP mají vlevo stejný tvar značky jako legenda grafu, RSSI v zarovnaném
+      pravém sloupci v barvě kvality s čárkami a chevron, který se při rozbalení otočí.
+- [ ] **Dialogy (V7):** potvrzení LAN, smazání WoL a SSH, export Wi-Fi a zařízení, diagnostický report,
+      sdílení rychlosti, záloha a aktualizace mají stejný podklad, titulek a tlačítka (primární +
+      neutrální).
+- [ ] **Animace a haptika (V8):** položky Přehledu, Zařízení, Nástrojů a WoL se objeví a posunou
+      plynule; s „Odstranit animace“ skočí bez animace. Odpověď probuzeného zařízení, dokončený test
+      rychlosti a ručně spuštěný sken Zařízení dají potvrzující vibraci, selhání odmítavou; přepnutí
+      segmentu jemný tik. S vypnutou „Odezvou při dotyku“ v systému nevibruje nic z toho.
+- [ ] **Typ zařízení (V4):** v Zařízení má tiskárna, televize/Chromecast, NAS, kamera, iPhone a PC
+      odpovídající ikonu; neznámé zařízení obecnou ikonu; brána router a telefon telefon.
+
+## 35. Widgety: styly, Stav sítě, WoL, náhledy (zadání 55, řez S1)
+
+Emulátor (`netkit-api35`, fáze `netstatus-widget`): vykreslení všech velikostí a stavů Stavu sítě,
+galerie 4 stylů × velikostí obou widgetů a obrázky `previewImage` — report 66, snímky
+`artifacts/vlna6/S1/`. Softwarové kreslení na emulátoru neořezává vnitřní rohy (tlačítka a dlaždice
+vypadají hranatě); launcher je zaoblí. Na telefonu (HyperOS, Android 15) vše **NOT RUN**:
+
+**Výběr widgetů**
+
+- [ ] Dlouhý stisk plochy → Widgety → NetKit: oba widgety mají náhled skutečné podoby (ne ikonu
+      aplikace). Zapsat, jestli HyperOS ukazuje generovaný náhled, `previewLayout`, nebo PNG `previewImage`.
+- [ ] Náhledy jsou česky při češtině aplikace; po změně jazyka a dalším startu aplikace se generovaný
+      náhled přegeneruje (systém to smí omezit na ~2× za hodinu).
+
+**Stav sítě**
+
+- [ ] Přidání bez konfigurace (pokud HyperOS nabídne přeskočení) i s konfigurací: výchozí styl Systémový.
+- [ ] Zapnout SSID a veřejnou IP v konfiguraci a Uložit: do pár sekund widget ukáže SSID a IP
+      s poskytovatelem **bez** otevření Přehledu (oprava 2.0.0). Krátký indikátor polohy při Uložit je
+      očekávaný (SSID se čte v popředí).
+- [ ] Velikosti 2×1, 4×1, 2×2, 4×2 (a 4×3, pokud HyperOS dovolí): nic se neořezává uprostřed slova
+      hlavní hodnoty, žádná prázdná polovina; 2×1 ukáže RSSI, kvalitu, SSID a stáří.
+- [ ] Ikona obnovení: krátce bliká průhledná aktivita (bez okna v posledních aplikacích), RSSI a stáří
+      „Obnoveno před 00:0x“. Se zapnutým SSID se objeví indikátor polohy, s vypnutým ne.
+- [ ] Veřejná IP po obnovení se zjišťováním vypnutým v Přehledu: widget ukáže „zjišťování vypnuto“
+      a nic se neodešle; po zapnutí a obnovení IP i poskytovatel.
+- [ ] Mobilní data: vypnout Wi-Fi, otevřít Přehled, odejít — widget ukáže operátora, LTE/5G a RSRP
+      s barvou kvality a řádek RSRQ · SINR.
+- [ ] Zamčená obrazovka (pokud ji HyperOS pro widgety nabízí): bez SSID a IP, „skryto na zamčené obrazovce“.
+- [ ] Odejít z Přehledu do 30 s od otevření a nechat HyperOS aplikaci zmrazit: SSID a IP ve widgetu zůstanou
+      (dříve se ztratily v čekajícím zápisu).
+
+**WoL a styly**
+
+- [ ] WoL 2×1 / 3×1: ikona typu zařízení (např. „NAS“ v názvu → NAS), název, stav; kulaté ⏻ 48 dp
+      jde trefit palcem. 2×2: široké tlačítko „Probudit“. Po klepnutí „Paket odeslán HH:MM“ zeleně.
+- [ ] Každý ze stylů Systémový / Tmavý / Světlý / Průhledný (0 %, 40 %, 100 %) na světlé i tmavé tapetě
+      a v tmavém režimu systému: texty čitelné, stáří (Chronometer) má barvu stylu.
+- [ ] Systémový styl na Android 12+ přebírá barvy tapety (HyperOS může dynamické barvy omezit — zapsat).
+- [ ] Styl se drží per widget (dva widgety Stavu sítě s různým stylem) a po změně v konfiguraci se
+      projeví bez restartu; nový widget začne naposledy uloženým stylem.
+- [ ] TalkBack: widget přečte souhrn (název, signál, kvalita, SSID/IP jen když jsou zobrazené) a tlačítka
+      „Obnovit signál“ / „Probudit“.
+
+## 36. Widgety: WoL – více zařízení, SSH, Rychlost, Dostupnost cílů (zadání 55, řez S4)
+
+Emulátor (`netkit-api35`, fáze `action-widgets`): galerie 4 stylů × velikostí všech čtyř widgetů s kontrolou
+textů, obrázky `previewImage` a kontrola dostupnosti proti vlastní adrese emulátoru (otevřený port, zavřený
+port, `.invalid`) — report 66 (S4), snímky `artifacts/vlna6/S4/`. Cizí intent `speed` s vymyšleným tokenem
+na emulátoru jen otevřel Rychlost. Na telefonu (HyperOS, Android 15) vše **NOT RUN**:
+
+**Výběr widgetů a náhledy**
+
+- [ ] Widgety → NetKit: čtyři nové widgety (WoL – více zařízení, SSH, Rychlost, Dostupnost cílů) mají
+      náhled skutečné podoby, ne ikonu aplikace; zapsat, který mechanismus HyperOS použil.
+
+**WoL – více zařízení**
+
+- [ ] Přidat 4×2, vybrat 3 zařízení: tři řádky, každý ≥ 48 dp, ⏻ jde trefit palcem; pořadí = pořadí výběru.
+- [ ] ⏻ na řádku 1 a hned na řádku 2: oba „Paket odeslán HH:MM“, cíl (vlastní PC/NAS) se probudí; dvojí
+      rychlé klepnutí na stejné ⏻ pošle jen jednu sekvenci.
+- [ ] Zmenšit na 4×1 nebo 2×2 se 4 zařízeními: řádek „+N další v aplikaci“, nic se neořízne.
+- [ ] Smazat jedno zařízení v aplikaci: jeho řádek „Zařízení smazáno“, klepnutí otevře konfiguraci; ostatní
+      řádky dál probouzejí.
+
+**SSH**
+
+- [ ] Vybrat SSH, Telnet a USB profil: ikony a druhy odpovídají; ve widgetu jen názvy (žádný host/uživatel).
+- [ ] Se zapnutým zámkem SSH: klepnutí → NetKit žádá biometrii, po odemknutí potvrzení připojení k danému
+      profilu (u konzole dialog konzole); bez odemknutí se nic nepřipojí.
+- [ ] Přejmenovat profil v aplikaci → widget ukáže nový název; smazat profil → „profil smazán“, klepnutí otevře konfiguraci.
+- [ ] Widget není nabízen pro zamčenou obrazovku.
+
+**Rychlost**
+
+- [ ] Po testu v aplikaci widget ukáže ↓/↑, ping, typ sítě a datum s časem měření; 4×3 i tři starší měření.
+      Druhý test hned po prvním (do minuty) se ve widgetu také projeví.
+- [ ] ▶ Spustit test na Wi-Fi: NetKit se otevře na Rychlosti a test běží s naposledy vybraným serverem.
+- [ ] ▶ na mobilních datech: nejdřív dotaz na odhad dat; Zrušit → test neběží. S M-Lab NDT7 bez předchozího
+      souhlasu: nejdřív upozornění na otevřená data.
+- [ ] Klepnutí na tělo widgetu (ne ▶) jen otevře Rychlost, test se nespustí.
+
+**Dostupnost cílů**
+
+- [ ] Nastavit 4 vlastní cíle (router bez portu, NAS:445, zavřený port, neexistující jméno `x.invalid`) —
+      i z oblíbených Nástrojů. Konfigurace ukazuje upozornění „jen vlastní sítě a zařízení“.
+- [ ] Klepnutí: „Kontroluji…“, do 8 s Dostupné s latencí / Odmítnuto / Chyba DNS; čas kontroly.
+- [ ] Bez sítě (režim letadlo): „Bez sítě“. Na mobilních datech: cíle v LAN „Neodpovídá“.
+- [ ] Zapnout periodickou kontrolu, nechat telefon 1–2 h: čas kontroly se sám posouvá (HyperOS může odkládat
+      — zapsat skutečný interval). Bez volby se čas nemění.
+- [ ] TalkBack u všech čtyř: souhrn obsahu (názvy, stavy, hodnoty) a popisky tlačítek.
+- [ ] Všechny čtyři ve stylech Systémový / Tmavý / Světlý / Průhledný 40 % na světlé i tmavé tapetě: čitelné.
+
+## 37. Widgety Mobilní síť a Veřejná IP (zadání 55, řez S3)
+
+Emulátor: fáze `net-widgets` (stavy a velikosti obou widgetů, galerie stylů, `previewImage`, obnovení mobilní sítě
+bez provozu, obnovení IP s vypnutým zjišťováním) — interní report 66, snímky
+`artifacts/vlna6/S3/`. Na telefonu (HyperOS, Android 15, dvě SIM) vše **NOT RUN**:
+
+**Výběr a přidání**
+
+- [ ] Widgety → NetKit: „Mobilní síť“ a „Veřejná IP“ mají náhled skutečné podoby (zapsat, zda generovaný,
+      `previewLayout`, nebo PNG).
+- [ ] Přidání s konfigurací: sekce Vzhled se živým náhledem; Uložit → widget má hodnoty hned (mobilní signál
+      přečtený v popředí; IP jen se zapnutým zjišťováním v Přehledu).
+
+**Mobilní síť**
+
+- [ ] 2×1, 4×1, 2×2, 4×2, 4×3: hodnota RSRP v barvě kvality + slovo, standard (4G / 4G+ / 5G NSA / 5G SA),
+      operátor, RSRQ a SINR, živé stáří; nic se neořezává uprostřed hodnoty, žádná prázdná plocha.
+- [ ] Dvě SIM s oprávněním k telefonu: od 4×2 obě, datová první a označená „Data“. Bez oprávnění výzva
+      „Druhá SIM: povolte …“; po povolení v Přehledu a obnovení obě.
+- [ ] Ikona obnovení: krátce průhledná aktivita, **žádný** indikátor polohy, stáří se vynuluje.
+- [ ] 4G+ na místě s agregací nosných (porovnat se stavovým řádkem HyperOS); 5G NSA/SA podle sítě.
+- [ ] Režim letadlo → obnovit: „Režim letadlo“. Bez SIM (vyjmout/vypnout eSIM): „Bez SIM karty“.
+- [ ] 3G/2G (pokud je k dispozici): jednotka RSCP / RSSI, ne RSRP.
+
+**Veřejná IP**
+
+- [ ] 4×1: IPv4 v monospace, „AS… · poskytovatel · zjištěno před …“, kopírovat a obnovit (48dp cíle).
+- [ ] Klepnutí obnoví (stáří se vynuluje); Kopírovat vloží IPv4 do schránky (potvrzení systému / toast).
+- [ ] 4×2/4×3: i IPv6 (při IPv6 konektivitě) a typ sítě; po přepnutí Wi-Fi ↔ mobilní data a obnovení jiná IP.
+- [ ] Vypnout „Zjišťovat veřejnou IP“ v Přehledu: widget hned ukáže „Zjišťování vypnuto“,
+      klepnutí otevře Přehled, nic se neodešle; po zapnutí se IP objeví s prvním výsledkem Přehledu.
+- [ ] Bez připojení obnovit: starší adresa zůstane se svým stářím, na 4×3 „Obnovení HH:MM se nezdařilo“.
+- [ ] Zamčená obrazovka (pokud ji HyperOS nabízí): „Skryto na zamčené obrazovce“, žádná adresa.
+
+**Styly a TalkBack**
+
+- [ ] Systémový / Tmavý / Světlý / Průhledný (0, 40, 100 %) na světlé i tmavé tapetě: čitelné, stáří v barvě stylu.
+- [ ] TalkBack: souhrn (operátor, standard, hodnota, kvalita; resp. adresy a poskytovatel), tlačítka „Obnovit
+      mobilní signál“, „Zjistit veřejnou IP znovu“, „Kopírovat IP adresu“.
+
+## 2.1.0 — souhrnný fyzický test vydaného APK (D30, D33, 2026-12-03)
+
+2.1.0 vychází bez předchozího fyzického testu (D30, D33). Správce testuje oficiální podepsané APK
+z GitHub Releases na testovacím telefonu, jen ve vlastní síti a na vlastních zařízeních. Nález řeší
+opravná verze 2.1.x. Emulátorové a automatické výsledky jsou v interním záznamu. Podrobné kroky jsou
+v odkazovaných oddílech; zde jen pořadí a minimum. Vše **NOT RUN**.
+
+**Instalace a vydání**
+
+- [ ] Na telefonu s 2.0.0: startovní dialog nabídne 2.1.0 s českou i anglickou poznámkou;
+      APK nainstalovat přes 2.0.0 (stejný podpisový certifikát), data a widgety na ploše zůstanou.
+- [ ] O aplikaci ukazuje verzi 2.1.0 (20100).
+
+**Widgety (nejdřív, emulátor je neověří na HyperOS)**
+
+- [ ] Výběr widgetů ukazuje náhled každého widgetu (ne ikonu aplikace); stávající widgety Stav sítě
+      a Probudit se po aktualizaci překreslí novým vzhledem.
+- [ ] Základ, styly, Stav sítě se SSID a veřejnou IP, WoL: §35.
+- [ ] WoL – více zařízení, SSH, Rychlost, Dostupnost cílů: §36.
+- [ ] Mobilní síť a Veřejná IP: §37.
+
+**Aplikace**
+
+- [ ] Barevná schémata, Dynamické, Čistě černá, studený start bez problikání: §32.
+- [ ] Akce portů, ping mezi záložkami, PTR hopů, detail chyby SSH algoritmů, stav internetu: §33.
+- [ ] Přehled, menu položek SSH a WoL, Spektrum, bannery, dialogy, haptika a animace: §34.
+- [ ] SINR v detailu buňky u obou SIM: M54-1 až M54-3 (oddíl detailu mobilní buňky).

@@ -196,7 +196,7 @@ private fun SftpRow(entry: SftpEntry, enabled: Boolean, onOpen: () -> Unit, onDo
 private fun NameDialog(request: NameRequest, onCancel: () -> Unit, onConfirm: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(request.entry?.name.orEmpty()) }
     val valid = isValidSftpName(name) && name != request.entry?.name
-    NetKitAlert(onDismiss = onCancel, title = stringResource(if (request.entry == null) R.string.sftp_new_folder else R.string.sftp_rename),
+    NetKitDialog(onDismiss = onCancel, title = stringResource(if (request.entry == null) R.string.sftp_new_folder else R.string.sftp_rename),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 OutlinedTextField(name, { name = it.take(SFTP_MAX_NAME) }, label = { Text(stringResource(R.string.sftp_name)) }, singleLine = true,

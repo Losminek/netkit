@@ -599,3 +599,19 @@ Při spojení 802.11be na Androidu 14 a vyšším zobrazí Přehled kartu **Wi-F
   resolveru/hostitel Soukromého DNS), uzly karty cesty (veřejná IP, kanál, IP telefonu). Zpětná
   vazba: haptika, na API < 33 toast (od 33 systémové potvrzení), citlivé hodnoty skryté.
 - Kód: `shared/.../report/`, `androidApp/.../overview/DiagnosticReport*.kt`, `androidApp/.../ui/ShareActions.kt`.
+
+## Stav internetu v Přehledu (vlna 6 B6, 2026-12-02)
+
+- Karta „Připojení“ má pod cestou štítek podle výchozí sítě: **Internet ověřen** (`NET_CAPABILITY_VALIDATED`),
+  **Captive portál – vyžaduje přihlášení** (`NET_CAPABILITY_CAPTIVE_PORTAL`, má přednost) nebo **Internet bez
+  ověření** (ani jedno; také krátce po připojení, než systém kontrolu dokončí, nebo když síť kontrolu
+  systému blokuje). Bez výchozí sítě se štítek nezobrazuje.
+- Jde jen o čtení příznaků z `NetworkCapabilities` v `ActiveNetworkMonitor`; NetKit žádnou vlastní
+  kontrolu konektivity neposílá (kontrolu dělá systém Android sám, nezávisle na aplikaci).
+- Diagnostický report: v sekci Síť řádek „Internet“, v JSON `network.internet` =
+  `validated` / `captive_portal` / `not_validated` (null = neznámé). `version` zůstává 1 (pole přibylo,
+  starší čtenáři ho mohou ignorovat).
+- Kód: `shared/.../net/InternetValidation.kt`, `overview/OverviewCards.kt` (`InternetValidationTag`).
+  Test: `DiagnosticReportTest.internetValidationIsReportedWhenKnown`. Emulátor/telefon: NOT RUN
+  (fyzický checklist `docs/testovani.md`, včetně hotelové/captive Wi-Fi).
+

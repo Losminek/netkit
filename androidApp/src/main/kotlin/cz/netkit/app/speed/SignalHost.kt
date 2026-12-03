@@ -3,6 +3,7 @@ package cz.netkit.app.speed
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,8 +28,13 @@ import cz.netkit.app.wifi.live.WifiLiveViewModel
 fun SignalHost(live: WifiLiveViewModel, speed: SpeedTestViewModel, modifier: Modifier = Modifier,
     updateCard: (@Composable () -> Unit)? = null, onOpenAbout: (() -> Unit)? = null, onOpenSettings: (() -> Unit)? = null,
     cellDetail: CellDetailViewModel? = null,
-    onRdap: ((String) -> Unit)? = null) {
+    onRdap: ((String) -> Unit)? = null, speedSegmentRequest: Long? = null, onSpeedSegmentShown: () -> Unit = {}) {
     var segment by rememberSaveable { mutableIntStateOf(0) }
+    // Zadání 55 S4: the Speed widget opens the Rychlost segment. The request is consumed at once (revize S4), so a
+    // SignalHost composed again later (back to the tab) keeps the user's own segment choice.
+    LaunchedEffect(speedSegmentRequest) {
+        if (speedSegmentRequest != null) { segment = 1; onSpeedSegmentShown() }
+    }
     Column(modifier) {
         SegmentedTabs(
             listOf(stringResource(R.string.wifi_signal_segment_live), stringResource(R.string.speed_segment_speed)),

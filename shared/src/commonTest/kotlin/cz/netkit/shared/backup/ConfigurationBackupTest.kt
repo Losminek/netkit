@@ -170,4 +170,41 @@ class ConfigurationBackupTest {
         assertFails { encodeBackup(file.copy(forwards = listOf(ForwardSettings("unknown", emptyList(), null)))) }
         assertFails { encodeBackup(file.copy(servers = servers.copy(iperfPort = 65536))) }
     }
+
+    @Test fun colourSchemeAndPureBlackRoundTripAndOlderBackupsRestoreDefaults() {
+        val styled = BackupSettings(ThemeMode.DARK, AppLanguage.EN, false, AppColorScheme.OCEAN, pureBlack = true)
+        val bytes = encodeBackup(file.copy(settings = styled))
+        val text = bytes.decodeToString()
+        assertTrue("\"colorScheme\":\"OCEAN\"" in text && "\"pureBlack\":true" in text, text.takeLast(200))
+        assertEquals(styled, decodeBackup(bytes).file.settings)
+        // A 2.0 backup has neither field: the restore brings NetKit and Čistě černá off.
+        val legacy = text.replace(",\"colorScheme\":\"OCEAN\",\"pureBlack\":true", "")
+        assertFalse("colorScheme" in legacy)
+        val restored = decodeBackup(legacy.encodeToByteArray()).file.settings
+        assertEquals(BackupSettings(ThemeMode.DARK, AppLanguage.EN, false), restored)
+        assertEquals(AppColorScheme.NETKIT, restored.colorScheme)
+        assertFalse(restored.pureBlack)
+        // An unknown future scheme is a foreign file, not a silent default.
+        assertFails { decodeBackup(text.replace("\"OCEAN\"", "\"SEPIA\"").encodeToByteArray()) }
+    }
+
+    @Test fun settingsMappingKeepsEveryBackedUpField() {
+        val stored = AppSettings(theme = ThemeMode.LIGHT, keepScreenOn = false, colorScheme = AppColorScheme.GRAPHITE, pureBlack = true)
+        val backup = stored.toBackup(AppLanguage.CS)
+        assertEquals(BackupSettings(ThemeMode.LIGHT, AppLanguage.CS, false, AppColorScheme.GRAPHITE, true), backup)
+        assertEquals(stored, AppSettings().restoredFrom(backup))
+        assertFalse(settingsFileChanges(backup, backup.copy(language = AppLanguage.EN)))
+        for (changed in listOf(backup.copy(theme = ThemeMode.DARK), backup.copy(keepScreenOn = true),
+            backup.copy(colorScheme = AppColorScheme.ORCHID), backup.copy(pureBlack = false)))
+            assertTrue(settingsFileChanges(backup, changed), changed.toString())
+    }
+
+    @Test fun settingsSectionRestoresTheColourScheme() {
+        val styled = file.copy(settings = settings.copy(colorScheme = AppColorScheme.ORCHID, pureBlack = true))
+        val restored = planRestore(empty, decodeBackup(encodeBackup(styled)), setOf(BackupSection.SETTINGS)) { "id" }
+        assertEquals(AppColorScheme.ORCHID, restored.state.settings.colorScheme)
+        assertTrue(restored.state.settings.pureBlack)
+        val untouched = planRestore(empty, decodeBackup(encodeBackup(styled)), setOf(BackupSection.TOOLS)) { "id" }
+        assertEquals(empty.settings, untouched.state.settings)
+    }
 }

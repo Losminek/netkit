@@ -120,7 +120,7 @@ internal fun SnippetManager(state: SshUiState, viewModel: SshViewModel, onClose:
         if (editing?.id == snippet.id) reset()
     } }
     secretWarning?.let { snippet ->
-        NetKitAlert(onDismiss = { secretWarning = null }, title = stringResource(R.string.ssh_snippet_secret_title),
+        NetKitDialog(onDismiss = { secretWarning = null }, title = stringResource(R.string.ssh_snippet_secret_title),
             text = { Box(Modifier.testTag("ssh_snippet_secret_warning")) { StatusBanner(stringResource(R.string.ssh_snippet_secret_warning), StatusKind.WARNING) } },
             confirm = { PrimaryButton(stringResource(R.string.ssh_snippet_save_anyway), small = true, modifier = Modifier.testTag("ssh_snippet_save_anyway"),
                 onClick = { viewModel.saveSnippet(snippet) { reset() }; secretWarning = null }) },

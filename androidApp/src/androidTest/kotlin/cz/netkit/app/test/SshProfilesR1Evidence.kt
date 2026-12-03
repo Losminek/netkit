@@ -99,9 +99,12 @@ suspend fun sshProfilesR1Evidence(test: Instrumentation, app: M1TestApplication,
                 node.getChild(it)?.let { child -> hasDescription(child, description) } == true
             }
         // Compose exposes the description below the tagged clickable wrapper in the unmerged tree.
+        // Vlna 6 (V2): the named actions are items of the row's ⋮ menu.
+        ui.clickTag("ssh_more_fixture")
         check(hasDescription(ui.await { it.viewIdResourceName == "ssh_edit_fixture" }, app.getString(R.string.ssh_edit_profile, "Fixture")))
         check(hasDescription(ui.await { it.viewIdResourceName == "ssh_delete_fixture" }, app.getString(R.string.ssh_delete_profile_action, "Fixture")))
         screenshot("ssh-r1-profile-actions.png")
+        ui.dismissMenu()
         marker("SSH_R1:P3_7_NAMED_ACTIONS:PASS")
         test.runOnMainSync { model.connect(keyProfile) }
         ui.clickTag("ssh_missing_key_edit")

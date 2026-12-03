@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cz.netkit.app.R
 import cz.netkit.app.ui.Eyebrow
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.Spacing
@@ -54,7 +55,7 @@ internal fun ProfileImportDialog(pending: PendingSshProfileImport, state: SshUiS
     // A changed snippet sends a different command under a familiar name: explicit acknowledgement.
     var snippetsAcknowledged by rememberSaveable(plan) { mutableStateOf(false) }
     val profileNames = state.data.profiles.associate { it.id to it.name } + plan.newProfiles.associate { it.after.id to it.after.name }
-    NetKitAlert(
+    NetKitDialog(
         onDismiss = { if (!state.profileImportBusy) onCancel() },
         title = stringResource(R.string.ssh_import_title),
         text = {

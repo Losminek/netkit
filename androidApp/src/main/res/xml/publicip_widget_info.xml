@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Veřejná IP widget (zadání 55, S3): no periodic updates (updatePeriodMillis 0, no WorkManager); a lookup runs only
+     after a tap and only with "look up the public IP" on in the app. Five responsive layouts (2×1, 4×1, 2×2, 4×2, 4×3).
+     keyguard: a lock-screen host gets "skryto na zamčené obrazovce", never the address or the provider. Picker preview:
+     generated (API 35+), previewLayout (API 31+), previewImage (all). Documentation addresses only in previews. -->
+<!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="cz.netkit.app.widget.NetWidgetConfigActivity"
+    android:description="@string/ipwidget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_preview_publicip"
+    android:previewImage="@drawable/widget_preview_publicip"
+    android:minWidth="250dp"
+    android:minHeight="60dp"
+    android:minResizeWidth="100dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    tools:ignore="UnusedAttribute" />

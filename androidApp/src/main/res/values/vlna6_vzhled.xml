@@ -1,0 +1,8 @@
+<resources>
+    <!-- Vlna 6, S5a (V2): menu položky seznamu SSH a WoL. -->
+    <string name="item_more_actions">Další akce</string>
+    <string name="wol_edit_device">Upravit zařízení %1$s</string>
+    <string name="wol_delete_device">Smazat zařízení %1$s</string>
+    <string name="wol_move_device_up">Posunout zařízení %1$s nahoru</string>
+    <string name="wol_move_device_down">Posunout zařízení %1$s dolů</string>
+</resources>

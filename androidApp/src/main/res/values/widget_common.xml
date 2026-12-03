@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 55: common widget base (styles, error state). -->
+    <string name="widget_style_title">Vzhled widgetu</string>
+    <string name="widget_style_system">Systémový</string>
+    <string name="widget_style_system_detail">Barvy z tapety (Material You), kde je launcher podporuje</string>
+    <string name="widget_style_dark">Tmavý NetKit</string>
+    <string name="widget_style_light">Světlý</string>
+    <string name="widget_style_glass">Průhledný</string>
+    <string name="widget_style_glass_detail">Sklo přes tapetu, krytí nastavíte níže</string>
+    <string name="widget_style_opacity">Krytí pozadí: %1$d %%</string>
+    <string name="widget_style_preview">Náhled</string>
+    <string name="widget_error">Widget teď nejde zobrazit. Klepněte a otevřete NetKit.</string>
+</resources>

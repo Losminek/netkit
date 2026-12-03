@@ -25,7 +25,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Outcome of one `requestCellInfoUpdate` of one SIM. */
 internal sealed interface CellInfoResult {
-    data class Cells(val readings: List<CellInfoReading>) : CellInfoResult
+    data class Cells(
+        val readings: List<CellInfoReading>,
+        val signalReadings: List<CellStrengthReading> = emptyList(),
+    ) : CellInfoResult
     /** Modem error, timeout, binder failure or a missing telephony feature. */
     data object Failed : CellInfoResult
     /** ACCESS_FINE_LOCATION or READ_PHONE_STATE is missing (or was revoked meanwhile). */
@@ -60,7 +63,16 @@ internal class CellInfoReader(context: Context) {
         } catch (_: RuntimeException) {
             return CellInfoResult.Failed
         }
-        return withTimeoutOrNull(timeoutMs) { request(tm) } ?: CellInfoResult.Failed
+        val result = withTimeoutOrNull(timeoutMs) { request(tm) } ?: CellInfoResult.Failed
+        if (result !is CellInfoResult.Cells || result.readings.isEmpty()) return result
+        // The cached signal is optional. A binder failure (including SecurityException) must
+        // preserve the successful CellInfo response for this SIM.
+        val signalReadings = try {
+            tm.signalStrength?.cellSignalStrengths.orEmpty().mapNotNull { it.toReading() }
+        } catch (_: RuntimeException) {
+            emptyList()
+        }
+        return result.copy(signalReadings = signalReadings)
     }
 
     @SuppressLint("MissingPermission") // checked by cellDetailPermissionsGranted; SecurityException is mapped

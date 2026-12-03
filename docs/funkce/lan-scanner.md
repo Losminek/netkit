@@ -132,9 +132,9 @@ uvádí report 06, historický procesový ping z reportu 04 nový socket neově�
 |---|---|
 | ICMP datagram socket může OEM/VPN odmítnout | Ping a discovery bez fallbacku na proces či jinou síť; viditelná hláška, discovery pokračuje přes TCP. Raw socket s CAP_NET_RAW se nepoužívá. |
 | MAC/ARP sousedů nelze na běžném Androidu spolehlivě číst | Discovery na ARP nestojí a nenabízí MAC ani výrobce jiných hostů. |
-| Traceroute závisí na textu ICMP Time Exceeded | Neúplná trasa má výslovnou hlášku. RTT je nyní dostupné pro dosažený cílový host z echo odpovědi; RTT mezilehlých hopů se zatím nepočítá. |
+| Traceroute závisí na textu ICMP Time Exceeded | Neúplná trasa má výslovnou hlášku. RTT dosaženého cíle je z echo odpovědi. RTT mezilehlého hopu se počítá **přímým ICMP echem** na adresu hopu (3 vzorky, limit min(timeout, 1000 ms) na vzorek, zobrazí se minimum se štítkem „echo“), ne z doby sondy s TTL; hop, který na echo neodpoví, RTT nemá. Od vlny 6 má hop i PTR jméno (§10). |
 | Starší NSD API nemá současně požadované síťové omezení a rušení překladu | API 34+ používá discovery na konkrétním `Network` a zrušitelné `ServiceInfoCallback`; API 29–33 bez náhradního hledání na všech transportech. |
-| Změna Wi-Fi nebo odchod do pozadí | Práce se zruší; sockety/procesy/NSD callbacky se uklízejí. Žádná služba na pozadí. |
+| Změna Wi-Fi nebo odchod do pozadí | Práce se zruší; sockety/procesy/NSD callbacky se uklízejí. Žádná služba na pozadí. Přepnutí záložky nebo segmentu v aplikaci ruší vše kromě běžícího Pingu a TCP pingu (vlna 6, §10). |
 
 NSD API ověřeno v oficiální dokumentaci dne 2026-10-25:
 [discovery na konkrétním Network](https://developer.android.com/reference/android/net/nsd/NsdManager#discoverServices(java.lang.String,int,android.net.Network,java.util.concurrent.Executor,android.net.nsd.NsdManager.DiscoveryListener))
@@ -610,3 +610,50 @@ Kód: `shared/.../lan/LanDeviceExport.kt`, `androidApp/.../lan/DevicesExport.kt`
   prefix), příznaky **lokální** (U/L bit) a **multicast** (I/G bit), počet výskytů. Lokálně
   spravovaná a skupinová adresa výrobce nemá. Vše offline; tabulku lze exportovat stávajícím
   LAN exportem (sloupec detail: `locally-administered`, `multicast`, `count=N`).
+
+## 10. Vlna 6: akce portů, ping na pozadí záložek, PTR hopů (2026-12-02)
+
+### Akce u otevřených portů (F1)
+
+- V detailu zařízení je každá buňka otevřeného portu tlačítko; klepnutí otevře nabídku akcí. Výběr
+  akcí je čistá funkce `portActions(port)` v `shared/lan/PortActions.kt` (test `PortActionsTest`):
+  - 80, 8080 → **Otevřít v prohlížeči (HTTP)**; 443, 8443 → **Otevřít v prohlížeči (HTTPS)**.
+    Otevírá systémový prohlížeč (`ACTION_VIEW`, `CATEGORY_BROWSABLE`) stejně jako odkaz UPnP; požadavek
+    dělá prohlížeč, ne NetKit.
+  - 22 → **Nový SSH profil** (formulář s předvyplněným hostem a portem, nic se nepřipojuje);
+    23 → **Nová Telnet konzole** (formulář konzole s hostem a portem; varování o nešifrovaném Telnetu
+    platí beze změny).
+  - u každého portu **TCP ping v Nástrojích** (host + port, běh spouští uživatel) a **Web/TLS
+    v Nástrojích** (URL `http://host[:port]/` pro 80/8080, jinak `https://host[:port]/`; IPv6 v hranatých
+    závorkách, výchozí port schématu se vynechá — `portUrl`).
+- Přechod do Nástrojů zruší případný běh nástroje stejně jako „Traceroute“ z detailu.
+
+### Ping a TCP ping přežijí přepnutí záložky (F4)
+
+- Přepnutí spodní záložky nebo segmentu Zařízení/Nástroje dřív rušilo každý běh Nástrojů. Nově
+  `LanViewModel.cancelForNavigation()` nechá běžet **jen Ping a TCP ping** (`lanRunSurvivesNavigation`
+  v `shared/lan/LanRunPolicy.kt`); MTU sweep, traceroute, sken portů, discovery, DNS a diagnostika se
+  ruší jako dřív.
+- Dokud ping běží mimo Nástroje, horní lišta ukazuje čip „Ping 10.0.0.1 · 2,0 ms · ztráta 0 %“
+  (TCP ping s `:port`). Klepnutí vrátí do Nástrojů, **Zastavit** běh ukončí. Ztráta se počítá ze všech
+  odeslaných pokusů běhu, RTT je poslední vzorek (pomlčka = poslední pokus bez odpovědi).
+- Volba „Displej zapnutý během měření“ platí i mimo Nástroje: pokračující ping drží displej z `MainActivity`
+  (`KeepScreenOn`, počítaní držitelé na jednom `View`, takže se s držením `LanScreen` neruší).
+- `Activity.onStop` dál volá `cancelActive()`: po odchodu z aplikace nic neběží (D29). Změna sítě
+  běh ruší jako dřív.
+
+### PTR jména hopů traceroute (F6)
+
+- Pro každý hop s adresou se reverzní dotaz (`LanBackend.reverse`: IPv4 IN/PTR na témže `Network`
+  jako trasa, limit **1,5 s**, stejná pravidla jako u DNS nástroje — nikdy pro 0/8, 127/8 a 224/3)
+  spustí **souběžně s echo vzorky**. Hopy se zaznamenávají postupně, takže běží nejvýš jeden PTR dotaz.
+- Jméno (jen platné LDH) se zobrazí pod adresou hopu a jde do exportu (pole `name`). Selhání, NXDOMAIN
+  nebo vypršení = bez jména; trasa nečeká déle než 1,5 s navíc na hop.
+- PTR dotazy veřejných adres hopů dostane resolver sítě (viz `docs/public/data-toky.md`).
+
+| Ověření | Stav |
+|---|---|
+| `portActions`, `portUrl` | `PortActionsTest` (commonTest) |
+| `lanRunSurvivesNavigation`, čip (cíl, port, RTT, ztráta) | `LanRunPolicyTest` (commonTest) |
+| PTR hopů, nabídka portů, čip v liště, předvyplnění SSH/Telnet/Nástrojů | NOT RUN v emulátoru (řez emulátor nevlastnil); fyzický checklist `docs/testovani.md` |
+

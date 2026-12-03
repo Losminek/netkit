@@ -77,6 +77,8 @@ data class CellSignal(
  * One active subscription. [elapsedMs] is `SystemClock.elapsedRealtime()` of the last signal
  * report (or of the registration when no report has arrived yet).
  * [roaming] is null when the SIM is not in service or service state is unknown.
+ * [carrierAggregation]: LTE carrier aggregation or LTE Advanced Pro reported by the display info / network
+ * type (shown as "4G+" by the mobile widget, zadání 55); false when unknown.
  */
 data class CellularSim(
     val slotIndex: Int,
@@ -87,7 +89,15 @@ data class CellularSim(
     val signal: CellSignal?,
     val roaming: Boolean?,
     val elapsedMs: Long,
+    val carrierAggregation: Boolean = false,
+    /** `TelephonyDisplayInfo` has arrived for this SIM (override 4G+ / 5G NSA known, not only the measured RAT). */
+    val displayInfo: Boolean = false,
 )
+
+/** LTE carrier aggregation ("4G+"): the hidden LTE_CA network type or the LTE_CA / LTE Advanced Pro display override. */
+fun lteCarrierAggregation(dataNetworkType: Int?, overrideNetworkType: Int?): Boolean =
+    dataNetworkType == CellNetworkType.LTE_CA || overrideNetworkType == CellOverrideType.LTE_CA ||
+        overrideNetworkType == CellOverrideType.LTE_ADVANCED_PRO
 
 /**
  * Snapshot for the mobile card. Without [phoneStatePermission] only the data SIM is listed.
@@ -193,6 +203,17 @@ fun selectCellSignal(readings: List<CellStrengthReading>): CellSignal? {
 /** True when the report carries an NR reading with at least one valid value (NSA hint for LTE). */
 fun hasNrSignal(readings: List<CellStrengthReading>): Boolean =
     readings.any { it is CellStrengthReading.Nr && cellSignalOf(it) != null }
+
+/** What the primary value ([primaryDbm]) of a standard measures; the label next to its dBm. */
+enum class CellSignalMetric { RSRP, RSCP, RSSI }
+
+/** LTE/NR: RSRP, 3G (UMTS/TD-SCDMA): RSCP, 2G: RSSI; unknown standard: null (plain "dBm", no claim). */
+fun cellPrimaryMetric(rat: CellRat): CellSignalMetric? = when (rat) {
+    CellRat.LTE, CellRat.NR_NSA, CellRat.NR_SA -> CellSignalMetric.RSRP
+    CellRat.UMTS -> CellSignalMetric.RSCP
+    CellRat.GSM -> CellSignalMetric.RSSI
+    CellRat.UNKNOWN -> null
+}
 
 /** dBm shown in the gauge: RSRP for LTE/NR, RSCP/RSSI for 3G/2G. */
 fun primaryDbm(signal: CellSignal?): Int? = when (signal?.source) {

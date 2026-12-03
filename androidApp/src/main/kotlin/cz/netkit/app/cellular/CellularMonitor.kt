@@ -32,6 +32,7 @@ import cz.netkit.shared.cellular.CellularSim
 import cz.netkit.shared.cellular.CellularState
 import cz.netkit.shared.cellular.cellOperatorName
 import cz.netkit.shared.cellular.hasNrSignal
+import cz.netkit.shared.cellular.lteCarrierAggregation
 import cz.netkit.shared.cellular.selectCellSignal
 import cz.netkit.shared.cellular.simRat
 import java.util.concurrent.Executor
@@ -120,6 +121,7 @@ private class SimHolder(
     var readings: List<CellStrengthReading> = emptyList()
     var overrideNetworkType: Int? = null
     var displayNetworkType: Int? = null
+    var displayInfoSeen = false
     var dataNetworkType: Int? = null
     var networkOperatorName: String? = null
     var serviceStateAlpha: String? = null
@@ -245,6 +247,7 @@ private class Session(
         if (stopped) return
         holder.overrideNetworkType = info.overrideNetworkType
         holder.displayNetworkType = info.networkType
+        holder.displayInfoSeen = true
         refreshSlowFields(holder)
         publish()
     }
@@ -271,6 +274,8 @@ private class Session(
                 signal = signal,
                 roaming = h.roaming,
                 elapsedMs = h.elapsedMs,
+                carrierAggregation = lteCarrierAggregation(networkType, h.overrideNetworkType),
+                displayInfo = h.displayInfoSeen,
             )
         }.sortedWith(compareBy({ if (it.slotIndex < 0) Int.MAX_VALUE else it.slotIndex }, { it.subscriptionId }))
         emit(

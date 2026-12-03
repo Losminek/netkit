@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,12 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
+import cz.netkit.app.ui.NetKitDialog
+import cz.netkit.app.ui.NeutralButton
+import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
@@ -84,11 +82,10 @@ internal fun rememberDevicesExportLauncher(onResult: (Uri?) -> Unit): (LanExport
 internal fun DevicesExportDialog(onDismiss: () -> Unit, onExport: (LanExport) -> Unit) {
     val colors = NetKitTheme.colors
     var format by rememberSaveable { mutableStateOf(LanExport.CSV) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        modifier = Modifier.testTag("devices_export_dialog").semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        title = { Text(stringResource(R.string.devices_export_title), style = NetKitType.panelTitle, color = colors.text) },
+    NetKitDialog(
+        onDismiss = onDismiss,
+        modifier = Modifier.testTag("devices_export_dialog"),
+        title = stringResource(R.string.devices_export_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 StatusBanner(stringResource(R.string.devices_export_warning), StatusKind.WARNING)
@@ -104,11 +101,10 @@ internal fun DevicesExportDialog(onDismiss: () -> Unit, onExport: (LanExport) ->
                 }
             }
         },
-        confirmButton = {
-            TextButton({ onExport(format); onDismiss() }, Modifier.testTag("devices_export_confirm")) {
-                Text(stringResource(R.string.devices_export_confirm), color = colors.accent)
-            }
+        confirm = {
+            PrimaryButton(stringResource(R.string.devices_export_confirm), { onExport(format); onDismiss() },
+                Modifier.testTag("devices_export_confirm"), small = true)
         },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.devices_export_cancel), color = colors.muted) } },
+        dismiss = { NeutralButton(stringResource(R.string.devices_export_cancel), onDismiss, small = true) },
     )
 }

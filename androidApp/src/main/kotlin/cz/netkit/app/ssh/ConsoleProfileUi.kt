@@ -31,7 +31,7 @@ internal fun ConsoleForm(initial: ConsoleProfile, busy: Boolean, save: (ConsoleP
     fun preset(s: SerialSettings) { number = s.baud.toString(); draft = draft.copy(serial = s) }
     val profile = if (draft.kind == ConsoleKind.TELNET) draft.copy(port = number.toIntOrNull() ?: 0)
         else draft.copy(serial = serial.copy(baud = number.toIntOrNull() ?: 0))
-    NetKitAlert(onDismiss = close, title = consoleType(draft.kind), confirm = {
+    NetKitDialog(onDismiss = close, title = consoleType(draft.kind), confirm = {
         PrimaryButton(stringResource(R.string.ssh_save), onClick = { save(profile.copy(group = profile.group?.trim())) }, enabled = profile.valid() && !busy)
     }, dismiss = { NeutralButton(stringResource(R.string.ssh_cancel), onClick = close) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
@@ -105,7 +105,7 @@ internal fun ConsoleConnect(profile: ConsoleProfile, viewModel: SshViewModel, re
         catch (_: Exception) { ports = emptyList(); selected = null; enumerationFailed = true }
         finally { loading = false }
     }
-    NetKitAlert(onDismiss = close, title = profile.name, confirm = {
+    NetKitDialog(onDismiss = close, title = profile.name, confirm = {
         PrimaryButton(stringResource(R.string.ssh_connect), enabled = profile.kind == ConsoleKind.TELNET || (!loading && selected != null),
             onClick = { viewModel.connectConsole(profile, selected, warningAccepted = true, remember = rememberWarning, replacement = replacement); close() })
     }, dismiss = { NeutralButton(stringResource(R.string.ssh_cancel), onClick = close) }, text = {

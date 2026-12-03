@@ -33,6 +33,20 @@ class SshRevisionTest {
         for (kind in listOf(SshFailure.IMPORT_RSA_SMALL, SshFailure.IMPORT_DSA, SshFailure.IMPORT_PASSPHRASE, SshFailure.IMPORT_FORMAT))
             assertEquals(kind, classifySshFailure(SshImportException(kind)))
     }
+    @Test fun algorithmMismatchUsesOnlyJschGettersAndIsSanitized() {
+        val error = com.jcraft.jsch.algoNegoFailureForTest(1, SshAlgorithms.hostKeys.joinToString(","), "ssh-rsa,ssh-dss,\u001b[31mevil")
+        val wrapped = JSchException("wrapper", error)
+        assertEquals(SshFailure.ALGORITHMS, classifySshFailure(wrapped))
+        val mismatch = assertNotNull(sshAlgorithmMismatchOf(wrapped))
+        assertEquals(SshAlgorithmCategory.HOST_KEY, mismatch.category)
+        assertEquals(listOf("ssh-rsa", "ssh-dss"), mismatch.serverOffer)
+        assertEquals(1, mismatch.serverOmitted)
+        assertEquals(SshAlgorithms.hostKeys, mismatch.permitted)
+        val cipher = assertNotNull(sshAlgorithmMismatchOf(com.jcraft.jsch.algoNegoFailureForTest(3, "aes256-ctr", "3des-cbc")))
+        assertEquals(SshAlgorithmCategory.CIPHER, cipher.category)
+        assertEquals(SshAlgorithmDirection.SERVER_TO_CLIENT, cipher.direction)
+        assertNull(sshAlgorithmMismatchOf(JSchException("Algorithm negotiation fail")))
+    }
     @Test fun corruptMetadataIsArchivedVerbatimAndValidMetadataIsNotReset() = runTest {
         val directory = Files.createTempDirectory("netkit-ssh-test").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

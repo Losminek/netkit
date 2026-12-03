@@ -87,20 +87,110 @@
             </intent-filter>
         </activity>
         <!-- Network status widget (zadání 37). Not exported, like the WoL widget receiver: AppWidget broadcasts come
-             from the system. Refresh runs only through the non-exported NetStatusRefreshReceiver below. -->
+             from the system. Refresh runs only through the non-exported NetStatusRefreshActivity below. -->
         <receiver android:name=".netstatus.NetStatusWidgetReceiver" android:exported="false" android:label="@string/netstatus_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/netstatus_widget_info" />
         </receiver>
-        <!-- Refresh icon of the status widget: explicit broadcast from the widget's own PendingIntent (data URI with
-             the app widget ID only). Reads radio values without location and without traffic. Not exported, no filter. -->
-        <receiver android:name=".netstatus.NetStatusRefreshReceiver" android:exported="false" />
+        <!-- Refresh icon of the status widget (zadání 55): a transparent activity started directly by the widget's own
+             PendingIntent (data URI with the app widget ID only, no trampoline). Briefly in the foreground it reads the
+             radio values and, only with the options on, the SSID and the public IP; then it finishes. Not exported,
+             no filter, no history, not in recents. -->
+        <activity android:name=".netstatus.NetStatusRefreshActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true"
+            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" />
         <!-- Options (SSID, public IP; both off by default); started by the launcher via APPWIDGET_CONFIGURE,
              rejects app widget IDs of other providers. -->
         <activity android:name=".netstatus.NetStatusWidgetConfigActivity" android:exported="true"
             android:excludeFromRecents="true" android:label="@string/netstatus_config_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- Zadání 55, S3: Mobilní síť and Veřejná IP widgets. Receivers not exported (AppWidget broadcasts come from the
+             system); taps only through the non-exported NetWidgetActionActivity below. -->
+        <receiver android:name=".cellular.widget.CellWidgetReceiver" android:exported="false" android:label="@string/cellwidget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/cell_widget_info" />
+        </receiver>
+        <receiver android:name=".publicip.widget.PublicIpWidgetReceiver" android:exported="false" android:label="@string/ipwidget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/publicip_widget_info" />
+        </receiver>
+        <!-- Refresh (both) and copy (Veřejná IP) taps: transparent, started directly by the widget's own PendingIntent
+             (data URI netkit-widget://<kind>/<action>/<app widget ID> only, no trampoline); rejects IDs of other providers.
+             Not exported, no filter, no history, not in recents. -->
+        <activity android:name=".widget.NetWidgetActionActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true"
+            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" />
+        <!-- Style of both widgets; started by the launcher via APPWIDGET_CONFIGURE, rejects app widget IDs of other providers. -->
+        <activity android:name=".widget.NetWidgetConfigActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/widget_style_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- Zadání 55 S4: action widgets. Receivers get the AppWidget broadcasts from the system only (not exported, like the
+             WoL and status widgets); their actions run only through the app's own explicit, non-exported components below,
+             started by PendingIntents of the widgets. Configuration activities are exported only for APPWIDGET_CONFIGURE and
+             reject app widget IDs of other providers (docs/bezpecnost.md § Akční widgety). -->
+        <receiver android:name=".wol.widget.WolMultiWidgetReceiver" android:exported="false" android:label="@string/wol_multi_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wol_multi_widget_info" />
+        </receiver>
+        <receiver android:name=".wol.widget.WolMultiWakeReceiver" android:exported="false" />
+        <activity android:name=".wol.widget.WolMultiWidgetConfigActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/wol_multi_widget_config_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".ssh.widget.SshWidgetReceiver" android:exported="false" android:label="@string/ssh_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ssh_widget_info" />
+        </receiver>
+        <activity android:name=".ssh.widget.SshWidgetConfigActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/ssh_widget_config_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".speed.widget.SpeedWidgetReceiver" android:exported="false" android:label="@string/speed_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/speed_widget_info" />
+        </receiver>
+        <!-- "Spustit test": started directly by the Speed widget's PendingIntent (data URI with the widget ID); issues a
+             one-time token for MainActivity. Not exported, no filter, no UI, no history. -->
+        <activity android:name=".speed.widget.SpeedWidgetLaunchActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true"
+            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" />
+        <activity android:name=".speed.widget.SpeedWidgetConfigActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/speed_widget_config_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".lan.widget.ReachWidgetReceiver" android:exported="false" android:label="@string/reach_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/reach_widget_info" />
+        </receiver>
+        <receiver android:name=".lan.widget.ReachWidgetRefreshReceiver" android:exported="false" />
+        <activity android:name=".lan.widget.ReachWidgetConfigActivity" android:exported="true"
+            android:excludeFromRecents="true" android:label="@string/reach_widget_config_title">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>

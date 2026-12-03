@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Target reachability (zadání 55 S4): updatePeriodMillis 30 min applies to every instance of the provider (D33 §6); provideGlance probes only instances that opted in to the periodic check, otherwise only after a tap. -->
+<!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="cz.netkit.app.lan.widget.ReachWidgetConfigActivity"
+    android:description="@string/reach_widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_preview_reach"
+    android:previewImage="@drawable/widget_preview_reach"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable"
+    tools:ignore="UnusedAttribute" />

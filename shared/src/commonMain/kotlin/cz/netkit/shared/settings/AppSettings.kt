@@ -21,18 +21,42 @@ fun ThemeMode.isDark(systemDark: Boolean): Boolean = when (this) {
 }
 
 /**
+ * App colour scheme (zadání 55 §3, D33). [NETKIT] is the default "Čistý UniFi" palette; [DYNAMIC]
+ * takes the surfaces and the accent from the wallpaper (Material You, Android 12+); the others are
+ * hand-made palettes. Every scheme keeps the NetKit semantic colours (signal quality, chart series,
+ * states), so a colour means the same thing in all of them (docs/design.md §2).
+ * The names are the stored values: never rename an entry.
+ */
+@Serializable
+enum class AppColorScheme { NETKIT, DYNAMIC, OCEAN, ORCHID, GRAPHITE }
+
+/**
+ * The scheme actually drawn: a stored [AppColorScheme.DYNAMIC] (for example restored from a backup
+ * made on a newer phone) falls back to [AppColorScheme.NETKIT] where the platform has no dynamic colours.
+ */
+fun AppColorScheme.effective(dynamicSupported: Boolean): AppColorScheme =
+    if (this == AppColorScheme.DYNAMIC && !dynamicSupported) AppColorScheme.NETKIT else this
+
+/** "Čistě černá" (AMOLED) only changes the dark palette; in the light one the setting waits. */
+fun pureBlackActive(setting: Boolean, dark: Boolean): Boolean = setting && dark
+
+/**
  * App settings kept in the app-private settings file (Android: DataStore `datastore/settings.json`).
  * The language is not here: on Android 13+ the system stores the per-app language itself.
  *
  * @property keepScreenOn keep the display on while a measurement runs (walk log, speed test,
  *   iperf3, ping, connected SSH terminal in the foreground). Default on: without it the display
  *   turns off, the app stops and the running measurement ends (no background work, D29).
+ * @property colorScheme colour scheme (zadání 55 §3); a file written before 2.1.0 has none = [AppColorScheme.NETKIT].
+ * @property pureBlack black screen background in the dark theme ("Čistě černá", AMOLED); default off.
  */
 @Serializable
 data class AppSettings(
     val schema: Int = APP_SETTINGS_SCHEMA,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val keepScreenOn: Boolean = true,
+    val colorScheme: AppColorScheme = AppColorScheme.NETKIT,
+    val pureBlack: Boolean = false,
 )
 
 const val APP_SETTINGS_SCHEMA = 1

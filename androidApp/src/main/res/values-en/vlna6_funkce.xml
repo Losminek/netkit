@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wave 6 F5: SSH algorithm negotiation failure detail -->
+    <string name="ssh_algo_title">SSH algorithm negotiation failed</string>
+    <string name="ssh_algo_cat_kex">Key exchange (KEX)</string>
+    <string name="ssh_algo_cat_host_key">Server host key</string>
+    <string name="ssh_algo_cat_cipher">Cipher</string>
+    <string name="ssh_algo_cat_mac">Integrity (MAC)</string>
+    <string name="ssh_algo_cat_compression">Compression</string>
+    <string name="ssh_algo_cat_other">Other algorithm list</string>
+    <string name="ssh_algo_dir_c2s">client → server</string>
+    <string name="ssh_algo_dir_s2c">server → client</string>
+    <string name="ssh_algo_server">Server offers</string>
+    <string name="ssh_algo_permitted">NetKit permits</string>
+    <string name="ssh_algo_none">(none)</string>
+    <plurals name="ssh_algo_omitted">
+        <item quantity="one">%d invalid or excess server entry omitted</item>
+        <item quantity="other">%d invalid or excess server entries omitted</item>
+    </plurals>
+    <string name="ssh_algo_policy">NetKit does not weaken its algorithm policy. Enable one of the algorithms NetKit supports on the server.</string>
+    <string name="ssh_algo_show">Details</string>
+    <string name="ssh_algo_hide">Hide</string>
+    <string name="ssh_algo_copy">Copy</string>
+    <!-- Wave 6 F1: open port actions in the device detail -->
+    <string name="lan_port_actions">Port actions</string>
+    <string name="lan_port_open_http">Open in browser (HTTP)</string>
+    <string name="lan_port_open_https">Open in browser (HTTPS)</string>
+    <string name="lan_port_ssh">New SSH profile</string>
+    <string name="lan_port_telnet">New Telnet console</string>
+    <string name="lan_port_tcp_ping">TCP ping in Tools</string>
+    <string name="lan_port_web_tls">Web/TLS in Tools</string>
+    <!-- Wave 6 F4: chip of a running ping in the top bar -->
+    <string name="lan_run_chip_loss">loss %1$d%%</string>
+    <string name="lan_run_chip_open">Back to Tools</string>
+    <!-- Wave 6 B6: internet state from the system -->
+    <string name="internet_validated_tag">Internet validated</string>
+    <string name="internet_captive_portal_tag">Captive portal – sign-in required</string>
+    <string name="internet_not_validated_tag">Internet not validated</string>
+    <string name="report_label_internet">Internet</string>
+    <string name="internet_validated">validated by the system</string>
+    <string name="internet_captive_portal">captive portal (sign-in required)</string>
+    <string name="internet_not_validated">not validated</string>
+</resources>

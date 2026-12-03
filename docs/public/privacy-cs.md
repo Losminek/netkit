@@ -59,11 +59,31 @@ exportech a v místním snímku pro widget stavu sítě. NetKit čte počítadla
 bajtů pro graf provozu, nikoli obsah cizích paketů.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
 
-Widget stavu sítě zobrazuje na ploše poslední údaje o signálu a lince, odezvu brány
-a poslední měření rychlosti. Název Wi-Fi a veřejnou IP do snímku uloží jen po zapnutí
-příslušné volby. Na zamčené obrazovce je skryje. Obnovení widgetu přečte rádiové
-údaje telefonu bez síťového dotazu. WoL widget a připnuté zkratky ukazují vámi zvolené
+Widget stavu sítě zobrazuje na ploše poslední údaje o signálu a lince, odezvu brány,
+poslední měření rychlosti a bez Wi-Fi operátora, typ a sílu signálu mobilní sítě.
+Název Wi-Fi a veřejnou IP s poskytovatelem do snímku uloží jen po zapnutí příslušné
+volby. Na zamčené obrazovce je skryje. Obnovení widgetu přečte rádiové údaje telefonu
+bez síťového dotazu. Jen když máte zapnutou volbu veřejné IP i zjišťování veřejné IP
+v Přehledu, klepnutí na obnovení nebo uložení nastavení widgetu zjistí veřejnou IP
+stejně jako Přehled; se zapnutou volbou názvu Wi-Fi ho aplikace v tu chvíli přečte,
+což systém zaznamená jako přístup k poloze. Náhledy ve výběru widgetů obsahují jen
+vzorová data. WoL widget a připnuté zkratky ukazují vámi zvolené
 názvy zařízení či profilů lidem, kteří vidí plochu. Dlaždice signálu jen otevře Přehled.
+Widget Mobilní síť ukazuje operátora, typ sítě a sílu signálu obou SIM z Přehledu nebo
+po klepnutí na obnovení (telefon přečte signál bez polohy a bez síťového dotazu); ukládá
+jen tyto hodnoty, nikdy identifikátor buňky ani čísla SIM. Widget Veřejná IP ukazuje
+veřejnou IPv4/IPv6 a poskytovatele, které zjistil Přehled nebo klepnutí na widget, a to
+jen se zapnutým zjišťováním veřejné IP; vypnutí zjišťování jeho kopii smaže. Na zamčené
+obrazovce adresu ani poskytovatele neukazuje. Tlačítko kopírování vloží adresu do schránky.
+[D15](data-toky.md#d15), [D26](data-toky.md#d26)
+
+Widgety WoL – více zařízení, SSH, Rychlost a Dostupnost cílů ukazují na ploše vámi zvolené názvy
+zařízení, profilů a cílů a poslední výsledky. SSH widget neukládá adresu, uživatele ani klíč a připojení
+vždy potvrzujete v aplikaci (včetně zámku SSH). Tlačítko testu rychlosti otevře aplikaci a spustí test
+se stejnými dotazy a souhlasy jako v aplikaci. Widget Dostupnost cílů po klepnutí, a pokud to zapnete
+i přibližně každých 30 minut, pošle zvoleným cílům ping nebo TCP spojení a přeloží jejich jména přes
+DNS aktivní sítě. Kontrolujte jen vlastní sítě a zařízení.
+[D32](data-toky.md#d32)
 
 ## 3. Diagnostika sítě, Wake-on-LAN a SSH
 
@@ -168,7 +188,7 @@ Dotaz obsahuje veřejnou IP v obráceném zápisu a následně číslo autonomn�
 (ASN). Tyto údaje tedy získává resolver aktivní sítě a služba Team Cymru.
 Přehled uchovává výsledek v paměti, cache je čerstvá 10 minut. Volba
 „Zjišťovat veřejnou IP“ v menu karty Připojení funkci vypne, zruší probíhající
-dotazy, vymaže výsledek z paměti a smaže případnou kopii veřejné IP pro widget.
+dotazy, vymaže výsledek z paměti a smaže případné kopie veřejné IP pro widgety.
 Nevymaže záznamy u příjemců.
 [D15](data-toky.md#d15)
 

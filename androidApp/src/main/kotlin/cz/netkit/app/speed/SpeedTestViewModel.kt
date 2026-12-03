@@ -285,6 +285,17 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun start() = start(confirmedMetered = null)
 
+    /**
+     * "Spustit test" of the Speed widget (zadání 55 S4), after MainActivity verified the one-time token: the same path
+     * as the button once the store is read, so the NDT7 notice and the data confirmation on a metered network apply.
+     */
+    fun startFromWidget() {
+        viewModelScope.launch {
+            _state.first { it.loaded }
+            start()
+        }
+    }
+
     private fun start(confirmedMetered: Network?) {
         val current = _state.value
         // Before the store is read the consent and custom server are unknown.
@@ -360,6 +371,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         return try {
             data = store.update(transform)
             _state.update { it.copy(storeCorrupt = false).withStore(data) }
+            cz.netkit.app.speed.widget.SpeedWidgets.refresh(getApplication())
             true
         } catch (cancel: CancellationException) {
             throw cancel
@@ -382,6 +394,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 data = store.update(transform)
                 _state.update { it.copy(storeCorrupt = false).withStore(data) }
+                cz.netkit.app.speed.widget.SpeedWidgets.refresh(getApplication())
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {

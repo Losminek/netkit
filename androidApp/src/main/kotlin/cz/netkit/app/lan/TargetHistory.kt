@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -30,10 +29,10 @@ import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
 import cz.netkit.app.ui.Eyebrow
 import cz.netkit.app.ui.NetKitIcons
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.Spacing
-import cz.netkit.app.ui.theme.NetKitShape
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.shared.lan.TARGET_LABEL_LIMIT
@@ -117,10 +116,8 @@ private fun TargetText(title: String, subtitle: String?) {
 private fun FavoriteDialog(target: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     val colors = NetKitTheme.colors
     var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = colors.surface, shape = NetKitShape.card,
-        titleContentColor = colors.text, textContentColor = colors.text,
-        modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        title = { Text(stringResource(R.string.tools48_star_title), style = NetKitType.panelTitle) },
+    NetKitDialog(onDismiss = onDismiss,
+        title = stringResource(R.string.tools48_star_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 Text(target, style = NetKitType.addressFor(NetKitType.value), color = colors.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -128,7 +125,7 @@ private fun FavoriteDialog(target: String, onDismiss: () -> Unit, onSave: (Strin
                 Text(stringResource(R.string.tools48_local_only), style = NetKitType.label, color = colors.muted)
             }
         },
-        confirmButton = { PrimaryButton(stringResource(R.string.tools48_star_save), { onSave(name) }, Modifier.testTag("target_favorite_save"), small = true) },
-        dismissButton = { NeutralButton(stringResource(R.string.lan_cancel), onDismiss, small = true) },
+        confirm = { PrimaryButton(stringResource(R.string.tools48_star_save), { onSave(name) }, Modifier.testTag("target_favorite_save"), small = true) },
+        dismiss = { NeutralButton(stringResource(R.string.lan_cancel), onDismiss, small = true) },
     )
 }

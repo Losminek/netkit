@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- = LightNetKitColors.warn (Theme.kt): static previewLayout of the Mobilní síť widget (zadání 55, S3). -->
+    <color name="widget_warn">#FF975F00</color>
+</resources>

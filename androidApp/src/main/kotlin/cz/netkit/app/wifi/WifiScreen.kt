@@ -45,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -156,6 +158,8 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
     val drawn = selection?.drawn.orEmpty()
     val palette = wifiChartPalette(NetKitTheme.colors)
     val seriesByKey = remember(drawn, palette) { drawn.mapIndexed { index, trace -> trace.key to Color(palette.series[index]) }.toMap() }
+    // Vlna 6 (V3): the row shows the same marker shape as the legend, so it needs the trace index too.
+    val markerByKey = remember(drawn) { drawn.mapIndexed { index, trace -> trace.key to index }.toMap() }
     val datasetAge = wifiDatasetAge(state.lastUpdatedElapsedMs, elapsedNow)
     fun openSettings(action: String, appPage: Boolean = false) {
         settingsFailure = runCatching {
@@ -247,7 +251,8 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
                 viewModel::excludeConnectedSsid, viewModel::markOwnAccessPoint, viewModel::selectNetwork,
                 NetworkListOptions(pins, ::togglePin, grouped, { grouped = it }, entries, expandedGroups.toSet(),
                     { key -> expandedGroups = if (key in expandedGroups) expandedGroups - key else expandedGroups + key },
-                    onExport = { viewModel.dismissExportNotice(); exportOpen = true }, exportEnabled = state.accessPoints.isNotEmpty()))
+                    onExport = { viewModel.dismissExportNotice(); exportOpen = true }, exportEnabled = state.accessPoints.isNotEmpty()),
+                markerByKey = markerByKey)
         } else {
             item {
                 Box(gap) {
@@ -429,13 +434,55 @@ private fun scanNotice(state: WifiAnalyzerState, age: WifiDatasetAge): Pair<Int,
 }
 
 /** RSSI ink as in the prototype list: strong ok, usable text, weak muted. */
-@Composable private fun rssiInk(rssiDbm: Int): Color = with(NetKitTheme.colors) {
-    when {
-        rssiDbm > -60 -> ok
-        rssiDbm > -72 -> text
-        else -> muted
+/**
+ * Vlna 6 (V3): RSSI in a fixed right column of the AP and ESS rows, so the values line up: the number
+ * in the quality colour of the Přehled gauge (ok / accent / warn / err, docs/design.md §5) and four
+ * signal bars under it (filled by quality), so the quality does not rest on colour alone.
+ */
+@Composable internal fun RssiColumn(rssiDbm: Int, modifier: Modifier = Modifier) {
+    val colors = NetKitTheme.colors
+    val quality = signalQuality(rssiDbm)
+    val ink = when (quality) {
+        SignalQuality.EXCELLENT -> colors.ok
+        SignalQuality.GOOD -> colors.accent
+        SignalQuality.FAIR -> colors.warn
+        SignalQuality.POOR -> colors.err
+        SignalQuality.UNKNOWN -> colors.muted
+    }
+    Column(modifier.widthIn(min = RSSI_COLUMN_MIN), horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(rssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = ink, maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
+                style = NetKitType.unit, color = colors.muted, maxLines = 1, softWrap = false)
+        }
+        SignalBars(signalBarCount(quality), ink, colors.surface3)
     }
 }
+
+/** Filled bars (of 4) per quality, as the quality labels of the gauge; UNKNOWN shows none. */
+internal fun signalBarCount(quality: SignalQuality): Int = when (quality) {
+    SignalQuality.EXCELLENT -> 4
+    SignalQuality.GOOD -> 3
+    SignalQuality.FAIR -> 2
+    SignalQuality.POOR -> 1
+    SignalQuality.UNKNOWN -> 0
+}
+
+@Composable private fun SignalBars(filled: Int, ink: Color, track: Color) {
+    Canvas(Modifier.size(width = 18.dp, height = 10.dp)) {
+        val bar = 3.dp.toPx()
+        val gap = (size.width - bar * 4) / 3
+        for (i in 0 until 4) {
+            val h = size.height * (i + 1) / 4f
+            drawRoundRect(if (i < filled) ink else track, Offset(i * (bar + gap), size.height - h), Size(bar, h),
+                CornerRadius(1.dp.toPx()))
+        }
+    }
+}
+
+/** Minimum width of the RSSI column; it grows with a large font instead of clipping "−100 dBm". */
+private val RSSI_COLUMN_MIN = 64.dp
 
 @Composable private fun sortedByLabel(sort: WifiSort) = stringResource(when (sort) {
     WifiSort.SIGNAL -> R.string.wifi_spectrum_sorted_signal
@@ -454,6 +501,7 @@ internal fun LazyListScope.networksCard(
     elapsedNow: Long, sort: WifiSort, onSort: (WifiSort) -> Unit, query: String, onQuery: (String) -> Unit,
     onExcludeSsid: (Boolean) -> Unit, onOwn: (String, Boolean) -> Unit, onSelect: (String) -> Unit,
     options: NetworkListOptions = NetworkListOptions(),
+    markerByKey: Map<String, Int> = emptyMap(),
 ) {
     val rows = networkRows(visible, options)
     item(key = "networks_header") {
@@ -479,7 +527,7 @@ internal fun LazyListScope.networksCard(
                     AccessPointRow(point, seriesByKey[accessPointKey(point)], showDivider = index > 0, state = state,
                         history = history, elapsedNow = elapsedNow, onOwn = { onOwn(point.bssid, it) },
                         onSelect = { onSelect(point.bssid) }, pinned = isPinned(options.pins, point),
-                        onPin = { options.onPin(point) }, indented = row.inGroup)
+                        onPin = { options.onPin(point) }, indented = row.inGroup, markerIndex = markerByKey[accessPointKey(point)])
                 }
             }
         }
@@ -515,11 +563,7 @@ internal fun LazyListScope.networksCard(
             }
             Text(subtitle, style = NetKitType.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(group.strongestRssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = rssiInk(group.strongestRssiDbm))
-            Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
-                style = NetKitType.unit, color = colors.muted)
-        }
+        RssiColumn(group.strongestRssiDbm)
     }
 }
 
@@ -604,7 +648,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable internal fun AccessPointRow(ap: AccessPoint, series: Color?, showDivider: Boolean, state: WifiAnalyzerState,
     history: List<SignalSample>, elapsedNow: Long, onOwn: (Boolean) -> Unit, onSelect: () -> Unit,
-    pinned: Boolean = false, onPin: (() -> Unit)? = null, indented: Boolean = false) {
+    pinned: Boolean = false, onPin: (() -> Unit)? = null, indented: Boolean = false, markerIndex: Int? = null) {
     val colors = NetKitTheme.colors
     val divider = colors.divider
     var localExpanded by rememberSaveable { mutableStateOf(false) }
@@ -616,6 +660,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
         shortSecurityLabel(ap.security),
     ).joinToString(" · ")
     val pinnable = selectable && onPin != null
+    val chevron by animateFloatAsState(if (expanded) 90f else 0f, rememberNetKitTween(MotionToken.FAST), label = "ap-chevron")
     Column(Modifier.fillMaxWidth()
         .then(if (showDivider) Modifier.drawBehind { drawLine(divider, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) } else Modifier)
         .padding(start = if (indented) 26.dp else 0.dp)
@@ -628,7 +673,11 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
             }
             .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-            Box(Modifier.size(width = 10.dp, height = 34.dp).clip(RoundedCornerShape(4.dp)).background(series ?: colors.surface3))
+            // Vlna 6 (V3): the legend marker (shape + colour) instead of a coloured strip; a neutral dot off the chart.
+            Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+                if (series != null && markerIndex != null) MarkerGlyph(markerIndex, series)
+                else Box(Modifier.size(6.dp).clip(CircleShape).background(series ?: colors.surface3))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -639,11 +688,6 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (ap.isCurrent) Tag(stringResource(R.string.wifi_spectrum_connected), Tone.ACCENT, dot = true)
                         if (pinned) Tag(stringResource(R.string.wifi_pinned_tag), modifier = Modifier.testTag("wifi_ap_pinned"))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(ap.rssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = rssiInk(ap.rssiDbm))
-                            Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
-                                style = NetKitType.unit, color = colors.muted)
-                        }
                     }
                 }
                 ap.vendor?.let { vendor ->
@@ -652,6 +696,8 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                 }
                 if (subtitle.isNotEmpty()) Text(subtitle, style = NetKitType.label, color = colors.muted)
             }
+            RssiColumn(ap.rssiDbm)
+            Icon(NetKitIcons.ChevronRight, null, Modifier.size(16.dp).rotate(chevron), tint = colors.dim)
         }
         if (expanded) AccessPointDetails(ap, state, history.takeIf { normalizeBssid(ap.bssid) == state.historyBssid }.orEmpty(),
             elapsedNow, onOwn, pinned, onPin.takeIf { pinnable })
@@ -670,7 +716,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
     }
     val load = listOfNotNull(ap.stationCount?.let { stringResource(R.string.wifi_spectrum_stations, it) },
         ap.channelUtilizationPercent?.let { stringResource(R.string.wifi_spectrum_utilization, it) }).joinToString(" · ")
-    Column(Modifier.fillMaxWidth().padding(start = 22.dp, bottom = Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, bottom = Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
         KeyValueRows(listOfNotNull(
             KeyValue(stringResource(R.string.wifi_bssid_label), ap.bssid.ifBlank { unknown }, monospace = true),
             KeyValue(stringResource(R.string.wifi_label_frequency), stringResource(R.string.wifi_width_mhz, ap.frequencyMhz)),

@@ -5,7 +5,9 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import cz.netkit.shared.net.InternetValidation
 import cz.netkit.shared.net.NetKind
+import cz.netkit.shared.net.internetValidation
 import java.net.Inet4Address
 import java.net.Inet6Address
 import kotlinx.coroutines.channels.awaitClose
@@ -36,6 +38,8 @@ internal data class ActiveNetworkInfo(
     val mtu: Int = 0,
     val dhcpServer: String? = null,
     val gateway: String? = null,
+    /** Vlna 6 B6: `NET_CAPABILITY_VALIDATED` / `NET_CAPABILITY_CAPTIVE_PORTAL` of this network (read only, no own probe). */
+    val validation: InternetValidation = InternetValidation.NOT_VALIDATED,
 )
 
 /**
@@ -130,5 +134,9 @@ internal fun activeNetworkInfo(network: Network, capabilities: NetworkCapabiliti
         gateway = links.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
             ?.gateway?.hostAddress,
         dhcpServer = if (Build.VERSION.SDK_INT >= 30) links.dhcpServerAddress?.hostAddress else null,
+        validation = internetValidation(
+            validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            captivePortal = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+        ),
     )
 }

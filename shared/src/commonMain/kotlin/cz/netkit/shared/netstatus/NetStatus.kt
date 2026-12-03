@@ -1,5 +1,6 @@
 package cz.netkit.shared.netstatus
 
+import cz.netkit.shared.cellular.CellRat
 import cz.netkit.shared.publicip.IpFamily
 import cz.netkit.shared.publicip.classifyPublicAddress
 import cz.netkit.shared.wifi.validRssiDbm
@@ -32,6 +33,9 @@ const val NET_STATUS_SAME_MEASUREMENT_MS = 60_000L
 /** Longest SSID kept (an SSID has at most 32 bytes; UTF-8 text is at most that many characters). */
 const val NET_STATUS_SSID_MAX = 32
 private const val PUBLIC_IP_MAX = 45
+/** Longest provider (AS name) and operator name kept for the widget; longer values are shortened by the caller. */
+const val NET_STATUS_PROVIDER_MAX = 64
+const val NET_STATUS_OPERATOR_MAX = 40
 
 /** Where the radio values of [NetStatusRadio] come from. */
 @Serializable
@@ -69,9 +73,20 @@ data class NetStatusGateway(val atMs: Long, val latencyMs: Double)
 @Serializable
 data class NetStatusSpeed(val atMs: Long, val downloadMbps: Double? = null, val uploadMbps: Double? = null, val pingMs: Double? = null)
 
-/** A text value with its measurement time (SSID, public IP). */
+/**
+ * A text value with its measurement time (SSID, public IP). [detail] is the provider (AS name) of a public IP
+ * (zadání 55); an SSID never has one.
+ */
 @Serializable
-data class NetStatusLabel(val atMs: Long, val value: String)
+data class NetStatusLabel(val atMs: Long, val value: String, val detail: String? = null)
+
+/**
+ * Mobile data of the data SIM from Přehled (zadání 55, D33 §5): shown by the widget when there is no Wi-Fi.
+ * [rat] is a [CellRat] name; [dbm] the primary value (RSRP for LTE/NR, RSSI/RSCP for 2G/3G).
+ */
+@Serializable
+data class NetStatusCell(val atMs: Long, val operator: String? = null, val rat: String = "UNKNOWN", val dbm: Int? = null,
+                         val rsrqDb: Int? = null, val sinrDb: Int? = null)
 
 /** Widget options (configuration activity); both default off. They apply to every status widget. */
 @Serializable
@@ -88,6 +103,8 @@ data class NetStatusData(
     val speed: NetStatusSpeed? = null,
     val ssid: NetStatusLabel? = null,
     val publicIp: NetStatusLabel? = null,
+    /** Zadání 55: mobile data of the data SIM (Přehled); optional, older files have none. */
+    val cell: NetStatusCell? = null,
 )
 
 /**
@@ -117,6 +134,7 @@ data class NetStatusPatch(
     val speed: NetStatusSpeed? = null,
     val ssid: NetStatusSsidReport? = null,
     val publicIp: NetStatusLabel? = null,
+    val cell: NetStatusCell? = null,
 )
 
 private inline fun <T : Any> newest(old: T?, new: T?, at: (T) -> Long): T? = when {
@@ -150,6 +168,7 @@ fun NetStatusData.applied(patch: NetStatusPatch, privacy: NetStatusPrivacy, nowM
         speed = newest(trusted(speed) { it.atMs }, trusted(patch.speed?.takeIf(::validSpeed)) { it.atMs }) { it.atMs },
         ssid = ssidNext,
         publicIp = newest(trusted(publicIp) { it.atMs }, trusted(patch.publicIp?.takeIf(::validPublicIp)) { it.atMs }) { it.atMs },
+        cell = newest(trusted(cell) { it.atMs }, trusted(patch.cell?.takeIf(::validCell)) { it.atMs }) { it.atMs },
     ).sanitized(privacy)
 }
 
@@ -177,10 +196,22 @@ internal fun validGateway(g: NetStatusGateway) = okTime(g.atMs) && g.latencyMs.i
 internal fun validSpeed(s: NetStatusSpeed) = okTime(s.atMs) && okRate(s.downloadMbps) && okRate(s.uploadMbps) && okMs(s.pingMs) &&
     (s.downloadMbps != null || s.uploadMbps != null)
 internal fun validSsid(l: NetStatusLabel) = okTime(l.atMs) && l.value.isNotBlank() && l.value.length <= NET_STATUS_SSID_MAX &&
-    l.value.none { it.isISOControl() }
-/** A public address as the lookup classified it (numeric, global); never a host name. */
+    l.value.none { it.isISOControl() } && l.detail == null
+private fun okText(value: String?, max: Int) = value == null || (value.isNotBlank() && value.length <= max && value.none { it.isISOControl() })
+/**
+ * The public IP part as every writer stores it (Přehled, refresh activity, configuration save): the provider
+ * trimmed and cut to [NET_STATUS_PROVIDER_MAX], blank = none. The lookup's provider may be longer (up to 80), and
+ * [validPublicIp] would otherwise drop the whole part, address included.
+ */
+fun netStatusPublicIp(atMs: Long, address: String, provider: String?): NetStatusLabel =
+    NetStatusLabel(atMs, address, provider?.trim()?.take(NET_STATUS_PROVIDER_MAX)?.trim()?.takeIf { it.isNotEmpty() })
+
+/** A public address as the lookup classified it (numeric, global); never a host name. Provider: a short AS name. */
 internal fun validPublicIp(l: NetStatusLabel) = okTime(l.atMs) && l.value.length <= PUBLIC_IP_MAX &&
-    IpFamily.entries.any { classifyPublicAddress(l.value, it).address != null }
+    IpFamily.entries.any { classifyPublicAddress(l.value, it).address != null } && okText(l.detail, NET_STATUS_PROVIDER_MAX)
+internal fun validCell(c: NetStatusCell) = okTime(c.atMs) && okText(c.operator, NET_STATUS_OPERATOR_MAX) &&
+    CellRat.entries.any { it.name == c.rat } && (c.dbm == null || c.dbm in -160..-20) &&
+    (c.rsrqDb == null || c.rsrqDb in -45..20) && (c.sinrDb == null || c.sinrDb in -30..50)
 
 class NetStatusCorrupt(message: String) : Exception(message)
 
@@ -195,6 +226,7 @@ object NetStatusCodec {
             radio = data.radio?.takeIf(::validRadio), width = data.width?.takeIf(::validWidth),
             gateway = data.gateway?.takeIf(::validGateway), speed = data.speed?.takeIf(::validSpeed),
             ssid = data.ssid?.takeIf(::validSsid), publicIp = data.publicIp?.takeIf(::validPublicIp),
+            cell = data.cell?.takeIf(::validCell),
         )
         val text = json.encodeToString(NetStatusData.serializer(), clean)
         require(text.length <= NET_STATUS_MAX_BYTES) { "net status too large" }
@@ -210,7 +242,8 @@ object NetStatusCodec {
             val data = json.decodeFromString(NetStatusData.serializer(), text)
             val valid = data.radio?.let(::validRadio) != false && data.width?.let(::validWidth) != false &&
                 data.gateway?.let(::validGateway) != false && data.speed?.let(::validSpeed) != false &&
-                data.ssid?.let(::validSsid) != false && data.publicIp?.let(::validPublicIp) != false
+                data.ssid?.let(::validSsid) != false && data.publicIp?.let(::validPublicIp) != false &&
+                data.cell?.let(::validCell) != false
             if (!valid) throw NetStatusCorrupt("values")
             return data
         } catch (_: SerializationException) {

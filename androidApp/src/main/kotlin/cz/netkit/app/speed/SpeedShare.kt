@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +27,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
 import cz.netkit.app.overview.reportLabels
 import cz.netkit.app.ssh.netKitSwitchColors
+import cz.netkit.app.ui.NetKitDialog
+import cz.netkit.app.ui.NeutralButton
+import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.shareText
 import cz.netkit.app.ui.theme.NetKitShape
@@ -62,11 +60,10 @@ internal fun SpeedShareDialog(record: SpeedRecord, onDismiss: () -> Unit) {
     val hasSsid = !record.ssid.isNullOrBlank()
     val text = remember(record, includeSsid, labels) { speedShareText(record, labels, includeSsid && hasSsid) }
     val chooser = stringResource(R.string.speed_share_chooser)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        modifier = Modifier.testTag("speed_share_dialog").semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        title = { Text(stringResource(R.string.speed_share_title), style = NetKitType.panelTitle, color = colors.text) },
+    NetKitDialog(
+        onDismiss = onDismiss,
+        modifier = Modifier.testTag("speed_share_dialog"),
+        title = stringResource(R.string.speed_share_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 Text(stringResource(R.string.speed_share_note), style = NetKitType.label, color = colors.muted)
@@ -86,12 +83,12 @@ internal fun SpeedShareDialog(record: SpeedRecord, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = {
-            TextButton({
+        confirm = {
+            PrimaryButton(stringResource(R.string.speed_share_confirm), {
                 if (shareText(context, chooser, text)) onDismiss()
                 else Toast.makeText(context, R.string.speed_share_failed, Toast.LENGTH_SHORT).show()
-            }, Modifier.testTag("speed_share_confirm")) { Text(stringResource(R.string.speed_share_confirm), color = colors.accent) }
+            }, Modifier.testTag("speed_share_confirm"), small = true)
         },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.speed_share_cancel), color = colors.muted) } },
+        dismiss = { NeutralButton(stringResource(R.string.speed_share_cancel), onDismiss, small = true) },
     )
 }

@@ -31,12 +31,15 @@ import kotlinx.coroutines.sync.withLock
 class SshSessionState(val id: String, val name: String, val terminal: TerminalSnapshot,
     val connected: Boolean = false, val ended: Boolean = false, val failed: Boolean = false, val failure: SshFailure? = null, val networkLost: Boolean = false,
     val profileId: String? = null, val forwards: List<SshForwardStatus> = emptyList(),
-    val logging: Boolean = false, val logStop: SshLogStop? = null, val consoleKind: ConsoleKind? = null, val notificationName: String? = null) {
+    val logging: Boolean = false, val logStop: SshLogStop? = null, val consoleKind: ConsoleKind? = null, val notificationName: String? = null,
+    /** Vlna 6 F5: detail shown with [SshFailure.ALGORITHMS]; sanitized in `shared`. */
+    val algorithmMismatch: SshAlgorithmMismatch? = null) {
     fun copy(terminal: TerminalSnapshot = this.terminal, connected: Boolean = this.connected,
         ended: Boolean = this.ended, failed: Boolean = this.failed, failure: SshFailure? = this.failure, networkLost: Boolean = this.networkLost,
         forwards: List<SshForwardStatus> = this.forwards, logging: Boolean = this.logging, logStop: SshLogStop? = this.logStop,
-        name: String = this.name, notificationName: String? = this.notificationName) =
-        SshSessionState(id, name, terminal, connected, ended, failed, failure, networkLost, profileId, forwards, logging, logStop, consoleKind, notificationName)
+        name: String = this.name, notificationName: String? = this.notificationName,
+        algorithmMismatch: SshAlgorithmMismatch? = this.algorithmMismatch) =
+        SshSessionState(id, name, terminal, connected, ended, failed, failure, networkLost, profileId, forwards, logging, logStop, consoleKind, notificationName, algorithmMismatch)
 }
 data class HostChallenge(val requestId: String, val sessionId: String, val offered: TrustedHostKey, val previous: TrustedHostKey?, val lastRejected: TrustedHostKey? = null)
 data class AuthChallenge(val requestId: String, val sessionId: String, val trustedIdentity: String, val name: String, val instruction: String, val prompts: List<String>, val echo: List<Boolean>)
@@ -185,6 +188,14 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.IO) {
                         AppShortcuts.sync(app, cz.netkit.shared.nav.AppRecordKind.SSH_PROFILE, profiles.associate { it.id to it.name }, app.getString(cz.netkit.app.R.string.shortcut_disabled_ssh))
                     }
+                }
+        }
+        // Zadání 55 S4: SSH widgets follow renamed and deleted profiles (names and IDs only).
+        scope.launch {
+            _state.map { state -> state.data.takeIf { state.loaded && !state.storeFailed }?.let { d ->
+                d.profiles.map { "s:${it.id}:${it.name}" } + d.consoles.map { "c:${it.id}:${it.kind}:${it.name}" } } }
+                .filterNotNull().distinctUntilChanged().collect {
+                    cz.netkit.app.ssh.widget.SshWidgets.refresh(getApplication<Application>())
                 }
         }
         reload(); scope.launch { try { val value = secrets.protection(); _state.update { it.copy(protection = value) } } catch (error: Exception) { _state.update { it.copy(error = true, failure = classifySshFailure(error)) } } } }
@@ -427,6 +438,9 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
                 onFailure = events.onFailure, jumps = hops, onForwards = { forwards ->
                     attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map {
                         if (it.id == id) it.copy(forwards = forwards) else it }) } }
+                }, onAlgorithmMismatch = { mismatch ->
+                    attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map {
+                        if (it.id == id) it.copy(algorithmMismatch = mismatch) else it }) } }
                 })
         }
     }
@@ -483,7 +497,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         val notificationName = sessionNotificationName(name, host)
         _state.update { state -> state.copy(sessions = if (replacement == null)
             state.sessions + SshSessionState(id, name, buffer.snapshot(), profileId = profileId, consoleKind = kind, notificationName = notificationName)
-            else state.sessions.map { if (it.id == id) it.copy(name = name, notificationName = notificationName, connected = false, ended = false, failed = false, failure = null, networkLost = false, forwards = emptyList()) else it },
+            else state.sessions.map { if (it.id == id) it.copy(name = name, notificationName = notificationName, connected = false, ended = false, failed = false, failure = null, networkLost = false, forwards = emptyList(), algorithmMismatch = null) else it },
             selectedSession = id) }
         val replyTransport = AtomicReference<TerminalConnection?>()
         val events = TerminalEvents(onText = { text ->

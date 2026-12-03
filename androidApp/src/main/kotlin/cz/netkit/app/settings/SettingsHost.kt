@@ -8,6 +8,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.ui.LocalKeepScreenOnSetting
 import cz.netkit.app.ui.theme.NetKitTheme
@@ -15,7 +16,8 @@ import cz.netkit.shared.settings.isDark
 
 /**
  * Applies the stored settings around the app UI (zadání 46 §3): the theme ([NetKitTheme] and the
- * system bar icons) and the "keep the display on" setting for [cz.netkit.app.ui.KeepScreenOn].
+ * system bar icons), the colour scheme and "Čistě černá" (zadání 55 §3, applied at once without a
+ * restart) and the "keep the display on" setting for [cz.netkit.app.ui.KeepScreenOn].
  * Nothing is drawn until the settings file has been read once (a few ms; the window background
  * shows meanwhile), so a forced theme does not flash the system one.
  */
@@ -24,7 +26,11 @@ fun SettingsHost(settings: SettingsViewModel, activity: ComponentActivity, conte
     val prefs = settings.settings.collectAsStateWithLifecycle().value ?: return
     val dark = prefs.theme.isDark(isSystemInDarkTheme())
     LaunchedEffect(dark) { applySystemBars(activity, dark) }
-    NetKitTheme(darkTheme = dark) {
+    // Next cold start opens in the chosen mode and background (API 31+, audit V13).
+    LaunchedEffect(prefs.theme, prefs.pureBlack) { syncSystemAppearance(activity, prefs.theme, prefs.pureBlack) }
+    NetKitTheme(darkTheme = dark, colorScheme = prefs.colorScheme, pureBlack = prefs.pureBlack) {
+        val background = NetKitTheme.colors.background.toArgb()
+        LaunchedEffect(background) { applyWindowBackground(activity, background) }
         CompositionLocalProvider(LocalKeepScreenOnSetting provides prefs.keepScreenOn, content = content)
     }
 }

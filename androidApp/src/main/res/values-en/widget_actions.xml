@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 55 S4: action widgets (WoL – multiple devices, SSH, Speed, Target reachability). -->
+    <string name="widget_config_save">Save widget</string>
+    <string name="widget_list_more">+%1$d more in the app</string>
+
+    <string name="wol_multi_widget_label">WoL – multiple devices</string>
+    <string name="wol_multi_widget_description">Wakes 2–4 chosen devices, each with its own button</string>
+    <string name="wol_multi_widget_unconfigured">Tap to choose devices</string>
+    <string name="wol_multi_widget_reconfigure">A device was deleted, tap it to choose again</string>
+    <string name="wol_multi_widget_wake">Wake %1$s</string>
+    <plurals name="wol_multi_widget_count">
+        <item quantity="one">%1$d device</item>
+        <item quantity="other">%1$d devices</item>
+    </plurals>
+    <string name="wol_multi_widget_config_title">WoL widget – multiple devices</string>
+    <string name="wol_multi_widget_config_subtitle">Choose 2 to %1$d devices in the order you want them in the widget</string>
+    <string name="wol_multi_widget_config_hint">%1$d of %2$d chosen. Order = order of taps.</string>
+    <string name="wol_multi_widget_config_empty">The widget needs at least two devices. Add them in the WoL tab (for one device use the Wake widget).</string>
+
+    <string name="ssh_widget_label">SSH</string>
+    <string name="ssh_widget_description">Quick connect to 1–4 chosen SSH, Telnet or USB profiles</string>
+    <string name="ssh_widget_unconfigured">Tap to choose profiles</string>
+    <string name="ssh_widget_locked">Hidden on the lock screen</string>
+    <string name="ssh_widget_deleted">Profile deleted, tap to choose again</string>
+    <string name="ssh_widget_deleted_item">%1$s: profile deleted</string>
+    <string name="ssh_widget_kind_ssh">SSH</string>
+    <string name="ssh_widget_kind_telnet">Telnet</string>
+    <string name="ssh_widget_kind_usb">USB console</string>
+    <plurals name="ssh_widget_count">
+        <item quantity="one">%1$d profile</item>
+        <item quantity="other">%1$d profiles</item>
+    </plurals>
+    <string name="ssh_widget_config_title">SSH widget</string>
+    <string name="ssh_widget_config_subtitle">Choose 1 to %1$d profiles. A tap in the widget opens the connect confirmation; the SSH lock applies.</string>
+    <string name="ssh_widget_config_hint">%1$d of %2$d chosen. The widget shows the profile name only, not the address or user.</string>
+    <string name="ssh_widget_config_empty">No profiles yet. Add one in the SSH tab.</string>
+    <string name="ssh_widget_config_failed">The profiles could not be loaded.</string>
+
+    <string name="speed_widget_label">Speed</string>
+    <string name="speed_widget_description">Last speed test result and a new test</string>
+    <string name="speed_widget_empty">No measurement yet</string>
+    <string name="speed_widget_start">Start test</string>
+    <string name="speed_widget_unit">Mbps</string>
+    <string name="speed_widget_ping">ping %1$s ms</string>
+    <string name="speed_widget_ping_label">Ping</string>
+    <string name="speed_widget_down">Download</string>
+    <string name="speed_widget_up">Upload</string>
+    <string name="speed_widget_history">Earlier results</string>
+    <string name="speed_widget_partial">Partial measurement</string>
+    <string name="speed_widget_summary">Download %1$s, upload %2$s megabits per second, ping %3$s milliseconds</string>
+    <string name="speed_widget_config_title">Speed widget</string>
+    <string name="speed_widget_config_subtitle">Widget appearance</string>
+    <string name="speed_widget_config_hint">Start test opens NetKit on Speed and runs the test with the chosen server. On mobile data it first asks about the data estimate; M-Lab NDT7 keeps its open-data notice.</string>
+
+    <string name="reach_widget_label">Target reachability</string>
+    <string name="reach_widget_description">Ping or TCP port of 1–4 own devices, checked on tap</string>
+    <string name="reach_widget_unconfigured">Tap to set targets</string>
+    <string name="reach_widget_checking">Checking…</string>
+    <string name="reach_widget_checked_at">Checked %1$s</string>
+    <string name="reach_widget_tap_to_check">Tap to check</string>
+    <string name="reach_widget_tap_hint">Tap to check again</string>
+    <string name="reach_widget_refresh">Check again</string>
+    <string name="reach_widget_ms">%1$s ms</string>
+    <string name="reach_widget_ok">Reachable</string>
+    <string name="reach_widget_refused">Refused</string>
+    <string name="reach_widget_timeout">No reply</string>
+    <string name="reach_widget_dns">DNS error</string>
+    <string name="reach_widget_no_network">No network</string>
+    <string name="reach_widget_error">Error</string>
+    <string name="reach_widget_unknown">Not checked</string>
+    <string name="reach_widget_config_title">Target reachability widget</string>
+    <string name="reach_widget_config_subtitle">1 to %1$d targets: address or name (ping) or address:port (TCP)</string>
+    <string name="reach_widget_config_own_network">Check only your own networks and devices, or ones whose administrator allowed it.</string>
+    <string name="reach_widget_config_target">Target (192.168.1.1, nas.local:445, [fd00::1]:22)</string>
+    <string name="reach_widget_config_label">Label (optional)</string>
+    <string name="reach_widget_config_invalid">Invalid target</string>
+    <string name="reach_widget_config_remove">Remove target</string>
+    <string name="reach_widget_config_add">Add target</string>
+    <string name="reach_widget_config_favorites">Favourite targets from Tools</string>
+    <string name="reach_widget_config_periodic">Also check automatically</string>
+    <string name="reach_widget_config_periodic_detail">About every 30 minutes while the phone is awake (the system may delay it). Off: only on tap.</string>
+</resources>

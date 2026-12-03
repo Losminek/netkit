@@ -34,7 +34,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -91,11 +90,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.R
 import cz.netkit.app.net.netKindLabel
+import cz.netkit.app.ui.motion.animateListItem
 import cz.netkit.app.ui.EmptyState
 import cz.netkit.app.ui.Eyebrow
 import cz.netkit.app.ui.InfoNote
 import cz.netkit.app.ui.KeepScreenOn
 import cz.netkit.app.ui.NetKitIcons
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.Panel
 import cz.netkit.app.ui.PrimaryButton
@@ -225,26 +226,28 @@ fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
             return@LazyColumn
         }
         item(key="target") { TargetPanel(state,viewModel) }
-        if (state.runStatus!=LanRunStatus.IDLE || state.busy) item(key="status") { RunStatus(state) }
-        state.error?.let { resource -> item(key="error") { val message = if (resource == R.string.lan_dns_rcode) {
+        if (state.runStatus!=LanRunStatus.IDLE || state.busy) item(key="status") { Box(animateListItem()) { RunStatus(state) } }
+        state.error?.let { resource -> item(key="error") { Box(animateListItem()) { val message = if (resource == R.string.lan_dns_rcode) {
             val code = requireNotNull(state.dnsRcode)
             stringResource(resource, code, cz.netkit.shared.lan.dnsRcodeName(code) ?: stringResource(R.string.lan_dns_unknown))
         } else stringResource(resource)
-        StatusBanner(message, StatusKind.ERROR) } }
-        state.notice?.let { resource -> item(key="notice") { StatusBanner(stringResource(resource)) } }
+        StatusBanner(message, StatusKind.ERROR) } } }
+        state.notice?.let { resource -> item(key="notice") { Box(animateListItem()) { StatusBanner(stringResource(resource)) } } }
         if (state.awaitingTrace) item("continue_trace") {
             PrimaryButton(stringResource(R.string.lan_trace_continue), viewModel::continueTrace)
         }
-        if (state.traceRouteWarning) item(key="route") { StatusBanner(stringResource(R.string.lan_trace_outside_wifi),StatusKind.WARNING) }
+        if (state.traceRouteWarning) item(key="route") { Box(animateListItem()) { StatusBanner(stringResource(R.string.lan_trace_outside_wifi),StatusKind.WARNING) } }
         state.mtuPayload?.let { size -> item("mtu_payload") {
             StatusBanner(stringResource(R.string.lan_mtu_result, size, size + 28))
         } }
-        if (state.tool.pingLike && state.samples.isNotEmpty()) item(key="ping") { PingSummary(state) }
+        if (state.tool.pingLike && state.samples.isNotEmpty()) item(key="ping") { Box(animateListItem()) { PingSummary(state) } }
         if (hasResults) {
-            if (state.tool==LanTool.TRACE) item(key="trace") { TracePanel(state.results) }
-            else item(key="results") { ResultsPanel(state.results,state.tool,viewModel) }
+            if (state.tool==LanTool.TRACE) item(key="trace") { Box(animateListItem()) { TracePanel(state.results) } }
+            else item(key="results") { Box(animateListItem()) { ResultsPanel(state.results,state.tool,viewModel) } }
         } else if(!state.busy && state.error==null && !state.mtuSweep) item(key="empty") {
-            EmptyState(stringResource(R.string.lan_empty),if(state.tool==LanTool.TRACE) NetKitIcons.Route else NetKitIcons.Devices)
+            Box(animateListItem()) {
+                EmptyState(stringResource(R.string.lan_empty),if(state.tool==LanTool.TRACE) NetKitIcons.Route else NetKitIcons.Devices)
+            }
         }
         item(key="info") {
             InfoNote(stringResource(R.string.lan_network_note),
@@ -305,10 +308,9 @@ private fun SafetyLine() {
 @Composable
 private fun ConfirmationDialog(state: LanUiState, viewModel: LanViewModel) {
     val colors = NetKitTheme.colors
-    AlertDialog(
-        onDismissRequest=viewModel::dismissConfirmation,containerColor=colors.surface,shape=NetKitShape.card,
-        titleContentColor=colors.text,textContentColor=colors.text,
-        title={ Text(stringResource(R.string.lan_confirm_title),style=NetKitType.panelTitle.copy(fontSize=18.sp,lineHeight=24.sp)) },
+    NetKitDialog(
+        onDismiss=viewModel::dismissConfirmation,
+        title=stringResource(R.string.lan_confirm_title),
         text={ Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(Spacing.medium)) {
             Text(state.confirmationTarget,style=NetKitType.addressFor(NetKitType.value),color=colors.text)
             state.confirmationReasons.forEach { reason -> Text(stringResource(when(reason) {
@@ -320,8 +322,8 @@ private fun ConfirmationDialog(state: LanUiState, viewModel: LanViewModel) {
             if (state.traceRouteWarning) StatusBanner(stringResource(R.string.lan_trace_confirmation),StatusKind.WARNING)
             Text(stringResource(R.string.lan_confirm_authorized),style=NetKitType.label,color=colors.muted)
         } },
-        confirmButton={ PrimaryButton(stringResource(R.string.lan_confirm),{ viewModel.start(true) },small=true) },
-        dismissButton={ NeutralButton(stringResource(R.string.lan_cancel),viewModel::dismissConfirmation,small=true) },
+        confirm={ PrimaryButton(stringResource(R.string.lan_confirm),{ viewModel.start(true) },small=true) },
+        dismiss={ NeutralButton(stringResource(R.string.lan_cancel),viewModel::dismissConfirmation,small=true) },
     )
 }
 

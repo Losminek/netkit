@@ -6,7 +6,7 @@ import cz.netkit.shared.netstatus.NetStatusData
 import cz.netkit.shared.netstatus.NetStatusLabel
 import cz.netkit.shared.netstatus.NetStatusRadioSource
 import cz.netkit.shared.netstatus.NetStatusSettings
-import cz.netkit.shared.netstatus.NetStatusWidgetSize
+import cz.netkit.shared.widget.WidgetSizeClass
 import cz.netkit.shared.netstatus.netStatusRadio
 import java.io.File
 import java.nio.file.Files
@@ -50,10 +50,11 @@ class NetStatusWidgetTest {
     }
 
     @Test fun responsiveSizes() {
-        assertEquals(NetStatusWidgetSize.SMALL, netStatusSize(NET_STATUS_SMALL))
-        assertEquals(NetStatusWidgetSize.MEDIUM, netStatusSize(NET_STATUS_MEDIUM))
-        assertEquals(NetStatusWidgetSize.SMALL, netStatusSize(DpSize(400.dp, 60.dp)), "wide but one row stays small")
-        assertTrue(NET_STATUS_SMALL.width < NET_STATUS_MEDIUM.width && NET_STATUS_SMALL.height < NET_STATUS_MEDIUM.height)
+        // Zadání 55: five layout classes; each Glance size maps back to its own class.
+        for ((size, dp) in NET_STATUS_SIZES) assertEquals(size, netStatusSize(dp))
+        assertEquals(WidgetSizeClass.WIDE, netStatusSize(DpSize(400.dp, 60.dp)), "wide, one row")
+        assertEquals(WidgetSizeClass.LARGE, netStatusSize(NET_STATUS_MEDIUM))
+        assertEquals(5, NET_STATUS_SIZES.values.toSet().size)
     }
 
     @Test fun chronometerBaseShowsTheAge() {
@@ -64,7 +65,9 @@ class NetStatusWidgetTest {
 
     @Test fun refreshPathHasNoLocationFlagNoCallbackAndNoNetworkApi() {
         val files = sources.listFiles { f -> f.extension == "kt" }.orEmpty()
-        assertTrue(files.map { it.name }.containsAll(listOf("NetStatusService.kt", "NetStatusWidget.kt", "NetStatusWidgetConfigActivity.kt")))
+        assertTrue(files.map { it.name }.containsAll(listOf("NetStatusService.kt", "NetStatusWidget.kt", "NetStatusWidgetConfigActivity.kt",
+            "NetStatusForeground.kt")))
+        // Zadání 55: the public IP after a tap goes only through PublicIpRepository (same client as Přehled), never directly.
         val forbidden = listOf("FLAG_INCLUDE_LOCATION_INFO", "registerNetworkCallback", "requestNetwork", "registerDefaultNetworkCallback",
             "Socket", "okhttp3", "OkHttp", "URL(", "HttpURLConnection", "openConnection", "DnsResolver", "InetAddress", "getByName",
             "WorkManager", "PeriodicWork", "AlarmManager", "ACCESS_BACKGROUND_LOCATION", "startScan", "getScanResults", "scanResults")
@@ -85,5 +88,9 @@ class NetStatusWidgetTest {
         assertEquals("0", root.getAttributeNS(android, "updatePeriodMillis"))
         assertEquals("cz.netkit.app.netstatus.NetStatusWidgetConfigActivity", root.getAttributeNS(android, "configure"))
         assertEquals(setOf("home_screen", "keyguard"), root.getAttributeNS(android, "widgetCategory").split('|').toSet())
+        // Zadání 55: picker previews for launchers without generated previews (HyperOS) and a sensible default.
+        assertEquals("@layout/widget_preview_netstatus", root.getAttributeNS(android, "previewLayout"))
+        assertEquals("@drawable/widget_preview_netstatus", root.getAttributeNS(android, "previewImage"))
+        assertEquals(setOf("reconfigurable", "configuration_optional"), root.getAttributeNS(android, "widgetFeatures").split('|').toSet())
     }
 }

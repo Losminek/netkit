@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 55, S3: static picker preview of "Veřejná IP" (android:previewLayout, API 31+) for launchers without
+     generated previews. Documentation address 203.0.113.7 (RFC 5737) and private-use AS64500 only; mirrors the real 4×1
+     drawing (PublicIpWidget Wide) in the NetKit tokens, day/night. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_error_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="12dp"
+    tools:ignore="HardcodedText,SetTextI18n,UseAppTint">
+
+    <ImageView
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="@drawable/widget_preview_tile"
+        android:contentDescription="@null"
+        android:padding="7dp"
+        android:src="@drawable/ic_widget_globe"
+        android:tint="@color/widget_accent" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:singleLine="true"
+            android:text="203.0.113.7"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:text="AS64500 · EXAMPLE-AS"
+            android:textColor="@color/netstatus_widget_muted"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/widget_preview_tile"
+        android:contentDescription="@null"
+        android:padding="10dp"
+        android:src="@drawable/ic_widget_copy"
+        android:tint="@color/widget_text" />
+
+    <ImageView
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="4dp"
+        android:background="@drawable/widget_preview_tile"
+        android:contentDescription="@null"
+        android:padding="10dp"
+        android:src="@drawable/ic_widget_refresh"
+        android:tint="@color/widget_text" />
+</LinearLayout>

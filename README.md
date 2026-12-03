@@ -12,7 +12,9 @@ in one app. Kotlin and Jetpack Compose, Czech and English UI, no account, ads or
 - LAN device discovery, ping, DNS records, TCP ports, traceroute, subnet calculator, Web/TLS and RDAP.
 - SSH profiles with host key verification, cleartext Telnet, and USB serial consoles share a terminal. USB adapters include FTDI, CP210x, CH34x, PL2303 and CDC-ACM.
 - SSH sessions in the background, SFTP, snippets, local and SOCKS5 forwarding, ProxyJump and an optional lock.
-- Wake-on-LAN with JSON/CSV import and export, home screen widgets, shortcuts and a Quick Settings tile.
+- Wake-on-LAN with JSON/CSV import and export, shortcuts and a Quick Settings tile.
+- Home screen widgets for network status, mobile network, public IP, reachability, speed, SSH and Wake-on-LAN, in system, dark, light or transparent style.
+- Colour schemes including dynamic colours (Android 12+) and pure black for the dark theme.
 - Speed tests via LibreSpeed, M-Lab NDT7 or your own iperf3 server, with history.
 - Configuration backup to a single file, password-encrypted by default.
 - Optional public IP and provider lookup (Cloudflare, Team Cymru).

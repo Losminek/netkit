@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- WoL widget (zadání 36 §2.6): no periodic updates (updatePeriodMillis 0, the widget has no live
-     data); it redraws after its own action and after the device list changes in the app. -->
+<!-- WoL widget (zadání 36 §2.6, předělání zadání 55): no periodic updates (updatePeriodMillis 0, the widget has no
+     live data); it redraws after its own action and after the device list changes in the app. Picker preview:
+     generated (API 35+), previewLayout (API 31+), previewImage (all). The configuration picks the device, so it
+     stays mandatory (reconfigurable only). -->
 <!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:configure="cz.netkit.app.wol.widget.WolWidgetConfigActivity"
     android:description="@string/wol_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_preview_wol"
+    android:previewImage="@drawable/widget_preview_wol"
     android:minWidth="180dp"
     android:minHeight="40dp"
     android:minResizeWidth="110dp"

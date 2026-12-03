@@ -198,7 +198,7 @@ class NetKitInstrumentation : Instrumentation() {
             probePort = "",
         )
         val secondId = findDeviceIdByName(deleteName)
-        tapListTag("wol_edit_$secondId")
+        tapDeviceMenuItem(secondId, "wol_edit_$secondId")
         awaitFormTag("device_name")
         expectField("device_name", deleteName)
         expectField("device_mac", "02:00:00:00:00:02")
@@ -231,7 +231,7 @@ class NetKitInstrumentation : Instrumentation() {
     private fun runReadPhase() {
         tapTag("tab_wol")
         val mainId = findDeviceIdByName(mainName)
-        tapListTag("wol_edit_$mainId")
+        tapDeviceMenuItem(mainId, "wol_edit_$mainId")
         awaitFormTag("device_name")
         expectField("device_name", mainName)
         expectField("device_mac", mainMac)
@@ -258,7 +258,7 @@ class NetKitInstrumentation : Instrumentation() {
         )
         deleteDevice(readDeleteName)
         awaitListTag("wol_device_$mainId")
-        tapListTag("wol_edit_$mainId")
+        tapDeviceMenuItem(mainId, "wol_edit_$mainId")
         awaitFormTag("device_name")
         expectField("device_note", "read phase edited note")
         status("PASS: temporary record deleted; one edited primary record remains")
@@ -466,12 +466,12 @@ class NetKitInstrumentation : Instrumentation() {
         if (probePort.isNotEmpty()) setField("probe_port", probePort)
         setField("device_note", note)
         tapFormTag("device_save")
-        awaitTagPrefixInList("wol_edit_")
+        awaitTagPrefixInList("wol_more_")
     }
 
     private fun deleteDevice(name: String) {
         val id = findDeviceIdByName(name)
-        tapTag("device_delete_$id")
+        tapDeviceMenuItem(id, "device_delete_$id")
         awaitTag("device_delete_confirm")
         tapTag("device_delete_confirm")
         awaitListTag("wol_add")
@@ -518,6 +518,12 @@ class NetKitInstrumentation : Instrumentation() {
         check(actionable != null) { "$tag has no clickable accessibility node" }
         check(actionable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "click failed for $tag" }
         waitForIdle()
+    }
+
+    /** Vlna 6 (V2): edit and delete sit in the ⋮ menu of the device card (`wol_more_<id>`). */
+    private fun tapDeviceMenuItem(id: String, tag: String) {
+        tapListTag("wol_more_$id")
+        tapTag(tag)
     }
 
     private fun tapListTag(tag: String) {

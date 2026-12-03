@@ -101,8 +101,11 @@ private fun clickWake(test: Instrumentation, app: M1TestApplication, views: Remo
         val parent = FrameLayout(app)
         val root = views.apply(app, parent)
         parent.addView(root)
+        // Zadání 55: the one-row widget has a round ⏻ button labelled by its content description, larger sizes a
+        // text button "Probudit"; either is the wake action.
         fun find(view: View): View? = when {
             view is TextView && view.text?.toString() == label -> view
+            view.contentDescription?.toString() == label -> view
             view is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
             else -> null
         }

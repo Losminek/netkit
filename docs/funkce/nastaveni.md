@@ -11,7 +11,7 @@ odkud se otevřela. Klepnutí na kteroukoli záložku podobrazovky zavře.
 
 | Sekce | Obsah | Kde je stav |
 |---|---|---|
-| Vzhled | Motiv: Systém / Světlý / Tmavý (`NetKitTheme(darkTheme = …)`), ikony systémových lišt podle motivu | `AppSettings.theme`, DataStore `filesDir/datastore/settings.json` |
+| Vzhled | Motiv: Systém / Světlý / Tmavý (`NetKitTheme(darkTheme = …)`), ikony systémových lišt podle motivu. Barevné schéma (zadání 55 §3): NetKit (výchozí) / Dynamické (Material You, Android 12+, jinak neaktivní s vysvětlením) / Oceán / Orchidej / Grafit, každé s miniaturou v aktuálním režimu; Čistě černá (AMOLED, jen tmavý režim). Změna platí hned, bez restartu; na Androidu 12+ se motiv a černé startovní okno předají systému (studený start bez probliknutí, [design.md](../design.md) §2.1) | `AppSettings.theme`, `colorScheme`, `pureBlack`, DataStore `filesDir/datastore/settings.json`; poslední hodnoty předané systému v `SharedPreferences` `window-appearance` |
 | Jazyk | Systém / Čeština / English (Android 13+, `LocaleManager.applicationLocales`); odkaz na systémové nastavení jazyka aplikace. Pod Androidem 13 jen informace, že se jazyk řídí systémem | systém (per-app language), ne DataStore |
 | Měření | „Displej zapnutý během měření“, výchozí zapnuto | `AppSettings.keepScreenOn` |
 | Souhlasy a online dotazy | Přepínač Online dotazy (veřejná IP a poskytovatel v Přehledu, RDAP v Nástrojích a veřejná IP ve widgetu stavu sítě); Automatické hledání v LAN → Zapomenout (potvrzení, všechny sítě); Upozornění M-Lab (NDT7) → Zobrazit znovu | `overview` SharedPreferences, `lan-devices` SharedPreferences, `speedtest.json` |
@@ -27,7 +27,10 @@ rotace akci nepřeruší v půli (revize kolo 1). Řádek „Poslední server ip
 řádkem. Po potvrzení akce „Vymazat historii cílů“ vidí Nástroje změnu přes odběr z DataStore.
 
 Soubor nastavení: přísný JSON (`AppSettingsCodec` v `commonMain`, schéma 1, nejvýš 4 KiB, hloubka JSON
-podle `JSON_MAX_DEPTH`); poškozený soubor DataStore nahradí výchozími hodnotami. UI se vykreslí až po
+podle `JSON_MAX_DEPTH`); poškozený soubor DataStore nahradí výchozími hodnotami. Pole `colorScheme`
+(`NETKIT`, `DYNAMIC`, `OCEAN`, `ORCHID`, `GRAPHITE`) a `pureBlack` přibyla ve 2.1.0 s výchozí hodnotou,
+schéma zůstává 1: soubor ze 2.0 se načte jako NetKit bez Čistě černé, starší aplikace nová pole
+ignoruje (`ignoreUnknownKeys`). Neznámá hodnota schématu je poškozený soubor (stejně jako neznámý motiv). UI se vykreslí až po
 prvním přečtení souboru (`SettingsHost`), aby vynucený motiv neproblikl systémovým.
 
 ## Jazyk aplikace (per-app language)
@@ -75,9 +78,13 @@ skončí, protože na pozadí neběží (D29).
 
 ## Testy
 
-- `commonTest`: `AppSettingsTest` (motiv, kodek a odmítnutí poškozeného souboru, jazyk z tagů, zpět,
-  podmínka a počítání držitelů), `SpeedHistoryClearTest` (mazání po skupinách, cíl iperf3, souhlas NDT7).
-- JVM: `SettingsStoreTest` (DataStore, poškozený/přerostlý soubor, perzistence), `ManifestExportsTest`
+- `commonTest`: `AppSettingsTest` (motiv, barevné schéma a Čistě černá včetně souboru ze 2.0, pád
+  Dynamického na NetKit bez podpory, kodek a odmítnutí poškozeného souboru, jazyk z tagů, zpět,
+  podmínka a počítání držitelů), `ConfigurationBackupTest` (schéma a Čistě černá v záloze, starší záloha bez polí = výchozí), `SpeedHistoryClearTest` (mazání po skupinách, cíl iperf3, souhlas NDT7).
+- JVM: `ColorSchemesTest` (palety všech schémat, stejné sémantické barvy, Čistě černá, Dynamické
+  z Material schématu, kontrast textu a grafů, štítky výběru), `WindowAppearanceTest` (noční režim
+  aplikace, startovní okno), `BackupRepositoryTest` (schéma projde zálohou až do souboru nastavení),
+  `SettingsStoreTest` (DataStore, poškozený/přerostlý soubor, perzistence), `ManifestExportsTest`
   (`enableOnBackInvokedCallback`, `localeConfig`, vygenerované `cs`, `en`), `CzechLocaleResourcesTest`
   (vygenerované `values-cs` = všechny překládané položky `values/`, bez `translatable="false"` a přepisů `dev`).
 - Emulátor: fáze `system-settings` (`tools/run_m1_checks.py --phase system-settings --language cs|en`).
@@ -98,7 +105,7 @@ uživatelská jména, příkazy a veřejné otisky serverů. Ztracené heslo nel
 | Wake-on-LAN | Sloučení podle ID. Zůstává požadavek na SecureOn. Heslo pro importovanou kartu zadejte znovu. |
 | Předvolby nástrojů a oblíbené cíle | Dvě volby. Parametry pingu, porty, vstup a interpretace masky kalkulátoru. Oblíbené adresy včetně štítků, URL bez query a fragmentu. |
 | Servery | Vlastní URL LibreSpeed a poslední host a port iperf3. |
-| Nastavení | Motiv, displej při měření a jazyk aplikace na systému podporujícím tuto volbu. |
+| Nastavení | Motiv, barevné schéma, Čistě černá, displej při měření a jazyk aplikace na systému podporujícím tuto volbu. Záloha ze 2.0 bez schématu obnoví NetKit a vypnutou Čistě černou. |
 
 Při obnově otevřete soubor, u šifrovaného zadejte heslo a zkontrolujte počty nových, změněných
 a přeskočených položek. U předvoleb, seznamu oblíbených, serverů a nastavení značí jedna změna

@@ -10,6 +10,7 @@ import com.jcraft.jsch.SocketFactory
 import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
 import cz.netkit.shared.ssh.SshPromptPolicy
+import cz.netkit.shared.ssh.SshAlgorithmMismatch
 import cz.netkit.shared.ssh.SshFailure
 import cz.netkit.shared.ssh.TerminalWritePump
 import cz.netkit.shared.ssh.HostKeyDecision
@@ -69,6 +70,8 @@ class JschConnection(
     private val onFailure: (SshFailure) -> Unit = {},
     private val jumps: List<SshProfile> = emptyList(),
     private val onForwards: (List<SshForwardStatus>) -> Unit = {},
+    /** Vlna 6 F5: sanitized detail of a failed algorithm negotiation, delivered before [onFailure]. */
+    private val onAlgorithmMismatch: (SshAlgorithmMismatch) -> Unit = {},
 ) : TerminalConnection {
     private val closed = AtomicBoolean(false)
     private val outcome = SshConnectionOutcome(onFailure)
@@ -130,13 +133,19 @@ class JschConnection(
                     if (count < 0) break
                     onText(buffer.concatToString(0, count))
                 }
-            } catch (e: TimeoutCancellationException) { if (!closed.get()) outcome.record(classifySshFailure(e)) }
+            } catch (e: TimeoutCancellationException) { if (!closed.get()) recordFailure(e) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (!closed.get()) outcome.record(classifySshFailure(e)) }
+            catch (e: Exception) { if (!closed.get()) recordFailure(e) }
             finally {
                 closeTransport(); instances.forEach { it.removeAllIdentity() }; onEnd(outcome.failed)
             }
         }
+    }
+
+    private fun recordFailure(error: Exception) {
+        val failure = classifySshFailure(error)
+        if (failure == SshFailure.ALGORITHMS) sshAlgorithmMismatchOf(error)?.let(onAlgorithmMismatch)
+        outcome.record(failure)
     }
 
     /** Opens, verifies and authenticates one hop. The first hop uses a socket; later hops tunnel through [via]. */

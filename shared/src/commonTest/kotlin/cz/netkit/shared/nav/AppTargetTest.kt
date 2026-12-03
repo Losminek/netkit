@@ -13,6 +13,8 @@ class AppTargetTest {
     @Test fun whitelistedTargetsParse() {
         assertEquals(AppTarget.Signal, parseAppTarget("signal"))
         assertEquals(AppTarget.Spectrum, parseAppTarget("spectrum"))
+        assertEquals(AppTarget.Speed, parseAppTarget("speed"))
+        assertEquals("speed", AppTarget.Speed.encode())
         assertEquals(AppTarget.Ssh, parseAppTarget("ssh"))
         assertEquals("ssh", AppTarget.Ssh.encode())
         assertEquals(AppTarget.LanTools(AppLanTool.PING), parseAppTarget("lan_tools/ping"))

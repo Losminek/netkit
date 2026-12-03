@@ -16,6 +16,8 @@ enum class ReportLabel {
     SECTION_LATENCY, LATENCY_GATEWAY, LATENCY_INTERNET, LOSS, NO_DATA, SECTION_PUBLIC_IP, PUBLIC_IP, ASN, PROVIDER,
     SECTION_SPEED, SECTION_IPERF3, SERVER, ENGINE, DOWNLOAD, UPLOAD, LATENCY, JITTER, RETRANSMITS, PARTIAL,
     YES, NO, NET_WIFI, NET_CELLULAR, NET_ETHERNET, NET_VPN, NET_OTHER,
+    /** Vlna 6 B6. */
+    INTERNET, INTERNET_VALIDATED, INTERNET_CAPTIVE_PORTAL, INTERNET_NOT_VALIDATED,
 }
 
 fun interface ReportLabels {
@@ -74,6 +76,10 @@ fun interface ReportLabels {
                 ReportLabel.NET_ETHERNET -> "Ethernet"
                 ReportLabel.NET_VPN -> "VPN"
                 ReportLabel.NET_OTHER -> "Other"
+                ReportLabel.INTERNET -> "Internet"
+                ReportLabel.INTERNET_VALIDATED -> "validated by the system"
+                ReportLabel.INTERNET_CAPTIVE_PORTAL -> "captive portal (sign-in required)"
+                ReportLabel.INTERNET_NOT_VALIDATED -> "not validated"
             }
         }
     }
@@ -92,6 +98,12 @@ fun diagnosticReportText(report: DiagnosticReport, labels: ReportLabels = Report
     section(ReportLabel.SECTION_NETWORK)
     line(ReportLabel.NETWORK_TYPE, net.type?.let { netLabel(it, labels) } ?: l(ReportLabel.NO_DATA))
     line(ReportLabel.METERED, net.metered?.let { l(if (it) ReportLabel.YES else ReportLabel.NO) })
+    line(ReportLabel.INTERNET, when (net.internet) {
+        "validated" -> l(ReportLabel.INTERNET_VALIDATED)
+        "captive_portal" -> l(ReportLabel.INTERNET_CAPTIVE_PORTAL)
+        "not_validated" -> l(ReportLabel.INTERNET_NOT_VALIDATED)
+        else -> null
+    })
     line(ReportLabel.INTERFACE, net.interfaceName)
     line(ReportLabel.IPV4, net.ipv4)
     line(ReportLabel.IPV6, net.ipv6)

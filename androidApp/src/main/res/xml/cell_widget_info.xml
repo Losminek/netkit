@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mobilní síť widget (zadání 55, S3): no periodic updates (updatePeriodMillis 0, no WorkManager). It redraws after a
+     snapshot write from Přehled and after its own refresh tap (signal read without location). Five responsive layouts
+     (2×1, 4×1, 2×2, 4×2, 4×3). keyguard: no cell identifiers are ever stored, the lock screen gets the same drawing.
+     Picker preview: generated (API 35+), previewLayout (API 31+), previewImage (all). configuration_optional: placed
+     with the last used style. -->
+<!-- targetCell* apply on API 31+; older launchers use minWidth/minHeight (UnusedAttribute is expected). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:configure="cz.netkit.app.widget.NetWidgetConfigActivity"
+    android:description="@string/cellwidget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_preview_cell"
+    android:previewImage="@drawable/widget_preview_cell"
+    android:minWidth="250dp"
+    android:minHeight="130dp"
+    android:minResizeWidth="100dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    tools:ignore="UnusedAttribute" />

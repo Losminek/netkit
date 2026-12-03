@@ -7,7 +7,7 @@
     <string name="wol_widget_unconfigured">Klepněte pro výběr</string>
     <string name="wol_widget_ready">Připraveno</string>
     <string name="wol_widget_sending">Odesílám…</string>
-    <string name="wol_widget_sent_at">Odesláno %1$s</string>
+    <string name="wol_widget_sent_at">Paket odeslán %1$s</string>
     <string name="wol_widget_no_wifi">Není Wi-Fi</string>
     <string name="wol_widget_no_broadcast">Nelze určit broadcast</string>
     <string name="wol_widget_failed">Odeslání selhalo</string>

@@ -9,6 +9,23 @@
     <string name="settings_theme_system">Systém</string>
     <string name="settings_theme_light">Světlý</string>
     <string name="settings_theme_dark">Tmavý</string>
+    <!-- Barevné schéma (zadání 55 §3) -->
+    <string name="settings_scheme">Barevné schéma</string>
+    <string name="settings_scheme_netkit">NetKit</string>
+    <string name="settings_scheme_netkit_detail">Výchozí, tyrkysový akcent</string>
+    <string name="settings_scheme_dynamic">Dynamické</string>
+    <string name="settings_scheme_dynamic_detail">Barvy podle tapety (Material You)</string>
+    <string name="settings_scheme_dynamic_unsupported">Vyžaduje Android 12 nebo novější</string>
+    <string name="settings_scheme_ocean">Oceán</string>
+    <string name="settings_scheme_ocean_detail">Námořnická modrá, azurový akcent</string>
+    <string name="settings_scheme_orchid">Orchidej</string>
+    <string name="settings_scheme_orchid_detail">Švestkové tóny, růžovofialový akcent</string>
+    <string name="settings_scheme_graphite">Grafit</string>
+    <string name="settings_scheme_graphite_detail">Neutrální šedá bez barevného akcentu</string>
+    <string name="settings_scheme_note">Barvy kvality signálu, grafů a stavů zůstávají ve všech schématech stejné.</string>
+    <string name="settings_pure_black">Čistě černá</string>
+    <string name="settings_pure_black_detail">Černé pozadí v tmavém režimu, šetří baterii na OLED displeji</string>
+    <string name="settings_pure_black_light">Projeví se jen v tmavém režimu</string>
     <!-- Jazyk (Android 13+ per-app language) -->
     <string name="settings_language">Jazyk</string>
     <string name="settings_language_system">Systém</string>

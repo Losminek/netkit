@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- See values-v31/widget_dynamic_colors.xml. -->
+    <color name="netstatus_widget_muted">@android:color/system_neutral2_200</color>
+</resources>

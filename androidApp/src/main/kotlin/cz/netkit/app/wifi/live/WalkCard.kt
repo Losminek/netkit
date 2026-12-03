@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +20,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import cz.netkit.app.R
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.KeyValue
 import cz.netkit.app.ui.KeyValueRows
 import cz.netkit.app.ui.LiveBadge
@@ -153,10 +152,9 @@ private fun WalkMarkDialog(onDismiss: () -> Unit, onSubmit: (String) -> Boolean)
     var text by rememberSaveable { mutableStateOf("") }
     var invalid by rememberSaveable { mutableStateOf(false) }
     fun submit() { invalid = !onSubmit(text) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        title = { Text(stringResource(R.string.walk_mark_title), style = NetKitType.panelTitle, color = colors.text) },
+    NetKitDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.walk_mark_title),
         text = {
             OutlinedTextField(
                 value = text,
@@ -172,9 +170,9 @@ private fun WalkMarkDialog(onDismiss: () -> Unit, onSubmit: (String) -> Boolean)
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
         },
-        confirmButton = {
-            TextButton(::submit, Modifier.testTag("walk_mark_add")) { Text(stringResource(R.string.walk_mark_add), color = colors.accent) }
+        confirm = {
+            PrimaryButton(stringResource(R.string.walk_mark_add), ::submit, Modifier.testTag("walk_mark_add"), small = true)
         },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.wifi_export_cancel), color = colors.muted) } },
+        dismiss = { NeutralButton(stringResource(R.string.wifi_export_cancel), onDismiss, small = true) },
     )
 }

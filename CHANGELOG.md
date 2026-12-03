@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.1.0 — nové widgety, vzhledy a vylepšení nástrojů (2026-12-03)
+
+### Česky
+
+- Šest nových widgetů a přepracované stávající se styly a náhledy, barevná schémata aplikace, akce u otevřených portů, ping běžící mezi záložkami a SINR v detailu buňky i na telefonech, které ho v údajích o buňce nehlásí.
+- Widgety jsou přepracované: mají styly Systémový, Tmavý, Světlý a Průhledný s nastavitelným krytím, přizpůsobí obsah velikosti od 2×1 do 4×3 a ve výběru widgetů ukazují skutečný náhled.
+- Nové widgety: Mobilní síť (operátor, standard, síla a kvalita signálu obou SIM), Veřejná IP (IPv4, IPv6 a poskytovatel, obnovení a kopírování), Dostupnost cílů (ping nebo TCP port až ke čtyřem vlastním cílům), Rychlost (poslední výsledek a spuštění testu), SSH (rychlé připojení k vybraným profilům) a Probudit více zařízení.
+- Widget Stav sítě ukazuje SSID a veřejnou IP i v menších velikostech, pokud jsou povolené, a po obnovení je načte. Starší hodnota má vlastní čas, aby nevypadala jako nová.
+- V Nastavení → Vzhled lze zvolit barevné schéma (NetKit, Dynamické podle tapety od Androidu 12, Oceán, Orchidej, Grafit) a v tmavém režimu Čistě černou. Aplikace při startu neproblikne světlým oknem.
+- Přehled začíná měřidlem signálu a ukazuje, zda je internet ověřený, nebo síť vyžaduje přihlášení (captive portál).
+- U otevřeného portu v detailu zařízení lze jedním klepnutím otevřít web, SSH nebo Telnet, spustit TCP ping nebo kontrolu Web/TLS.
+- Ping a TCP ping běží dál i po přepnutí na jinou záložku. Čip v horní liště ukazuje průběh a umožní ho zastavit.
+- Traceroute ukazuje u hopů jména z reverzního DNS.
+- Když se se SSH serverem nepodaří dohodnout algoritmy, chyba ukáže, čeho se nesoulad týká a co server nabízí. Text lze zkopírovat.
+- Seznamy SSH profilů a WoL zařízení mají jednu hlavní akci a ostatní volby v menu nebo pod dlouhým stiskem. Spektrum Wi-Fi zobrazuje sílu signálu v samostatném sloupci, zařízení v LAN dostala ikonu podle odhadnutého typu a dialogy i upozornění mají jednotný vzhled. Přibyla jemná haptická odezva a animace seznamů.
+- Detail mobilní buňky ukazuje SINR i na telefonech, jejichž modem ho v údajích o buňce nehlásí: hodnotu doplní z měření signálu téže SIM, pokud ji lze jednoznačně přiřadit hlavní LTE nebo jediné 5G buňce.
+
+### English
+
+- Six new widgets and redesigned existing ones with styles and previews, app colour schemes, actions for open ports, ping that keeps running across tabs, and SINR in cell detail on phones that omit it from cell information.
+- Widgets are redesigned: choose a System, Dark, Light or Transparent style with adjustable opacity, content adapts to sizes from 2×1 to 4×3, and the widget picker shows a real preview.
+- New widgets: Mobile network (operator, technology, signal strength and quality for both SIMs), Public IP (IPv4, IPv6 and provider, refresh and copy), Reachability (ping or TCP port for up to four of your own targets), Speed (latest result and starting a test), SSH (quick connect to selected profiles) and Wake multiple devices.
+- The Network status widget shows the SSID and public IP in smaller sizes too, when enabled, and reads them on refresh. An older value keeps its own time so it does not look current.
+- In Settings → Appearance, pick a colour scheme (NetKit, Dynamic from the wallpaper on Android 12+, Ocean, Orchid, Graphite) and Pure black for the dark theme. The app no longer flashes a light window on start.
+- Overview starts with the signal gauge and shows whether internet access is validated or the network requires sign-in (captive portal).
+- Tap an open port in the device detail to open the web page, SSH or Telnet, or run a TCP ping or a Web/TLS check.
+- Ping and TCP ping keep running when you switch tabs. A chip in the top bar shows progress and lets you stop it.
+- Traceroute shows reverse DNS names for hops.
+- When SSH algorithm negotiation fails, the error shows what did not match and what the server offers. The text can be copied.
+- SSH profile and WoL device lists have one main action, with the other options in a menu or on long press. The Wi-Fi spectrum shows signal strength in its own column, LAN devices get an icon for their likely type, and dialogs and banners share one look. Subtle haptic feedback and list animations were added.
+- Cell detail now shows SINR on phones whose modem omits it from cell information: it is filled in from the same SIM's signal measurement when it clearly belongs to the primary LTE cell or the only 5G cell.
+
 ## 2.0.0 — síťová diagnostika, SSH a konzole na pozadí (2026-12-02)
 
 ### Česky

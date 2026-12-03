@@ -1,7 +1,7 @@
 # NetKit — design systém M3 („Čistý UniFi“)
 
 Závazný podklad pro vzhled aplikace od M3. Vzor: [prototyp](design/prototyp-m3.html), směr
-„Čistý UniFi“. Rozhodnutí: prace/15-navrh-m3.md (interní záznam). Kde se prototyp
+„Čistý UniFi“. Rozhodnutí: interní záznam 15. Kde se prototyp
 a tento dokument liší, platí tento dokument. Hodnoty px z prototypu = dp/sp v Compose.
 
 ## 1. Principy
@@ -24,7 +24,9 @@ Názvy tokenů v Compose zůstávají jako dnes, kde to jde. Nové tokeny jsou o
 
 Režim volí uživatel v Nastavení (zadání 46): Systém (výchozí, `isSystemInDarkTheme()`), Světlý,
 Tmavý; `SettingsHost` předá výsledek do `NetKitTheme(darkTheme = …)` a ikonám systémových lišt.
-WoL widget (Glance) dál sleduje systém. Vlastní barevné motivy nejsou.
+Widgety na ploše mají od zadání 55 vlastní styl per widget (Systémový, Tmavý NetKit, Světlý, Průhledný),
+nezávislý na režimu a schématu aplikace — viz §10. Barevná schémata a Čistě černá (zadání 55) popisuje §2.1;
+tabulka níže je výchozí schéma *NetKit*.
 
 | Token | Tmavý | Světlý | Použití |
 |---|---|---|---|
@@ -50,7 +52,7 @@ WoL widget (Glance) dál sleduje systém. Vlastní barevné motivy nejsou.
 `*Soft` varianty sémantických barev = barva s 14–15 % krytím v tmavém režimu, ve světlém
 10 % (`0x1A`, stejně jako `accentSoft`). Světlý režim musí splnit kontrast WCAG AA: text
 4,5:1 na `surface` i `background`, čáry grafů a ikony 3:1. Ověřuje
-`python3 -I tools/check_contrast.py` (parsuje tokeny z `Theme.kt`, nenulový návratový kód
+`python3 -I tools/check_contrast.py` (parsuje tokeny z `ui/theme`, nenulový návratový kód
 při selhání): `text`/`muted` na `surface`, `background` a `surface2` ≥ 4,5. Pro `dim` na `surface` a `background` platí ≥ 3:1. Dále se ověřují
 sémantické barvy jako text na `surface` ≥ 4,5 a jako čára ≥ 3; text štítku na jeho `*Soft`
 podkladu nad `surface` ≥ 4,5; `accentInk` na `accent` a terminál ≥ 4,5.
@@ -68,6 +70,58 @@ jako text na `surface` 4,44:1; štítky `info`/`ok`/`warn`/`err` na 14–15% pod
 ztmaveny (`info` `#1F6FC0`, `ok` `#12805A`, `warn` `#A86A00`, `err` `#C2413A` → hodnoty
 v tabulce). Odstín zůstal, změna je pod hranicí běžné rozlišitelnosti kromě `warn`
 (o ~10 % tmavší). Tmavý režim prošel beze změny.
+
+### 2.1 Barevná schémata, Dynamické a Čistě černá (zadání 55 §3, D33)
+
+Nastavení → Vzhled: Motiv (Systém / Světlý / Tmavý) + **Barevné schéma** + **Čistě černá**. Volba se
+uloží do `AppSettings.colorScheme` / `pureBlack` (DataStore, záloha konfigurace, sekce Nastavení) a
+projeví se hned (`SettingsHost` → `NetKitTheme(darkTheme, colorScheme, pureBlack)`), bez restartu.
+Výběr ukazuje u každého schématu miniaturu obrazovky (pozadí, karta, text, `muted`, `accent`, `ok`)
+v aktuálním režimu včetně Čistě černé.
+
+Pravidlo: schéma mění jen **neutrální vrstvy** (`background`, `surface*`, `border`, `divider`, `text`,
+`muted`, `dim`, `navBackground`) a **akcent** (`accent`, `accentInk`, `accentSoft`). Sémantické barvy
+`info`, `violet`, `ok`, `warn`, `err` (+ `*Soft`) a terminál jsou ve všech schématech hodnoty NetKit,
+takže kvalita signálu, série grafů a stavy znamenají všude totéž (`ColorSchemesTest`). Akcent má
+odstín mimo sémantické barvy: jantarový akcent byl zamítnut (splýval by s `warn`), fialový také
+(splýval by s `violet` = odesílání).
+
+| Schéma | Akcent tmavý / světlý | Pozadí / karta tmavé | Pozadí / karta světlé | Charakter |
+|---|---|---|---|---|
+| NetKit (výchozí) | `#2DD4BF` / `#0A7166` | `#0C131A` / `#141E28` | `#EEF3F6` / `#FFFFFF` | tabulka výše |
+| Oceán | `#22D3EE` / `#0E7490` | `#07111F` / `#0D1B2C` | `#EDF3F9` / `#FFFFFF` | námořnická modrá, azurový akcent (≈ 188°, `info` ≈ 213°) |
+| Orchidej | `#F27FD3` / `#A12F7C` | `#120D14` / `#1C1520` | `#F6F0F5` / `#FFFFFF` | švestkové tóny, růžovofialový akcent (≈ 318°, `err` ≈ 2°, `violet` ≈ 255°) |
+| Grafit | `#E4E4E7` / `#27272A` | `#0E0E10` / `#18181B` | `#F1F1F3` / `#FFFFFF` | neutrální šedá, akromatický akcent |
+| Dynamické | `primary` tapety | `surface` / `surfaceContainer` | `surfaceContainer` / `surfaceContainerLowest` | Material You, Android 12+ |
+
+Úplné hodnoty všech tokenů jsou v `androidApp/.../ui/theme/ColorSchemes.kt` (literály, které čte
+kontrolní skript). Světlé karty jsou ve všech schématech bílé, aby sémantické barvy měly stejný
+kontrast jako v NetKit.
+
+**Dynamické** (`dynamicDark/LightColorScheme`, API 31+): z tapety se berou neutrální vrstvy, text,
+obrysy a akcent (`primary`/`onPrimary`); sémantické barvy zůstávají NetKit. Pod Androidem 12 je
+volba ve výběru vidět, ale je neaktivní s vysvětlením „Vyžaduje Android 12 nebo novější“; uložené
+Dynamické (např. ze zálohy z novějšího telefonu) se tam vykreslí jako NetKit (`AppColorScheme.effective`).
+Kontrast Dynamického nejde ověřit staticky (závisí na tapetě) — patří do fyzického checklistu.
+
+**Čistě černá** (AMOLED): jen v tmavém režimu (`pureBlackActive`); `background` a `navBackground`
+jsou `#000000`, karty a vnořené vrstvy si nechají tón schématu, aby vrstvení (§1) zůstalo čitelné.
+Ve světlém režimu volba čeká a popisek říká „Projeví se jen v tmavém režimu“.
+
+**Okno a studený start (audit V13):** `windowBackground` ve stylech sleduje noční režim systému.
+Na Androidu 12+ proto `SettingsHost` předá motiv systému (`UiModeManager.setApplicationNightMode`:
+Systém = `MODE_NIGHT_AUTO`, Světlý = `NO`, Tmavý = `YES`; trvalé pro aplikaci, změna znovu vytvoří
+aktivitu) a pro Čistě černou nastaví motiv startovního okna `Theme.NetKit.PureBlack` (`values-night`:
+černé `windowBackground`; `SplashScreen.setSplashScreenTheme`). Obojí se volá jen při změně
+(poslední předaná hodnota v `SharedPreferences` `window-appearance`). Pozadí okna za Compose obsahem
+se za běhu nastaví na `background` aktivního schématu. Android 10–11 tyto API nemá: startovní okno
+tam dál sleduje systém (otevřený bod). Schémata se v pozadí okna liší jen nepatrně od NetKit, proto
+mají jen Čistě černá vlastní styl.
+
+**Kontrast:** `python3 -I tools/check_contrast.py` čte všechny palety `val <Schéma>(Dark|Light)NetKitColors`
+z adresáře `ui/theme` a pro každé schéma ověří světlou, tmavou a čistě černou variantu stejnými
+pravidly jako výše (28 kontrol na variantu). Widgety (`netKitMaterialColorScheme(dark)`) dál
+používají NetKit; schéma aplikace na ně nemá vliv, styly widgetů řeší řez S1.
 
 Série v grafech: první série `accent` (signál, brána) nebo `info` (příjem, internet), druhá
 `violet` (odesílání) **čárkovaná**, aby se lišila i bez barvy. Lichoběžníky spektra používají
@@ -125,14 +179,14 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 
 | Komponenta | Specifikace |
 |---|---|
-| `SegmentedTabs` | stopa `surface2`, rádius 12, padding 4. **Posuvný indikátor** `surface` (rádius 9) se animuje na vybranou položku. Vybraný text `text`, ostatní `muted`, výška 38. testTagy beze změny. |
+| `SegmentedTabs` | stopa `surface2`, rádius 12, padding 4. **Posuvný indikátor** `surface`, v tmavém režimu `surface3` (vlna 6, V6: `surface` v tmavé stopě splýval), rádius 9, se animuje na vybranou položku. Vybraný text `text`, ostatní `muted`, výška 38. Přepnutí uživatelem dá haptiku `SEGMENT_TICK` (§7). testTagy beze změny. |
 | `Panel` / `SectionCard` | `surface`, rádius 16, padding 20, bez okraje a stínu (světlý režim: stín 1 dp s 6 % krytím). |
 | Tlačítka | primární (`accent`/`accentInk`), tonální (`accentSoft`/`accent`), neutrální (`surface2`/`text`). Výška 44, malé 36. Ikona 18 + text 14,5/700. Obrysová tlačítka se nepoužívají. |
 | `Tag` (dříve `StatusChip`) | rádius 8, padding 4×9, `tag` styl, volitelná tečka 6 dp. Tóny: neutral (`surface2`/`muted`), accent, ok, warn, err, info. Sans, ne mono. |
 | `LiveBadge` | štítek „živě · 1 s“ v akcentu s pulzující tečkou (2 s, zvětšující se prstenec). |
 | `SignalGauge` | oblouk 240°, poloměr 62, tah 10, kulaté konce. Stopa `surface3`, hodnota v barvě kvality (ok/accent/warn/err). Uvnitř hodnota `gauge` + „dBm“, **pod obloukem** kvalita (13/700 v barvě kvality). Animace oblouku 800 ms. Stupnice `range` (M4): `GaugeRange.WIFI` −90…−30 dBm (RSSI), `GaugeRange.CELLULAR` −140…−44 dBm (RSRP). Bez `range` platí předané `fraction` jako dřív. Místo kvality smí být stav („Režim letadlo“, „Bez SIM“, „Bez služby“) v neutrální barvě. |
 | Mobilní měřidlo (M4) | `SignalGauge` s `GaugeRange.CELLULAR` a vedle něj SIM (`label`), operátor (`panelTitle`) a štítky: standard (accent s tečkou), „Data“ (jen při dvou SIM), „Roaming“ (warn). Pod tím dlaždice RSRQ, SINR (dB) a IPv4 mobilní sítě (mono). Další SIM jako řádky SIM. Kvalita podle RSRP: ≥ −80 výborný (ok), ≥ −90 dobrý (accent), ≥ −100 slabší (warn), jinak slabý (err). |
-| Karta cesty (M4) | `SectionCard` „Připojení“, vpravo jen menu (ikona s cílem 48 dp, `More`): „Obnovit“ a „Zjišťovat veřejnou IP“ se zaškrtávátkem. Uzly: poskytovatel (`Globe`: jméno, veřejná IPv4, IPv6, „AS…“ v `muted`), přístupový bod (`Router`, jen na Wi-Fi: pásmo a kanál), telefon (`Phone`: „Tento telefon“ a lokální IP). Uzel = kruh 40 na `surface2` s ikonou 20 `muted`, pod ním (nebo vedle něj ve sloupci) název `body` 600 a řádky `label`, IP v mono `text`. Spojovací linka 2 dp `surface3` vede středy ikon; na živé síti nad ní `accent` s krytím 35–75 %, které jemně dýchá (`rememberBreathing`, perioda 2 s, s omezením animací stojí). Stavy uzlu poskytovatele: načítání („zjišťuji veřejnou IP…“), veřejná IP, „za NAT operátora“ (štítek info), „veřejná IP nedostupná“, „zjišťování vypnuto“ a „Bez připojení“; v posledních třech je první úsek linky čárkovaný a nedýchá. IP se nikdy nezkracuje (viz §4). |
+| Karta cesty (M4) | `SectionCard` „Připojení“, vpravo jen menu (ikona s cílem 48 dp, `More`): „Obnovit“ a „Zjišťovat veřejnou IP“ se zaškrtávátkem. Na Přehledu leží **pod hlavním měřidlem** (Wi-Fi i mobilní, vlna 6, V1). Uzly: poskytovatel (`Globe`: jméno, veřejná IPv4, IPv6, „AS…“ v `muted`), přístupový bod (`Router`, jen na Wi-Fi, bez dalšího řádku: pásmo a kanál jsou v podtitulu obrazovky), telefon (`Phone`: „Tento telefon“ a lokální IP). Uzel = kruh 40 na `surface2` s ikonou 20 `muted`, pod ním (nebo vedle něj ve sloupci) název `body` 600 a řádky `label`, IP v mono `text`. Spojovací linka 2 dp `surface3` vede středy ikon; na živé síti nad ní `accent` s krytím 35–75 %, které jemně dýchá (`rememberBreathing`, perioda 2 s, s omezením animací stojí). Stavy uzlu poskytovatele: načítání („zjišťuji veřejnou IP…“), veřejná IP, „za NAT operátora“ (štítek info), „veřejná IP nedostupná“, „zjišťování vypnuto“ a „Bez připojení“; v posledních třech je první úsek linky čárkovaný a nedýchá. IP se nikdy nezkracuje (viz §4). |
 | Řádek se dvěma řádky (M4, Latence) | Jako řádek klíč–hodnota, ale pod popiskem (`body`, `muted`) jsou poznámky na samostatných řádcích: `label` v `muted`, strojové hodnoty mono (brána, cíl, resolver DNS, dotazované jméno). Hodnota vpravo nejvýš 55 % šířky, zarovnaná na účaří popisku; mezera 12 dp zůstává i při 360 dp a písmu 1,3. DNS: první poznámka je IP resolveru, nebo „Soukromé DNS · host“, druhá dotazované jméno. |
 | Řádek SIM (M4) | „SIM 1 · operátor“ (`body` 600) a pod ním štítky standardu, „Data“ (accent) a „Roaming“ (warn); vpravo „−97 dBm“ (`body` 600) a kvalita (`label` v barvě kvality). Rytmus a oddělovač jako řádek klíč–hodnota. |
 | Řádek roamingu (M4) | Vlevo „před 12 s“ (`body`, `muted`) a štítky: změna pásma („2,4 → 5 GHz“), jinak změna kanálu („k. 36 → 100“), a „po výpadku“ (warn); štítky se při úzké šířce zalomí pod čas. Vpravo obě zkrácené BSSID mono na jednom řádku. Na 412 dp nejvýš dva řádky. |
@@ -145,6 +199,11 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 | Tlačítko probuzení (WoL) | kruh 52, `accentSoft`/`accent`. Při čekání rotující prstenec, po úspěchu plný `accent` a štítek „odesláno · odpovídá na 22“. |
 | Spodní navigace | `navBackground`, horní linka `divider`, 5 položek. Ikona 22 v pilulce 54×30, vybraná: pilulka `accentSoft` a ikona `accent`, popisek `text`. Ostatní položky mají ikonu `dim` a popisek `muted`. |
 | Postranní navigace | Od šířky okna 600 dp `NavigationRail` se stejnými pěti cíli a barvami. Na nízké obrazovce se cíle svisle posouvají. Připojený SSH terminál na šířku využívá celou obsahovou plochu. |
+| `StatusBanner` (vlna 6, V5) | podklad `*Soft` tónu, rádius 12, padding 14×12. Vlevo ikona 16 dp v barvě tónu: info = kruh s „i“, varování = trojúhelník s „!“, chyba = kruh s ×, takže stav nenese jen barva. Text `body` (`LiveRegionMode.Polite`). Volitelný **slot akce** pod textem uvnitř banneru: malé tlačítko (např. „Povolit polohu“ tonální, „OK“ / „Zkusit znovu“ neutrální přes přetížení `StatusBanner(text, kind, actionLabel, onAction)`). Samostatné tlačítko pod bannerem se nepoužívá. |
+| `NetKitDialog` (vlna 6, V7) | jediný dialog aplikace (`ui/NetKitDialog.kt`): podklad `surface` bez tónového nádechu, tvar karty (rádius 16), titulek `NetKitDialogTitle` (Manrope 700, 20/26), obsah `text`. Tlačítka: potvrzení `PrimaryButton` malé, zrušení `NeutralButton` malé; textová tlačítka se v patě nepoužívají. Destruktivní potvrzení zůstává primární, co se ztratí, říká titulek nebo text. Tag dialogu v `modifier`, tagy uvnitř jsou v debug buildu resource id. |
+| Menu položky (vlna 6, V2) | Položka seznamu SSH a WoL: avatar 44 (rádius 12, `surface2`) \| název `panelTitle` + `user@host` (WoL: MAC, cíl, port a stav) \| jedna primární akce (Připojit tonální / kulaté Probudit) a ⋮ (`More`, cíl 48 dp). Ostatní akce jsou v menu `surface2` (rádius 12): Upravit, Přidat na plochu, Nahoru, Dolů a oddělené Smazat (čára `divider`, text a ikona `err`); nedostupná akce je vypnutá (`dim`). **Dlouhý stisk** textové části položky otevře stejné menu s haptikou `LONG_PRESS`. TalkBack dostane akce jako `customActions` s názvem položky („Upravit profil NAS“). Tagy: ⋮ `ssh_more_<id>` / `wol_more_<id>`, položky `ssh_edit_`, `ssh_pin_`, `ssh_up_`, `ssh_down_`, `ssh_delete_` a `wol_edit_`, `wol_pin_`, `wol_up_`, `wol_down_`, `device_delete_`. |
+| Řádek AP ve Spektru (vlna 6, V3) | vlevo `MarkerGlyph` (tvar a barva stopy v grafu, stejně jako v legendě; AP mimo graf má neutrální tečku 6 dp) \| SSID, štítky, výrobce, kanál · šířka · zabezpečení \| **pevný pravý sloupec RSSI** (min. 64 dp, roste s písmem): hodnota `value` v barvě kvality jako měřidlo (ok/accent/warn/err) + „dBm“ a pod ní 4 signálové čárky vyplněné podle kvality (`surface3` zbytek) \| chevron rozbalení (otočení 90°). Stejný sloupec má hlavička skupiny ESS. |
+| Ikona typu zařízení (vlna 6, V4) | Řádek a detail v Zařízení: ikona podle odhadu `lanDeviceKind` (sdílený kód): UPnP deviceType, pak služby mDNS, otevřené porty, NetBIOS jméno. Ikony `Router`, `Printer`, `Tv`, `Speaker`, `Nas`, `Camera`, `Phone`, `Computer`, obecné `Device`. Typ je jen ikona, text ho jako fakt neuvádí. |
 | `InfoNote` | ikona info `dim` + text 13 `muted`, rozbalení animované (`animateContentSize`). |
 | `EmptyState` | ikona 32 v kruhu `surface2`, krátká věta a primární akce pod ní (např. „Přidat zařízení“). |
 
@@ -193,6 +252,16 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
   „Odstranit animace“ znamená, že vše skočí rovnou na cíl a pulz ani rotace neběží
   (`LocalReduceMotion`).
 - Animace běží jen na viditelné obrazovce. Při `ON_PAUSE` se nekonečné animace zastaví.
+- **Položky seznamů** (vlna 6, V8): `animateListItem()` (`ui/motion/ListMotion.kt`) nad
+  `Modifier.animateItem` na Přehledu, v Zařízení, Nástrojích a WoL: vstup `base` (fade), posun `base`,
+  odchod `fast`. S omezením animací položka nemá animaci vůbec.
+- **Haptika** (vlna 6, V8): `rememberNetKitHaptics()` (`ui/Haptics.kt`) přes `View.performHapticFeedback`,
+  takže platí systémové „Odezva při dotyku“; vlastní přepínač aplikace nemá. Pod API 30 je CONFIRM `VIRTUAL_KEY` a REJECT `LONG_PRESS`, pod API 34 je SEGMENT_TICK `CLOCK_TICK` (`hapticConstant`). Jen tyto okamžiky:
+  `CONFIRM` — probuzené zařízení odpovědělo (WoL), dokončený test rychlosti, dokončený ručně spuštěný
+  sken Zařízení; `REJECT` — selhání téhož (neodeslaný paket, bez odpovědi, test selhal; zrušení
+  uživatelem je tiché); `SEGMENT_TICK` — přepnutí `SegmentedTabs` uživatelem; `LONG_PRESS` — dlouhý
+  stisk položky a kopírování. `HapticOnChange` reaguje jen na změnu během zobrazení, návrat ke
+  starému výsledku je tichý.
 - Žádné paralaxy, částice ani skeleton shimmer. Jediný „shimmer“ je průběhový pruh
   hledání zařízení.
 
@@ -237,5 +306,45 @@ Screenshoty z emulátoru `netkit-api35` (`artifacts/m3/shots/`) pro každou obra
 Kontrola proti prototypu a tomuto dokumentu:
 - nic oříznutého ani překrytého;
 - hodnoty bez tří teček;
-- kontrast podle §2;
+- kontrast podle §2 a §2.1 (všechna statická schémata a Čistě černá skriptem, Dynamické na zařízení);
 - hierarchie: jeden přepínač, jedna akce v hlavičce.
+
+## 10. Widgety na ploše (zadání 55, D33)
+
+Implementace a API: `docs/funkce/widgety.md`. Komponenty jsou v `androidApp/.../widget/WidgetUi.kt`.
+
+**Styly.** Systémový (API 31+ dynamické barvy Material You přes `GlanceTheme`, starší paleta NetKit podle
+režimu systému), Tmavý NetKit (pozadí `surface` `#141E28`), Světlý (`surface` `#FFFFFF`), Průhledný
+(tmavé sklo: tmavý `surface` s krytím 0–100 % po 10, výchozí 60 %, světlý text v obou režimech systému). Texty a kontejnery z tokenů §2 (`text`, `muted`,
+`surface2`/`surface3`, `accent`, `accentInk`); tóny kvality `ok` / `warn` / `err` jako v aplikaci, kvalita vždy barvou **i** slovem.
+Mimo tokeny stylů nejsou ve widgetech žádné barvy.
+
+**Typografie.** Glance (RemoteViews) vlastní fonty nepodporuje, proto widgety používají systémový
+sans-serif (texty, hodnoty) a monospace (IP adresy) — pravidlo Manrope + JetBrains Mono z §3 pro widgety
+neplatí. Velikosti (`WidgetType`): hlavní hodnota 30 sp (4×2), 26 sp (2×2), 18–20 sp (jeden řádek),
+titulek 14, tělo 13, štítek 12, drobný text 11 sp.
+
+**Tvary a rozestupy.** Vnější rohy `android.R.dimen.system_app_widget_background_radius` (launcher je
+oříznutím sjednotí), vnitřní 10 dp; okraj 12 dp (2×1 8 dp, 4×2 10 dp). Dotykové cíle ≥ 48 dp (kulaté
+ikonové akce mají menší kresbu uvnitř 48 dp plochy).
+
+**Komponenty.** Hlavička (ikona v dlaždici, titulek, podtitulek, akce vpravo), hlavní hodnota s jednotkou,
+štítek kvality (tečka + slovo), řádek (ikona, štítek, hodnota), dlaždice mřížky, kulaté a široké tlačítko.
+Celý widget má jeden TalkBack popis se souhrnem hodnot.
+
+**Velikosti.** Pět tříd: 2×1, 4×1, 2×2, 4×2, 4×3 (`WidgetSizeClass`); každá má vlastní rozvržení bez
+prázdných ploch, řádky podle priority. Ověření: galerie stylů × velikostí ve fázi `netstatus-widget`
+(`artifacts/vlna6/S1/`); na telefonu `docs/testovani.md` §35.
+
+**Seznamové widgety (S4: WoL – více zařízení, SSH, Dostupnost cílů).** Řádek ≥ 48 dp (kontejner `surface2`,
+vnitřní roh 10 dp, mezera 3–4 dp): ikona typu nebo tečka tónu, název (tělo, tučně), podřádek se stavem (štítek,
+barva tónu) a případně kulatá akce. Výška widgetu se dělí mezi řádky; co se nevejde, nahradí řádek „+N další
+v aplikaci“ a hlavička se ukáže, jen když zbude místo (`widgetListLayout`). Úzké výšky (2×1, 4×1) mají
+místo řádků čipy. Doplňkové výškové body 180 a 250 dp (`WIDGET_LIST_BREAKPOINTS`). Ověření: fáze
+`action-widgets` (`artifacts/vlna6/S4/`), telefon `docs/testovani.md` §36.
+
+**S3 (Mobilní síť, Veřejná IP).** Bez nových komponent; nová ikona `ic_widget_copy` (vlastní tahová kresba
+dvou překrytých listů, 24 dp, stejná tloušťka jako ostatní ikony widgetů) pro kopírování adresy. Statický
+`previewLayout` Mobilní sítě potřebuje tón `warn` jako resource: `@color/widget_warn` je kopie tokenu `warn`
+z §2 (světlý `#975F00`, tmavý `#F5B544`), žádná nová barva. „Obnovení se nezdařilo“ u Veřejné IP je tón `err`
+s textem. Ověření galerií ve fázi `net-widgets` (`artifacts/vlna6/S3/`); na telefonu §37.

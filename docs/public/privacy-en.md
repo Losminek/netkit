@@ -61,12 +61,34 @@ in files you export and in the local snapshot for the network status widget.
 NetKit reads byte counters for its traffic chart, not other users' packet contents.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
 
-The network status widget shows the latest signal and link readings, gateway latency
-and speed test result on your home screen. It saves the Wi-Fi name and public IP
-to its snapshot only if you enable the respective options. It hides both on the
-lock screen. Refreshing the widget reads radio information without sending network
-requests. People who can see your home screen can see the names you chose for your
+The network status widget shows the latest signal and link readings, gateway latency,
+speed test result and, without Wi-Fi, the mobile operator, network type and signal
+strength on your home screen. It saves the Wi-Fi name and the public IP with its
+provider to its snapshot only if you enable the respective options. It hides both on
+the lock screen. Refreshing the widget reads radio information without sending network
+requests. Only when both the widget's public IP option and public IP lookup in Overview
+are on, tapping refresh or saving the widget settings looks up the public IP the same
+way Overview does; with the Wi-Fi name option on, the app reads the name at that moment,
+which the system records as location access. Widget picker previews contain sample
+data only. People who can see your home screen can see the names you chose for your
 Wake-on-LAN widget and pinned device or profile shortcuts. The signal tile opens Overview.
+The Mobile network widget shows the operator, network type and signal strength of both SIMs
+from Overview or after you tap refresh (the phone reads the signal without location and
+without a network request); it keeps only these values, never a cell identifier or SIM
+numbers. The Public IP widget shows the public IPv4/IPv6 and provider looked up by Overview
+or by a tap on the widget, and only while public IP lookup is on; turning the lookup off
+deletes its copy. It shows neither the address nor the provider on the lock screen. Its copy
+button puts the address on the clipboard.
+[D15](data-toky.md#d15), [D26](data-toky.md#d26)
+
+The Wake-on-LAN (multiple devices), SSH, Speed and Target reachability widgets show the device, profile
+and target names you chose and the latest results on your home screen. The SSH widget stores no address,
+user or key, and you always confirm the connection in the app (including the SSH lock). The speed test
+button opens the app and starts the test with the same prompts and consents as in the app. On tap, and
+about every 30 minutes if you turn it on, the Target reachability widget pings or opens a TCP connection
+to the chosen targets and resolves their names through the active network's DNS. Check only your own
+networks and devices.
+[D32](data-toky.md#d32)
 
 ## 3. Network diagnostics, Wake-on-LAN and SSH
 
@@ -180,7 +202,7 @@ system number (ASN). The active network's resolver and Team Cymru therefore
 receive those details. Overview keeps results in memory, with a cache freshness of
 10 minutes. “Look up public IP” in the Connection card menu disables the feature,
 cancels ongoing queries, clears the result from memory and deletes any public IP
-saved for the widget. It does not delete
+saved for the widgets. It does not delete
 records held by recipients.
 [D15](data-toky.md#d15)
 

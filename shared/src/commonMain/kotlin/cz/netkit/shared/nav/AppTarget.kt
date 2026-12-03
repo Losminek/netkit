@@ -27,6 +27,11 @@ sealed interface AppTarget {
     /** Přehled (Signal tab). */
     data object Signal : AppTarget
     data object Spectrum : AppTarget
+    /**
+     * Přehled, segment Rychlost (zadání 55 S4, Speed widget). Only opens the segment: a test starts only with the
+     * one-time token of the app's own non-exported launch activity (`SpeedWidgetLaunchActivity`), never from this target.
+     */
+    data object Speed : AppTarget
     /** SSH tab (session notification, zadání 42); opens the tab only, never a session or profile. */
     data object Ssh : AppTarget
     data class LanTools(val tool: AppLanTool) : AppTarget
@@ -54,6 +59,7 @@ fun parseAppTarget(raw: String?): AppTarget? {
     when (raw) {
         "signal" -> return AppTarget.Signal
         "spectrum" -> return AppTarget.Spectrum
+        "speed" -> return AppTarget.Speed
         "ssh" -> return AppTarget.Ssh
     }
     val slash = raw.indexOf('/')
@@ -72,6 +78,7 @@ fun parseAppTarget(raw: String?): AppTarget? {
 fun AppTarget.encode(): String = when (this) {
     AppTarget.Signal -> "signal"
     AppTarget.Spectrum -> "spectrum"
+    AppTarget.Speed -> "speed"
     AppTarget.Ssh -> "ssh"
     is AppTarget.LanTools -> "lan_tools/${tool.key}"
     is AppTarget.SshProfile -> { require(isValidAppTargetId(id)); "ssh_profile/$id" }

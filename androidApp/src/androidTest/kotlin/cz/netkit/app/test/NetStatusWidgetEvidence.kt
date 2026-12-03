@@ -7,8 +7,6 @@ import android.app.Instrumentation
 import android.app.SyncNotedAppOp
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
@@ -26,8 +24,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.compose
 import cz.netkit.app.R
-import cz.netkit.app.netstatus.NET_STATUS_MEDIUM
-import cz.netkit.app.netstatus.NET_STATUS_SMALL
+import cz.netkit.app.netstatus.NET_STATUS_SIZES
+import cz.netkit.shared.netstatus.NetStatusCell
+import cz.netkit.shared.netstatus.NetStatusRadio
+import cz.netkit.shared.widget.WidgetSizeClass
 import cz.netkit.app.netstatus.NetStatusWidget
 import cz.netkit.shared.netstatus.NetStatusData
 import cz.netkit.shared.netstatus.NetStatusGateway
@@ -180,22 +180,53 @@ private suspend fun renderEvidence(test: Instrumentation, app: M1TestApplication
         publicIp = NetStatusLabel(now - 12 * minute, "203.0.113.7"),
     )
     val s = { id: Int -> app.getString(id) }
-    val small = DpSize(150.dp, 64.dp)
-    val medium = DpSize(300.dp, 150.dp)
+    // Zadání 55: launcher-like host sizes of the five layout classes (each above its Glance breakpoint).
+    val host = mapOf(WidgetSizeClass.SMALL to DpSize(150.dp, 64.dp), WidgetSizeClass.WIDE to DpSize(320.dp, 72.dp),
+        WidgetSizeClass.SQUARE to DpSize(160.dp, 160.dp), WidgetSizeClass.LARGE to DpSize(320.dp, 160.dp),
+        WidgetSizeClass.TALL to DpSize(320.dp, 240.dp))
+    fun case(name: String, size: WidgetSizeClass, data: NetStatusData, lockscreen: Boolean = false, expect: List<String>,
+             absent: List<String> = emptyList()) = RenderCase(name, NET_STATUS_SIZES.getValue(size), host.getValue(size), data, lockscreen, expect, absent)
+    val minus = "\u2212"
+    val stale = fresh.copy(radio = fresh.radio!!.copy(atMs = now - 26 * 60 * minute), gateway = null, speed = fresh.speed!!.copy(atMs = now - 27 * 60 * minute))
+    val cell = fresh.copy(radio = NetStatusRadio(now - 2 * minute, wifi = false), cell = NetStatusCell(now - minute, "Operator", "LTE", -97, -11, 14))
+    val oldLabels = fresh.copy(radio = fresh.radio!!.copy(atMs = now, source = NetStatusRadioSource.WIDGET_REFRESH),
+        ssid = NetStatusLabel(now - 180 * minute, "TestNet-5G"), publicIp = NetStatusLabel(now - 180 * minute, "203.0.113.7"))
+    val oldCell = cell.copy(radio = NetStatusRadio(now, wifi = false, source = NetStatusRadioSource.WIDGET_REFRESH),
+        cell = NetStatusCell(now - 60 * minute, "Operator", "LTE", -97, -11, 14))
+    /** The fixed text of a format string in front of its first placeholder ("IP z ", "Obnoveno před "). */
+    fun prefix(id: Int) = s(id).substringBefore('%')
     val cases = listOf(
-        RenderCase("fresh-small", NET_STATUS_SMALL, small, fresh, expect = listOf("-58 dBm", app.getString(R.string.netstatus_channel_short, 36) + " ·", age(app, R.string.netstatus_age_format))),
-        RenderCase("fresh-medium-ssid", NET_STATUS_MEDIUM, medium, fresh, expect = listOf("TestNet-5G", "-58 dBm", app.getString(R.string.netstatus_channel, 36),
-            "80 MHz", "866", "412", "203.0.113.7", age(app, R.string.netstatus_signal_age_format))),
-        RenderCase("fresh-medium-no-ssid", NET_STATUS_MEDIUM, medium, fresh.copy(settings = NetStatusSettings()),
-            expect = listOf(s(R.string.netstatus_title), "-58 dBm"), absent = listOf("TestNet-5G", "203.0.113.7")),
-        RenderCase("lockscreen-medium", NET_STATUS_MEDIUM, medium, fresh, lockscreen = true, expect = listOf("-58 dBm"), absent = listOf("TestNet-5G", "203.0.113.7")),
-        RenderCase("stale-small", NET_STATUS_SMALL, small, fresh.copy(radio = fresh.radio!!.copy(atMs = now - 26 * 60 * minute),
-            gateway = null, speed = fresh.speed!!.copy(atMs = now - 27 * 60 * minute)), expect = listOf(s(R.string.netstatus_open_app)), absent = listOf("-58 dBm")),
-        RenderCase("stale-medium", NET_STATUS_MEDIUM, medium, fresh.copy(radio = fresh.radio!!.copy(atMs = now - 26 * 60 * minute),
-            gateway = null, speed = fresh.speed!!.copy(atMs = now - 27 * 60 * minute)),
-            expect = listOf(s(R.string.netstatus_open_app)), absent = listOf("-58 dBm", "TestNet-5G", "412")),
-        RenderCase("nodata-small", NET_STATUS_SMALL, small, NetStatusData(), expect = listOf(s(R.string.netstatus_no_data))),
-        RenderCase("nodata-medium", NET_STATUS_MEDIUM, medium, NetStatusData(), expect = listOf(s(R.string.netstatus_no_data), s(R.string.netstatus_open_app))),
+        // The SSID / IP bug (H1): every size shows the enabled SSID; the public IP from the 4×1 size up.
+        case("fresh-small", WidgetSizeClass.SMALL, fresh, expect = listOf("${minus}58", "TestNet-5G")),
+        case("fresh-wide", WidgetSizeClass.WIDE, fresh, expect = listOf("${minus}58", "TestNet-5G", "203.0.113.7")),
+        case("fresh-square", WidgetSizeClass.SQUARE, fresh, expect = listOf("${minus}58", "TestNet-5G")),
+        case("fresh-medium-ssid", WidgetSizeClass.LARGE, fresh, expect = listOf("TestNet-5G", "${minus}58", "866", "203.0.113.7")),
+        case("fresh-tall", WidgetSizeClass.TALL, fresh, expect = listOf("TestNet-5G", "${minus}58", "866", "203.0.113.7", "412")),
+        case("fresh-medium-no-ssid", WidgetSizeClass.LARGE, fresh.copy(settings = NetStatusSettings()),
+            expect = listOf("${minus}58"), absent = listOf("TestNet-5G", "203.0.113.7")),
+        case("lockscreen-medium", WidgetSizeClass.LARGE, fresh, lockscreen = true, expect = listOf("${minus}58"), absent = listOf("TestNet-5G", "203.0.113.7")),
+        case("cell-medium", WidgetSizeClass.LARGE, cell, expect = listOf("Operator", "${minus}97", "LTE"), absent = listOf("TestNet-5G")),
+        case("stale-small", WidgetSizeClass.SMALL, stale, expect = listOf(s(R.string.netstatus_open_app)), absent = listOf("${minus}58")),
+        case("stale-medium", WidgetSizeClass.LARGE, stale, expect = listOf(s(R.string.netstatus_open_app)), absent = listOf("${minus}58", "TestNet-5G", "412")),
+        case("nodata-small", WidgetSizeClass.SMALL, NetStatusData(), expect = listOf(s(R.string.netstatus_no_data))),
+        case("nodata-medium", WidgetSizeClass.LARGE, NetStatusData(), expect = listOf(s(R.string.netstatus_no_data), s(R.string.netstatus_open_app))),
+        // Revize S1 (P2): the refresh renewed the signal, the SSID / IP reads failed: the kept values say when.
+        case("refresh-old-ssid-ip-medium", WidgetSizeClass.LARGE, oldLabels,
+            expect = listOf("TestNet-5G", "203.0.113.7", prefix(R.string.netstatus_ssid_from), prefix(R.string.netstatus_ip_from))),
+        case("refresh-old-ssid-ip-tall", WidgetSizeClass.TALL, oldLabels,
+            expect = listOf(prefix(R.string.netstatus_ssid_from), prefix(R.string.netstatus_ip_from))),
+        case("refresh-old-ssid-ip-wide", WidgetSizeClass.WIDE, oldLabels,
+            expect = listOf(prefix(R.string.netstatus_ssid_from), prefix(R.string.netstatus_ip_from))),
+        // Revize S1 (P2): a refresh without Wi-Fi does not make the hour-old mobile value look just refreshed (the
+        // 4×3 footer has the long age format).
+        case("refresh-old-cell-tall", WidgetSizeClass.TALL, oldCell,
+            expect = listOf("${minus}97", prefix(R.string.netstatus_signal_age_format), prefix(R.string.netstatus_ip_from)),
+            absent = listOf(prefix(R.string.netstatus_refreshed_age_format))),
+        // Revize S1 (P2): 2G stores RSSI, 3G RSCP; RSRP only for LTE/NR.
+        case("cell-gsm-medium", WidgetSizeClass.LARGE, cell.copy(cell = NetStatusCell(now - minute, "Operator", "GSM", -85)),
+            expect = listOf("${minus}85", s(R.string.netstatus_rssi)), absent = listOf(s(R.string.netstatus_rsrp))),
+        case("cell-umts-medium", WidgetSizeClass.LARGE, cell.copy(cell = NetStatusCell(now - minute, "Operator", "UMTS", -90)),
+            expect = listOf("${minus}90", s(R.string.netstatus_rscp)), absent = listOf(s(R.string.netstatus_rsrp))),
     )
     for (case in cases) {
         app.netStatus.replaceForEvidence(case.data)
@@ -207,7 +238,6 @@ private suspend fun renderEvidence(test: Instrumentation, app: M1TestApplication
         val texts = mutableListOf<String>()
         var chronometers = 0
         val file = File(app.filesDir, "m1-evidence/netstatus-${case.name}.png")
-        check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
         test.runOnMainSync {
             val root = inflate(app, views, case.host)
             fun walk(view: View) {
@@ -221,24 +251,18 @@ private suspend fun renderEvidence(test: Instrumentation, app: M1TestApplication
                 if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
             }
             walk(root)
-            // Lay out again with the formatted Chronometer text, as the launcher does after the first tick.
-            root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-            root.draw(Canvas(bitmap))
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            bitmap.recycle()
+            saveWidgetPng(app, root, file, wallpaper = false)
         }
         val joined = texts.joinToString(" | ")
         marker("NETSTATUS:RENDER:${case.name}:TEXTS:${joined.replace('\n', ' ')}")
         for (expected in case.expect) check(joined.contains(expected) || (expected.startsWith(AGE) && Regex(expected.removePrefix(AGE)).containsMatchIn(joined))) {
             "${case.name}: missing '$expected' in $joined" }
         for (absent in case.absent) check(!joined.contains(absent)) { "${case.name}: unexpected '$absent'" }
-        if (case.name.startsWith("fresh")) check(chronometers == 1) { "${case.name}: live age missing" }
+        if (case.name.startsWith("fresh")) check(chronometers >= 1) { "${case.name}: live age missing" }
         marker("NETSTATUS:RENDER:${case.name}:PASS")
         marker("SCREENSHOT:files/m1-data/${M1TestApplication.runId}/m1-evidence/netstatus-${case.name}.png")
     }
+    widgetGalleryEvidence(test, app, marker)
     // Leave an honest state for a widget placed on the emulator: the last refresh-free snapshot.
     app.netStatus.replaceForEvidence(fresh)
 }
@@ -251,7 +275,7 @@ private fun age(app: M1TestApplication, id: Int): String {
 }
 
 /** Inflates [views] like a launcher at [size] (dp) and lays it out. */
-private fun inflate(app: M1TestApplication, views: RemoteViews, size: DpSize): View {
+internal fun inflate(app: M1TestApplication, views: RemoteViews, size: DpSize): View {
     val density = app.resources.displayMetrics.density
     val width = (size.width.value * density).toInt()
     val height = (size.height.value * density).toInt()

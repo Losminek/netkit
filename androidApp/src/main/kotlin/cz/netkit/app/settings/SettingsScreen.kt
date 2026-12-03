@@ -34,10 +34,10 @@ import cz.netkit.app.R
 import cz.netkit.app.lan.LanViewModel
 import cz.netkit.app.lan.LanDevicesViewModel
 import cz.netkit.app.speed.SpeedTestViewModel
-import cz.netkit.app.ssh.NetKitAlert
 import cz.netkit.app.ssh.netKitSwitchColors
 import cz.netkit.app.ui.InfoNote
 import cz.netkit.app.ui.ListRow
+import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.NetKitIcons
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.PrimaryButton
@@ -68,7 +68,8 @@ private enum class SettingsAction(val tag: String) {
 }
 
 /**
- * Settings (zadání 46 §3), a subscreen of Přehled next to About: theme, app language (Android 13+),
+ * Settings (zadání 46 §3), a subscreen of Přehled next to About: theme, colour scheme and
+ * "Čistě černá" (zadání 55 §3), app language (Android 13+),
  * keep the display on during measurements, consents and online queries, histories and the iperf3
  * target, and the update check moved here from About. Every reset acts through the ViewModel that
  * owns the data, so the open screens see the change at once. Deleting a history asks first.
@@ -134,6 +135,12 @@ fun SettingsScreen(
                     prefs.theme.ordinal, { settings.setTheme(ThemeMode.entries[it]) },
                     testTags = ThemeMode.entries.map { "settings_theme_" + it.name.lowercase() },
                 )
+                Caption(stringResource(R.string.settings_scheme))
+                ColorSchemePicker(prefs.colorScheme, prefs.pureBlack, settings::setColorScheme)
+                Caption(stringResource(R.string.settings_scheme_note))
+                SwitchRow(stringResource(R.string.settings_pure_black),
+                    stringResource(if (NetKitTheme.colors.isDark) R.string.settings_pure_black_detail else R.string.settings_pure_black_light),
+                    prefs.pureBlack, "settings_pure_black", onChange = settings::setPureBlack)
             }
         }
         item(key = "language") {
@@ -222,7 +229,7 @@ fun SettingsScreen(
             else -> stringResource(R.string.settings_confirm_delete_title) to stringResource(R.string.settings_confirm_delete_text,
                 stringResource(R.string.settings_history_iperf), pluralStringResource(R.plurals.settings_history_count, iperfCount, iperfCount))
         }
-        NetKitAlert(
+        NetKitDialog(
             onDismiss = { confirm = null }, title = title,
             confirm = { PrimaryButton(stringResource(if (action == SettingsAction.LAN_CONSENT) R.string.settings_forget else R.string.settings_delete),
                 { run(action) }, Modifier.testTag("settings_confirm")) },

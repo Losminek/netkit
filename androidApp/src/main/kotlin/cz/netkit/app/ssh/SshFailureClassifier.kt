@@ -4,7 +4,9 @@ import com.jcraft.jsch.JSchAlgoNegoFailException
 import com.jcraft.jsch.JSchChangedHostKeyException
 import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.JSchStrictKexException
+import cz.netkit.shared.ssh.SshAlgorithmMismatch
 import cz.netkit.shared.ssh.SshFailure
+import cz.netkit.shared.ssh.sshAlgorithmMismatch
 import kotlinx.coroutines.TimeoutCancellationException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -24,4 +26,13 @@ fun classifySshFailure(error: Throwable): SshFailure {
         causes.any { it is java.io.IOException || it is JSchException } -> SshFailure.CONNECTION
         else -> SshFailure.UNKNOWN
     }
+}
+
+/**
+ * Vlna 6 F5: which list failed and both proposals, from JSch's public getters only. The exception
+ * message is not used (it repeats the same server-controlled text unsanitized); `shared` sanitizes.
+ */
+fun sshAlgorithmMismatchOf(error: Throwable): SshAlgorithmMismatch? {
+    val nego = generateSequence(error) { it.cause }.take(8).filterIsInstance<JSchAlgoNegoFailException>().firstOrNull() ?: return null
+    return sshAlgorithmMismatch(nego.algorithmName, nego.jSchProposal, nego.serverProposal)
 }

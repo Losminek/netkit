@@ -41,6 +41,17 @@ enum class LanTool { DISCOVERY, PING, TCP_PING, TRACE, PORTS, DNS, MDNS, SUBNET,
         DISCOVERY, MDNS, SUBNET, MAC_VENDOR -> null
     }
 }
+/** Vlna 6 F4: kind of the visible tool's run for the navigation policy in `shared`. */
+internal val LanUiState.runKind: LanRunKind get() = when {
+    tool == LanTool.PING && mtuSweep -> LanRunKind.MTU_SWEEP
+    tool == LanTool.PING -> LanRunKind.PING
+    tool == LanTool.TCP_PING -> LanRunKind.TCP_PING
+    else -> LanRunKind.OTHER
+}
+/** Chip for a running ping-like tool; target and port of the run come from its latest result when there is one. */
+internal fun LanUiState.runChip(): PingChip? = if (!busy) null else results.lastOrNull().let { last ->
+    pingChip(runKind, last?.address?.takeIf { it.isNotEmpty() } ?: host, last?.port ?: tcpPort.toIntOrNull(), samples, sent, received)
+}
 internal data class LanProbeSettings(val timeout: Int = 1000, val parallel: Int = 1, val error: Int? = null)
 internal fun validatedProbeSettings(tool: LanTool, timeoutText: String, parallelText: String): LanProbeSettings {
     val timeout = if(tool in listOf(LanTool.DNS,LanTool.MDNS)) 1000 else
@@ -298,6 +309,15 @@ class LanViewModel internal constructor(
     fun selectHost(address: String) { host(address); tool(LanTool.PING) }
     fun continueTrace() {
         mutable.update { if (it.awaitingTrace) it.copy(awaitingTrace = false, notice = null) else it }
+    }
+    /**
+     * Vlna 6 F4: tab or segment switch inside the app. A running ping or TCP ping keeps going (the top-bar
+     * chip shows it with Stop); every other run or pending confirmation stops as before. onStop still calls [cancelActive].
+     */
+    fun cancelForNavigation() {
+        val current = state.value
+        if (current.busy && lanRunSurvivesNavigation(current.runKind)) return
+        cancelActive()
     }
     fun cancelActive() { pending.set(null); generation.incrementAndGet(); active?.cancel(); active=null; mutable.update { it.copy(busy=false,webConfirmation=null,confirmation=false,awaitingTrace=false,
         notice=if(it.awaitingTrace) null else it.notice,runStatus=if(it.busy) LanRunStatus.CANCELLED else it.runStatus) } }
@@ -717,19 +737,25 @@ class LanViewModel internal constructor(
             try { traceProbe(route, ip, timeout, ttl) } catch (_: TimeoutCancellationException) { PingReply(null) }
         }, record = { ttl, address, reply ->
             val measureHop = address.isNotEmpty() && address != ip
-            val milliseconds = if (measureHop) {
-                val echoTimeout = minOf(timeout,1000)
-                val samples = mutableListOf<Double?>()
-                repeat(3) {
-                    currentCoroutineContext().ensureActive()
-                    samples += try {
-                        withTimeoutOrNull(echoTimeout.toLong()) { backend.ping(route,address,echoTimeout).milliseconds }
-                    } catch (_: IcmpUnavailableException) { null }
-                }
-                // Direct echo RTT on the same network, not the duration of the TTL-exceeded probe.
-                pingStatistics(samples).minimum
-            } else reply.milliseconds
-            append(LanResult(address,method=if (measureHop) "TTL+ICMP" else "TTL",milliseconds=milliseconds,detail=ttl.toString(),routeMayBeOutsideWifi=routeWarning),runId)
+            val (milliseconds, name) = coroutineScope {
+                // Vlna 6 F6: PTR name of the hop runs alongside the echo samples. Hops are recorded one by one,
+                // so at most one lookup is in flight; LanBackend.reverse limits it to 1.5 s on the same network.
+                val ptr = if (address.isNotEmpty()) async { reverseOrEmpty(route, address) } else null
+                val rtt = if (measureHop) {
+                    val echoTimeout = minOf(timeout,1000)
+                    val samples = mutableListOf<Double?>()
+                    repeat(3) {
+                        currentCoroutineContext().ensureActive()
+                        samples += try {
+                            withTimeoutOrNull(echoTimeout.toLong()) { backend.ping(route,address,echoTimeout).milliseconds }
+                        } catch (_: IcmpUnavailableException) { null }
+                    }
+                    // Direct echo RTT on the same network, not the duration of the TTL-exceeded probe.
+                    pingStatistics(samples).minimum
+                } else reply.milliseconds
+                rtt to (ptr?.await().orEmpty())
+            }
+            append(LanResult(address,name=name,method=if (measureHop) "TTL+ICMP" else "TTL",milliseconds=milliseconds,detail=ttl.toString(),routeMayBeOutsideWifi=routeWarning),runId)
             publish(runId) { it.copy(progress=ttl) }
         }, awaitContinue = {
             publish(runId) { it.copy(awaitingTrace = true, notice = R.string.lan_trace_paused) }

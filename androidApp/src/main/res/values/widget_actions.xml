@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 55 S4: action widgets (WoL – více zařízení, SSH, Rychlost, Dostupnost cílů). -->
+    <string name="widget_config_save">Uložit widget</string>
+    <string name="widget_list_more">+%1$d další v aplikaci</string>
+
+    <!-- WoL – více zařízení -->
+    <string name="wol_multi_widget_label">WoL – více zařízení</string>
+    <string name="wol_multi_widget_description">Probudí 2–4 vybraná zařízení, každé vlastním tlačítkem</string>
+    <string name="wol_multi_widget_unconfigured">Klepněte a vyberte zařízení</string>
+    <string name="wol_multi_widget_reconfigure">Některé zařízení bylo smazáno, klepněte na něj a vyberte znovu</string>
+    <string name="wol_multi_widget_wake">Probudit %1$s</string>
+    <plurals name="wol_multi_widget_count">
+        <item quantity="one">%1$d zařízení</item>
+        <item quantity="few">%1$d zařízení</item>
+        <item quantity="many">%1$d zařízení</item>
+        <item quantity="other">%1$d zařízení</item>
+    </plurals>
+    <string name="wol_multi_widget_config_title">Widget WoL – více zařízení</string>
+    <string name="wol_multi_widget_config_subtitle">Vyberte 2 až %1$d zařízení v pořadí, v jakém je chcete mít ve widgetu</string>
+    <string name="wol_multi_widget_config_hint">Vybráno %1$d z %2$d. Pořadí = pořadí klepnutí.</string>
+    <string name="wol_multi_widget_config_empty">Widget potřebuje aspoň dvě zařízení. Přidejte je v záložce WoL (pro jedno zařízení použijte widget Probudit).</string>
+
+    <!-- SSH -->
+    <string name="ssh_widget_label">SSH</string>
+    <string name="ssh_widget_description">Rychlé připojení k 1–4 vybraným profilům SSH, Telnet nebo USB</string>
+    <string name="ssh_widget_unconfigured">Klepněte a vyberte profily</string>
+    <string name="ssh_widget_locked">Skryto na zamčené obrazovce</string>
+    <string name="ssh_widget_deleted">Profil smazán, klepněte a vyberte znovu</string>
+    <string name="ssh_widget_deleted_item">%1$s: profil smazán</string>
+    <string name="ssh_widget_kind_ssh">SSH</string>
+    <string name="ssh_widget_kind_telnet">Telnet</string>
+    <string name="ssh_widget_kind_usb">USB konzole</string>
+    <plurals name="ssh_widget_count">
+        <item quantity="one">%1$d profil</item>
+        <item quantity="few">%1$d profily</item>
+        <item quantity="many">%1$d profilu</item>
+        <item quantity="other">%1$d profilů</item>
+    </plurals>
+    <string name="ssh_widget_config_title">Widget SSH</string>
+    <string name="ssh_widget_config_subtitle">Vyberte 1 až %1$d profilů. Klepnutí ve widgetu otevře potvrzení připojení; zámek SSH platí.</string>
+    <string name="ssh_widget_config_hint">Vybráno %1$d z %2$d. Widget ukazuje jen název profilu, ne adresu ani uživatele.</string>
+    <string name="ssh_widget_config_empty">Zatím nemáte žádný profil. Přidejte ho v záložce SSH.</string>
+    <string name="ssh_widget_config_failed">Profily se nepodařilo načíst.</string>
+
+    <!-- Rychlost -->
+    <string name="speed_widget_label">Rychlost</string>
+    <string name="speed_widget_description">Poslední výsledek testu rychlosti a spuštění nového testu</string>
+    <string name="speed_widget_empty">Zatím žádné měření</string>
+    <string name="speed_widget_start">Spustit test</string>
+    <string name="speed_widget_unit">Mb/s</string>
+    <string name="speed_widget_ping">ping %1$s ms</string>
+    <string name="speed_widget_ping_label">Ping</string>
+    <string name="speed_widget_down">Stahování</string>
+    <string name="speed_widget_up">Odesílání</string>
+    <string name="speed_widget_history">Starší měření</string>
+    <string name="speed_widget_partial">Neúplné měření</string>
+    <string name="speed_widget_summary">Stahování %1$s, odesílání %2$s megabitů za sekundu, ping %3$s milisekund</string>
+    <string name="speed_widget_config_title">Widget Rychlost</string>
+    <string name="speed_widget_config_subtitle">Vzhled widgetu</string>
+    <string name="speed_widget_config_hint">Spustit test otevře NetKit na Rychlosti a spustí test s vybraným serverem. Na mobilních datech se nejdřív zeptá na odhad dat, u M-Lab NDT7 platí upozornění na otevřená data.</string>
+
+    <!-- Dostupnost cílů -->
+    <string name="reach_widget_label">Dostupnost cílů</string>
+    <string name="reach_widget_description">Ping nebo TCP port 1–4 vlastních zařízení, kontrola klepnutím</string>
+    <string name="reach_widget_unconfigured">Klepněte a nastavte cíle</string>
+    <string name="reach_widget_checking">Kontroluji…</string>
+    <string name="reach_widget_checked_at">Kontrola %1$s</string>
+    <string name="reach_widget_tap_to_check">Klepněte pro kontrolu</string>
+    <string name="reach_widget_tap_hint">Klepnutím zkontrolujete znovu</string>
+    <string name="reach_widget_refresh">Zkontrolovat znovu</string>
+    <string name="reach_widget_ms">%1$s ms</string>
+    <string name="reach_widget_ok">Dostupné</string>
+    <string name="reach_widget_refused">Odmítnuto</string>
+    <string name="reach_widget_timeout">Neodpovídá</string>
+    <string name="reach_widget_dns">Chyba DNS</string>
+    <string name="reach_widget_no_network">Bez sítě</string>
+    <string name="reach_widget_error">Chyba</string>
+    <string name="reach_widget_unknown">Nezkontrolováno</string>
+    <string name="reach_widget_config_title">Widget Dostupnost cílů</string>
+    <string name="reach_widget_config_subtitle">1 až %1$d cíle: adresa nebo název (ping) či adresa:port (TCP)</string>
+    <string name="reach_widget_config_own_network">Kontrolujte jen vlastní sítě a zařízení nebo ta, ke kterým máte svolení správce.</string>
+    <string name="reach_widget_config_target">Cíl (192.168.1.1, nas.local:445, [fd00::1]:22)</string>
+    <string name="reach_widget_config_label">Popisek (nepovinné)</string>
+    <string name="reach_widget_config_invalid">Neplatný cíl</string>
+    <string name="reach_widget_config_remove">Odebrat cíl</string>
+    <string name="reach_widget_config_add">Přidat cíl</string>
+    <string name="reach_widget_config_favorites">Oblíbené cíle z Nástrojů</string>
+    <string name="reach_widget_config_periodic">Kontrolovat i automaticky</string>
+    <string name="reach_widget_config_periodic_detail">Přibližně každých 30 minut, když je telefon vzhůru (systém může odložit). Bez zapnutí jen po klepnutí.</string>
+</resources>

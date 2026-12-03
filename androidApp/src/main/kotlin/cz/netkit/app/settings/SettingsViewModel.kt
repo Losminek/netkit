@@ -3,6 +3,7 @@ package cz.netkit.app.settings
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cz.netkit.shared.settings.AppColorScheme
 import cz.netkit.shared.settings.AppSettings
 import cz.netkit.shared.settings.ThemeMode
 import java.io.IOException
@@ -15,7 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * App settings (zadání 46 §3): theme and "keep the display on during measurements".
+ * App settings (zadání 46 §3): theme, colour scheme and "Čistě černá" (zadání 55 §3) and
+ * "keep the display on during measurements".
  * [settings] is `null` until the file has been read once; MainActivity draws the UI only after
  * that, so a forced theme does not flash the system one. An unreadable file yields the defaults.
  * [writeFailed] is set when the last change could not be stored (it still applies in memory).
@@ -38,6 +40,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setTheme(theme: ThemeMode) = update { it.copy(theme = theme) }
 
     fun setKeepScreenOn(enabled: Boolean) = update { it.copy(keepScreenOn = enabled) }
+
+    fun setColorScheme(scheme: AppColorScheme) = update { it.copy(colorScheme = scheme) }
+
+    fun setPureBlack(enabled: Boolean) = update { it.copy(pureBlack = enabled) }
 
     private fun update(transform: (AppSettings) -> AppSettings) {
         // Applied at once in memory; the store catches up (or reports the failure).

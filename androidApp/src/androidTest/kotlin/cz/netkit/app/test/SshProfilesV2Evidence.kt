@@ -42,20 +42,26 @@ suspend fun sshProfilesV2Evidence(test: Instrumentation, app: M1TestApplication,
     try {
         withTimeout(8000) { model.state.first { it.loaded } }
         ui.clickTag("tab_ssh")
+        // Vlna 6 (V2): move up / down are items of the row's ⋮ menu (`ssh_more_<id>`).
+        ui.clickTag("ssh_more_a")
         check(!ui.await { it.viewIdResourceName == "ssh_up_a" }.isEnabled)
+        ui.dismissMenu()
         withTimeout(5_000) {
-            while (ui.all().none { it.viewIdResourceName == "ssh_down_c" && it.isVisibleToUser }) {
+            while (ui.all().none { it.viewIdResourceName == "ssh_more_c" && it.isVisibleToUser }) {
                 ui.all().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 delay(150)
             }
         }
+        ui.clickTag("ssh_more_c")
         check(!ui.await { it.viewIdResourceName == "ssh_down_c" }.isEnabled)
+        ui.dismissMenu()
         withTimeout(5_000) {
-            while (ui.all().none { it.viewIdResourceName == "ssh_down_a" && it.isVisibleToUser }) {
+            while (ui.all().none { it.viewIdResourceName == "ssh_more_a" && it.isVisibleToUser }) {
                 ui.all().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
                 delay(150)
             }
         }
+        ui.clickTag("ssh_more_a")
         ui.clickTag("ssh_down_a")
         withTimeout(8000) { model.state.first { !it.busy && it.data.profiles.map { p -> p.id } == listOf("b", "a", "c") } }
         screenshot("ssh-profile-order.png")
@@ -153,8 +159,10 @@ suspend fun sshProfilesV2Evidence(test: Instrumentation, app: M1TestApplication,
                 }
             } }
         }
+        ui.clickTag("ssh_more_b")
         check(!ui.await { it.viewIdResourceName == "ssh_up_b" }.isEnabled)
         check(!ui.await { it.viewIdResourceName == "ssh_down_b" }.isEnabled)
+        ui.dismissMenu()
         marker("SSH_V2:BUSY_ARROWS_DISABLED:PASS")
     } catch (error: Throwable) {
         screenshot("ssh-v2-failure.png")

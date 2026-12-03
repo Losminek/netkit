@@ -19,7 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class BackupSnapshot(val state: ConfigurationState, val stamps: Map<ConfigFile, String>,
-    val lan: LanToolPreferences, val speed: SpeedStoreData, val language: AppLanguage?) {
+    val lan: LanToolPreferences, val speed: SpeedStoreData, val language: AppLanguage?,
+    /** The settings file as read; a restore rewrites only the backed-up fields of it. */
+    val appSettings: AppSettings = AppSettings()) {
     fun export() = with(state) { encodeBackup(configurationBackup(ssh, devices, tools, favorites, servers, settings)) }
 }
 
@@ -40,8 +42,8 @@ internal class BackupRepository(private val files: RestoreFiles, private val cur
         BackupSnapshot(ConfigurationState(ssh, devices,
             with(lan) { BackupTools(ping.count, ping.seconds, ping.payload, ping.df, subnetInput, ports, maskInterpretation) },
             lan.targets.favorites, BackupServers(speed.customUrl, speed.iperfHost, speed.iperfPort),
-            BackupSettings(settings.theme, language ?: AppLanguage.SYSTEM, settings.keepScreenOn)),
-            bytes.mapValues { files.stamp(it.value) }, lan, speed, language)
+            settings.toBackup(language ?: AppLanguage.SYSTEM)),
+            bytes.mapValues { files.stamp(it.value) }, lan, speed, language, settings)
     }
 
     fun validate(bytes: ByteArray): ValidatedBackup = decodeBackup(bytes).also { backup ->
@@ -78,8 +80,8 @@ internal class BackupRepository(private val files: RestoreFiles, private val cur
             filesAfter[ConfigFile.SPEED] = SpeedStoreCodec.encode(snapshot.speed.copy(customUrl = libreSpeed,
                 iperfHost = iperfHost, iperfPort = iperfPort)).encodeToByteArray()
         }
-        if (after.settings.theme != before.settings.theme || after.settings.keepScreenOn != before.settings.keepScreenOn) {
-            encode(ConfigFile.SETTINGS, AppSettingsSerializer, AppSettings(theme = after.settings.theme, keepScreenOn = after.settings.keepScreenOn))
+        if (settingsFileChanges(before.settings, after.settings)) {
+            encode(ConfigFile.SETTINGS, AppSettingsSerializer, snapshot.appSettings.restoredFrom(after.settings))
         }
         val sections = plan.changes.keys
         val touched = buildSet {

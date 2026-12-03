@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- = LightNetKitColors.muted (Theme.kt); the Glance texts use the same token through GlanceTheme. -->
+    <!-- = LightNetKitColors.muted (Theme.kt); the Glance texts use the same token through the widget palette.
+         Styles other than "Systémový" set the Chronometer colour at run time (zadání 55). -->
     <color name="netstatus_widget_muted">#FF4E6372</color>
+    <!-- = LightNetKitColors.surface: static preview layout and error state (zadání 55). -->
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_text">#FF0B1A24</color>
+    <color name="widget_accent">#FF0A7166</color>
+    <color name="widget_ok">#FF117C57</color>
+    <color name="widget_container">#FFF1F5F8</color>
 </resources>

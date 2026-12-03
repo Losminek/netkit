@@ -63,7 +63,8 @@ souběžnost, v Android backendu nejvýše 64 blokujících TCP workerů. Výkon
 je měření, nikoli vlastnost zaručená architekturou; konkrétní vzorek patří do reportu.
 
 `MainActivity.onStop` mimo změnu konfigurace ruší WoL, LAN a aktivní Wi-Fi práci.
-Přepnutí hlavní záložky ruší aktivní LAN/Wi-Fi práci. Rotace zachovává ViewModely.
+Přepnutí hlavní záložky ruší aktivní LAN/Wi-Fi práci; výjimkou je běžící Ping a TCP ping v Nástrojích, který
+pokračuje s čipem v horní liště (vlna 6 F4, `lanRunSurvivesNavigation`). Rotace zachovává ViewModely.
 Wi-Fi UI odebírá stav podle lifecycle a časový tick běží pouze při `STARTED`.
 
 SSH, Telnet a USB sériová konzole sdílejí jednu neveřejnou službu

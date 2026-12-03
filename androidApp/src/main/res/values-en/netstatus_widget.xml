@@ -2,24 +2,17 @@
 <resources>
     <!-- Network status widget (zadání 37). -->
     <string name="netstatus_widget_label">Network status</string>
-    <string name="netstatus_widget_description">Last measured Wi-Fi signal and speed with the age of the measurement</string>
+    <string name="netstatus_widget_description">Wi-Fi or mobile signal, channel, link, gateway and public IP with the age of the measurement</string>
     <string name="netstatus_title">Wi-Fi</string>
     <string name="netstatus_no_data">No measurement yet</string>
     <string name="netstatus_open_app">Open NetKit to measure</string>
     <string name="netstatus_no_wifi">No Wi-Fi</string>
-    <string name="netstatus_no_signal">Signal not measured yet</string>
-    <string name="netstatus_rssi">%1$d dBm</string>
-    <string name="netstatus_channel">channel %1$d</string>
     <string name="netstatus_channel_short">ch %1$d</string>
     <string name="netstatus_band_24">2.4 GHz</string>
     <string name="netstatus_band_5">5 GHz</string>
     <string name="netstatus_band_6">6 GHz</string>
     <string name="netstatus_width">%1$d MHz</string>
-    <string name="netstatus_link">Link ↓%1$s ↑%2$s Mb/s</string>
-    <string name="netstatus_gateway">gateway %1$s ms</string>
-    <string name="netstatus_speed">Speed test ↓%1$s ↑%2$s Mb/s</string>
     <string name="netstatus_ms">%1$s ms</string>
-    <string name="netstatus_public_ip">Public IP %1$s</string>
     <string name="netstatus_with_time">%1$s (%2$s)</string>
     <string name="netstatus_last">last measured %1$s</string>
     <string name="netstatus_measured_at">Measured %1$s</string>
@@ -31,12 +24,40 @@
     <string name="netstatus_config_title">Network status widget</string>
     <string name="netstatus_config_subtitle">What the widget may show. Applies to every network status widget.</string>
     <string name="netstatus_config_ssid">Show the network name (SSID)</string>
-    <string name="netstatus_config_ssid_detail">Only the SSID from measurements in the app is stored, never shown on the lock screen. Turning this off or revoking the location permission deletes the stored SSID.</string>
+    <string name="netstatus_config_ssid_detail">The SSID is stored from Overview and after a tap on refresh (the app is briefly in the foreground and needs precise location). Never shown on the lock screen. Turning this off or revoking the location permission deletes the stored SSID.</string>
     <string name="netstatus_config_ssid_no_location">The app has no precise location permission; no SSID will be stored.</string>
     <string name="netstatus_config_ip">Show the public IP</string>
-    <string name="netstatus_config_ip_detail">Only the last value found in Overview; the widget never looks anything up or sends anything.</string>
+    <string name="netstatus_config_ip_detail">The value from Overview, or looked up after a tap on refresh or Save (Cloudflare, Team Cymru DNS). Nothing is looked up in the background.</string>
     <string name="netstatus_config_ip_lookup_off">The public IP lookup is off in Overview; nothing will be stored.</string>
-    <string name="netstatus_config_info">The widget shows the last measurement from Overview and the speed test. The refresh icon reads the current signal without location and without network traffic. Tapping the widget opens Overview.</string>
+    <string name="netstatus_config_info">The widget shows the last measurement from Overview and the speed test. The refresh icon briefly opens NetKit in the foreground: it reads the signal and, only with the options on, the SSID and the public IP. Tapping the widget opens Overview.</string>
     <string name="netstatus_config_save">Save</string>
     <string name="netstatus_config_failed">The settings could not be saved.</string>
+    <!-- Zadání 55: redesigned widget (styles, sizes, mobile data, reasons for a missing value). -->
+    <string name="netstatus_unit_dbm">dBm</string>
+    <string name="netstatus_quality_excellent">Excellent</string>
+    <string name="netstatus_quality_good">Good</string>
+    <string name="netstatus_quality_fair">Fair</string>
+    <string name="netstatus_quality_poor">Poor</string>
+    <string name="netstatus_mobile">Mobile data</string>
+    <string name="netstatus_rsrp">RSRP</string>
+    <string name="netstatus_rscp">RSCP</string>
+    <string name="netstatus_rssi">RSSI</string>
+    <!-- An SSID / public IP older than the signal (kept when a new read failed): when it was read. -->
+    <string name="netstatus_ssid_from">SSID from %1$s</string>
+    <string name="netstatus_ip_from">IP from %1$s</string>
+    <string name="netstatus_row_link">Link</string>
+    <string name="netstatus_row_gateway">Gateway</string>
+    <string name="netstatus_row_ip">IP</string>
+    <string name="netstatus_row_speed">Speed test</string>
+    <string name="netstatus_row_cell">Quality</string>
+    <string name="netstatus_rates">↓%1$s ↑%2$s Mb/s</string>
+    <string name="netstatus_cell_detail">RSRQ %1$s · SINR %2$s dB</string>
+    <string name="netstatus_hint_ssid_location">SSID: allow precise location</string>
+    <string name="netstatus_hint_ssid_not_yet">SSID: tap refresh</string>
+    <string name="netstatus_hint_ip_off">lookup off</string>
+    <string name="netstatus_hint_ip_not_yet">tap refresh</string>
+    <string name="netstatus_hint_lockscreen">hidden on the lock screen</string>
+    <string name="netstatus_summary">Network status. %1$s</string>
+    <string name="netstatus_config_style_info">The look applies to this widget only.</string>
+    <string name="netstatus_config_reading">Reading SSID and public IP…</string>
 </resources>

@@ -12,7 +12,9 @@ v jedné aplikaci. Kotlin a Jetpack Compose, české a anglické rozhraní, bez 
 - Vyhledání zařízení v LAN, ping, DNS záznamy, TCP porty, traceroute, kalkulačka podsítí, Web/TLS a RDAP.
 - Společný terminál pro SSH s ověřením klíče serveru, nešifrovaný Telnet a sériovou konzoli přes USB. Podporované převodníky zahrnují FTDI, CP210x, CH34x, PL2303 a CDC-ACM.
 - SSH relace na pozadí, SFTP, snippety, lokální a SOCKS5 přesměrování, ProxyJump a volitelný zámek.
-- Wake-on-LAN s importem a exportem v JSON/CSV, widgety na ploše, zkratky a dlaždice rychlého nastavení.
+- Wake-on-LAN s importem a exportem v JSON/CSV, zkratky a dlaždice rychlého nastavení.
+- Widgety na ploše pro stav sítě, mobilní síť, veřejnou IP, dostupnost cílů, rychlost, SSH a Wake-on-LAN ve stylu systémovém, tmavém, světlém nebo průhledném.
+- Barevná schémata včetně dynamických barev (Android 12+) a čistě černé pro tmavý motiv.
 - Měření rychlosti přes LibreSpeed, M-Lab NDT7 nebo vlastní server iperf3 s historií.
 - Záloha konfigurace do jednoho souboru, ve výchozím stavu šifrovaná heslem.
 - Volitelné zjištění veřejné IP a poskytovatele (Cloudflare, Team Cymru).

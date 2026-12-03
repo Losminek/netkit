@@ -131,14 +131,38 @@ PHASE_MARKERS["wifi-freshness"] = ("PHASE:wifi-freshness:START", *("WIFI:FRESHNE
 
 PHASE_MARKERS["wol-widget-intent"] = ("PHASE:wol-widget-intent:START", "WOL_WIDGET:PLACED_WIDGET:PASS", "WOL_WIDGET:STALE_INTENT_REFUSED:PASS", "WOL_WIDGET:CURRENT_INTENT_SENT:PASS", "PHASE:wol-widget-intent:PASS")
 
-NETSTATUS_RENDER_CASES = ("fresh-small", "fresh-medium-ssid", "fresh-medium-no-ssid", "lockscreen-medium", "stale-small",
-                          "stale-medium", "nodata-small", "nodata-medium")
+NETSTATUS_RENDER_CASES = ("fresh-small", "fresh-wide", "fresh-square", "fresh-medium-ssid", "fresh-tall", "fresh-medium-no-ssid",
+                          "lockscreen-medium", "cell-medium", "stale-small", "stale-medium", "nodata-small", "nodata-medium",
+                          "refresh-old-ssid-ip-medium", "refresh-old-ssid-ip-tall", "refresh-old-ssid-ip-wide", "refresh-old-cell-tall", "cell-gsm-medium",
+                          "cell-umts-medium")
+# Zadání 55: style gallery of both widgets and the two static picker images.
+WIDGET_GALLERY = (
+    *(f"widget-netstatus-{style}-{size}" for style in ("system", "dark", "light", "glass40")
+      for size in ("small", "wide", "square", "medium", "tall")),
+    *(f"widget-wol-{style}-{size}" for style in ("system", "dark", "light", "glass40") for size in ("row", "small", "block")),
+    "widget-netstatus-glass0-medium", "widget-netstatus-glass100-medium", "widget-preview-netstatus", "widget-preview-wol",
+)
 PHASE_MARKERS["netstatus-widget"] = ("PHASE:netstatus-widget:START", "NETSTATUS:LOCATION_CONTROL_NOTED:PASS",
                                      "NETSTATUS:REFRESH_UNDER_10S:PASS", "NETSTATUS:REFRESH_NO_LOCATION_OP:PASS",
                                      "NETSTATUS:REFRESH_NO_TRAFFIC:PASS", "NETSTATUS:TRAFFIC_CONTROL_COUNTED:PASS",
                                      "NETSTATUS:REFRESH_RADIO_UPDATED_SSID_KEPT:PASS",
                                      *(f"NETSTATUS:RENDER:{name}:PASS" for name in NETSTATUS_RENDER_CASES),
+                                     *(f"WIDGET:GALLERY:{name}:PASS" for name in WIDGET_GALLERY), "WIDGET:GALLERY:PASS",
                                      "PHASE:netstatus-widget:PASS")
+
+# Zadání 55 S4: the four action widgets (styles × sizes), their static picker images and one reachability check.
+ACTION_WIDGET_GALLERY = (
+    *(f"widget-{w}-{style}-{size}" for w, sizes in (("wolmulti", ("square", "medium", "list3", "tall")),
+                                                     ("ssh", ("small", "wide", "square", "medium", "tall")),
+                                                     ("speed", ("small", "wide", "square", "medium", "tall")),
+                                                     ("reach", ("small", "wide", "square", "medium", "tall")))
+      for style in ("system", "dark", "light", "glass40") for size in sizes),
+    "widget-preview-wol_multi", "widget-preview-ssh", "widget-preview-speed", "widget-preview-reach",
+)
+PHASE_MARKERS["action-widgets"] = ("PHASE:action-widgets:START",
+                                   *(f"ACTION_WIDGET:GALLERY:{name}:PASS" for name in ACTION_WIDGET_GALLERY), "ACTION_WIDGET:GALLERY:PASS",
+                                   "ACTION_WIDGET:REACH_OPEN_REFUSED_DNS:PASS", "ACTION_WIDGET:REACH_BUDGET:PASS",
+                                   "PHASE:action-widgets:PASS")
 
 PHASE_MARKERS["wifi-spectrum"] = ("PHASE:wifi-spectrum:START", "WIFI:SPECTRUM:AXIS24:UI_VERIFIED", "WIFI:SPECTRUM:CENTER_UNKNOWN:UI_VERIFIED", "WIFI:SPECTRUM:LEGEND_LONG_SSID_FONT_1_3:UI_VERIFIED", "PHASE:wifi-spectrum:PASS")
 
@@ -362,6 +386,28 @@ PHASE_MARKERS["ssh-lock"] = (
     "PHASE:ssh-lock:PASS",
 )
 PHASE_SCREENSHOTS["ssh-lock"] = tuple(f"ssh-{scene}-{lang}.png" for lang in ("cs", "en") for scene in ("locked", "groups", "sort"))
+# Zadání 55, S3: Mobilní síť and Veřejná IP widgets (renders, style gallery, previewImage PNGs, refresh rules).
+NET_WIDGETS_CELL_CASES = ("fresh-small", "fresh-wide", "fresh-square", "single-medium", "single-tall", "dual-medium", "dual-tall",
+                          "dual-mixed-medium", "gsm-square", "lockscreen-medium", "airplane-medium", "nosim-wide", "nodata-small", "stale-square")
+NET_WIDGETS_IP_CASES = ("fresh-small", "fresh-wide", "fresh-square", "fresh-medium", "fresh-tall", "v6only-square", "failed-tall",
+                        "lockscreen-medium", "nodata-wide", "failed-only-square", "off-medium")
+NET_WIDGETS_GALLERY = (
+    *(f"widget-{kind}-{style}-{size}" for style in ("system", "dark", "light", "glass40")
+      for size in ("small", "wide", "square", "medium", "tall") for kind in ("cell", "publicip")),
+    "widget-preview-cell", "widget-preview-publicip",
+)
+PHASE_MARKERS["net-widgets"] = (
+    "PHASE:net-widgets:START", "NETWIDGETS:CELL_REFRESH_NO_TRAFFIC:PASS", "NETWIDGETS:CELL_REFRESH:PASS", "NETWIDGETS:IP_LOOKUP_OFF_NOTHING_SENT_COPY_DELETED:PASS",
+    "NETWIDGETS:IP_SESSION_CLEARED:PASS",
+    *(f"NETWIDGETS:RENDER:cell-{name}:PASS" for name in NET_WIDGETS_CELL_CASES),
+    *(f"NETWIDGETS:RENDER:ip-{name}:PASS" for name in NET_WIDGETS_IP_CASES),
+    *(f"WIDGET:GALLERY:{name}:PASS" for name in NET_WIDGETS_GALLERY), "NETWIDGETS:GALLERY:PASS",
+    "PHASE:net-widgets:PASS",
+)
+PHASE_SCREENSHOTS["net-widgets"] = (
+    *(f"cell-{name}.png" for name in NET_WIDGETS_CELL_CASES), *(f"ip-{name}.png" for name in NET_WIDGETS_IP_CASES),
+    *(f"{name}.png" for name in NET_WIDGETS_GALLERY),
+)
 
 
 UI_SCREENSHOTS = ("wifi", "lan", "ssh", "wol")
@@ -445,7 +491,9 @@ def required_markers(phase: str, run_id: str, language: str = "cs") -> tuple[str
     if phase == "netstatus-widget":
         return markers + tuple(
             f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/netstatus-{name}.png" for name in NETSTATUS_RENDER_CASES
-        )
+        ) + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png" for name in WIDGET_GALLERY)
+    if phase == "action-widgets":
+        return markers + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png" for name in ACTION_WIDGET_GALLERY)
     if phase == "ssh-xterm":
         return markers + tuple(f"SCREENSHOT:files/m1-data/{run_id}/m1-evidence/{name}.png"
                                for name in ("ssh-xterm-colors", "ssh-xterm-alt", "ssh-xterm-main"))

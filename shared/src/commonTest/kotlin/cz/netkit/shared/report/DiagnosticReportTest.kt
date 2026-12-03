@@ -1,6 +1,8 @@
 package cz.netkit.shared.report
 
+import cz.netkit.shared.net.InternetValidation
 import cz.netkit.shared.net.NetKind
+import cz.netkit.shared.net.internetValidation
 import cz.netkit.shared.speed.SpeedEngine
 import cz.netkit.shared.speed.SpeedRecord
 import cz.netkit.shared.wifi.WifiBand
@@ -228,6 +230,26 @@ class DiagnosticReportTest {
         assertTrue("SSID: HomeNet" in speedShareText(speed, includeSsid = true))
         val iperfText = speedShareText(iperf)
         assertTrue("Engine: iperf3" in iperfText && "Retransmits: 12" in iperfText && "incomplete result: yes" in iperfText, iperfText)
+    }
+
+    @Test fun internetValidationIsReportedWhenKnown() {
+        assertNull(buildDiagnosticReport(input()).network.internet)
+        val unknown = diagnosticReportText(buildDiagnosticReport(input()))
+        assertFalse("validated" in unknown || "captive portal" in unknown, unknown)
+        val cases = mapOf(
+            InternetValidation.VALIDATED to ("validated" to "Internet: validated by the system"),
+            InternetValidation.CAPTIVE_PORTAL to ("captive_portal" to "Internet: captive portal (sign-in required)"),
+            InternetValidation.NOT_VALIDATED to ("not_validated" to "Internet: not validated"),
+        )
+        for ((value, expected) in cases) {
+            val report = buildDiagnosticReport(input().copy(internet = value))
+            assertEquals(expected.first, report.network.internet)
+            assertTrue("\"internet\": \"${expected.first}\"" in diagnosticReportJson(report))
+            assertTrue(expected.second in diagnosticReportText(report), diagnosticReportText(report))
+        }
+        assertEquals(InternetValidation.CAPTIVE_PORTAL, internetValidation(validated = true, captivePortal = true))
+        assertEquals(InternetValidation.VALIDATED, internetValidation(validated = true, captivePortal = false))
+        assertEquals(InternetValidation.NOT_VALIDATED, internetValidation(validated = false, captivePortal = false))
     }
 
     @Test fun localizedLabelsAreUsed() {

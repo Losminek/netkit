@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nested tile of the static widget previews (zadání 55): NetKit container token, inner radius 10dp. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_container" />
+    <corners android:radius="10dp" />
+</shape>

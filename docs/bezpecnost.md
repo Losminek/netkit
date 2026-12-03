@@ -475,7 +475,9 @@ Rozhodnutí správce D31 mění dřívější „seznam buněk se nečte“: kar
 SIM rozbalitelný „Detail buňky“ (pásmo, EARFCN/NR-ARFCN, PCI, ECI/NCI, TAC, šířka kanálu, timing
 advance, RSRP/RSRQ/SINR obsluhující buňky a až 16 sousedních buněk). Kód
 `androidApp/.../cellular/CellInfoReader.kt`, `CellDetailViewModel.kt`, UI
-`androidApp/.../overview/CellDetailSection.kt`, logika `shared/.../cellular/CellDetail.kt`.
+`androidApp/.../overview/CellDetailSection.kt`, logika `shared/.../cellular/CellDetail.kt`. Od 2.1.0
+(zadání 54) čte detail navíc `getSignalStrength()` téže SIM jen pro doplnění chybějícího SINR;
+bez oprávnění, stejný režim „jen v paměti“.
 
 - **Žádné nové oprávnění.** `TelephonyManager.requestCellInfoUpdate` (API 29+) vyžaduje
   `ACCESS_FINE_LOCATION` (už je kvůli Wi-Fi); zadání navíc váže detail na `READ_PHONE_STATE`
@@ -774,7 +776,7 @@ a dev vždy, release s `-PnetkitRequireReleaseManifest=true` (release workflow),
 
 | Komponenta | Proč exportovaná | Ochrana |
 |---|---|---|
-| `MainActivity` | spouštěč; navigace ze zkratek, dlaždice a widgetu | explicitní intent s akcí `cz.netkit.app.action.OPEN` a jediným extra s cílem z whitelistu (`signal`, `spectrum`, `lan_tools/<nástroj>`, `ssh_profile/<id>`, `wol_device/<klíč>`); SSH ID je aplikací generované UUID (i u importu), WoL nese jen neprůhledný klíč zařízení (16 hex, FNV-1a z ID, MAC a času vytvoření), nikdy ID ze souboru, které může vypadat jako hostname nebo IP; záznam musí existovat, jinak výchozí záložka; v intentu nikdy host, MAC, příkaz ani heslo. Nic se nespustí bez klepnutí: SSH profil otevře obvyklé potvrzení připojení, WoL zařízení se jen zvýrazní. Pro akci `OPEN` není intent filter (implicitní intenty ji nenajdou). |
+| `MainActivity` | spouštěč; navigace ze zkratek, dlaždice a widgetu | explicitní intent s akcí `cz.netkit.app.action.OPEN` a jediným extra s cílem z whitelistu (`signal`, `spectrum`, `lan_tools/<nástroj>`, `ssh_profile/<id>`, `wol_device/<klíč>`, od S4 `speed`); SSH ID je aplikací generované UUID (i u importu), WoL nese jen neprůhledný klíč zařízení (16 hex, FNV-1a z ID, MAC a času vytvoření), nikdy ID ze souboru, které může vypadat jako hostname nebo IP; záznam musí existovat, jinak výchozí záložka; v intentu nikdy host, MAC, příkaz ani heslo. Nic se nespustí bez klepnutí: SSH profil otevře obvyklé potvrzení připojení, WoL zařízení se jen zvýrazní. Pro akci `OPEN` není intent filter (implicitní intenty ji nenajdou). |
 | `tile.SignalTileService` | dlaždice rychlého nastavení | `permission=BIND_QUICK_SETTINGS_TILE` (váže jen systémové UI), filtr `QS_TILE`; klepnutí jen otevře Přehled (na zamčené obrazovce až po odemčení, `unlockAndRun`); dlaždice nezobrazuje SSID, IP ani jiná data |
 | `wol.widget.WolWidgetConfigActivity` | spouštěč ji volá přes `APPWIDGET_CONFIGURE` | ID widgetu, které nepatří `WolWidgetReceiver`, aktivitu hned zavře; zařízení vybírá uživatel, nic se neposílá |
 | `androidx.glance.appwidget.GlanceRemoteViewsService` (knihovna) | seznamy ve widgetech | `BIND_REMOTEVIEWS` (jen systém) |
@@ -839,15 +841,17 @@ zařízení se chová stejně (bezpečná varianta).
 zůstává zakázané; widget ho nepotřebuje, protože SSID nikdy nečte sám.
 
 **Komponenty.** `netstatus.NetStatusWidgetReceiver` je neexportovaný (stejně jako WoL widget, AppWidget
-broadcasty doručuje systém). Obnovení jde jen přes neexportovaný `netstatus.NetStatusRefreshReceiver`
-bez intent filtru, explicitním broadcastem z `PendingIntent` widgetu; data URI
+broadcasty doručuje systém). Obnovení jde od zadání 55 jen přes neexportovanou průhlednou aktivitu
+`netstatus.NetStatusRefreshActivity` (dříve receiver `NetStatusRefreshReceiver`, odstraněn) bez intent
+filtru, spuštěnou přímo `PendingIntent`em widgetu (`actionStartActivity`, žádná trampolína); data URI
 `netkit-netstatus://refresh/<ID widgetu>` dává každému widgetu vlastní identitu `PendingIntent`u a nenese
-nic dalšího. Receiver ověří, že ID patří providerovi `NetStatusWidgetReceiver`. Exportovaná je jen
+nic dalšího. Aktivita ověří, že ID patří providerovi `NetStatusWidgetReceiver`, jinak hned skončí; je
+`noHistory`, `excludeFromRecents`, vlastní `taskAffinity`, bez UI. Exportovaná je jen
 konfigurační aktivita (spouštěč ji volá přes `APPWIDGET_CONFIGURE`):
 
 | Komponenta | Proč exportovaná | Ochrana |
 |---|---|---|
-| `netstatus.NetStatusWidgetConfigActivity` | spouštěč ji volá přes `APPWIDGET_CONFIGURE` | ID widgetu, které nepatří `NetStatusWidgetReceiver`, aktivitu hned zavře; mění jen dvě volby widgetu, nic neposílá |
+| `netstatus.NetStatusWidgetConfigActivity` | spouštěč ji volá přes `APPWIDGET_CONFIGURE` | ID widgetu, které nepatří `NetStatusWidgetReceiver`, aktivitu hned zavře; mění dvě volby a styl widgetu; po Uložit v popředí přečte SSID / zjistí veřejnou IP jen se zapnutými volbami (níže) |
 
 Hlídá `ManifestExportsTest` (sloučené manifesty).
 
@@ -855,10 +859,15 @@ Hlídá `ManifestExportsTest` (sloučené manifesty).
 zálohu, `allowBackup=false`, přísný kodek se schématem, limit 16 KiB; poškozený soubor = prázdný stav
 s vypnutými volbami). Obsah: volby, čas a hodnoty posledního měření z popředí (frekvence → kanál a pásmo,
 RSSI, link rx/tx), šířka kanálu z analyzátoru (jen pro stejnou primární frekvenci), RTT brány z Přehledu,
-poslední speedtest (down/up/ping, čas) a volitelně SSID a veřejná IP. Každá část má vlastní čas. Zdroje:
+poslední speedtest (down/up/ping, čas), od zadání 55 mobilní část datové SIM (operátor max. 40 znaků,
+standard, RSRP/RSRQ/SINR — bez ID buňky, PCI, ARFCN či IMSI) a poskytovatel veřejné IP (max. 64 znaků),
+volitelně SSID a veřejná IP. Každá část má vlastní čas. Zdroje:
 Přehled (živá telemetrie), dokončený speedtest a analyzátor Wi-Fi — vždy jen při aplikaci v popředí. Zápis
 měření nejvýš 1× za 30 s (první hned, zbytek jedním dozápisem v rozsahu procesu); volby, mazání a ruční
-obnovení se zapisují hned. Starší část nikdy nepřepíše novější. Nic se neodesílá.
+obnovení se zapisují hned. Od zadání 55 se hned zapisují i nové SSID, veřejná IP s poskytovatelem, změna
+sítě (Wi-Fi ↔ mobilní, frekvence, operátor/standard), nový speedtest, šířka a první brána a při odchodu
+z Přehledu se čekající část dozapíše (`flush`) — dřív se SSID a IP čekající na dozápis ztratily, když systém
+proces zmrazil (příčina chyby „SSID/IP se nezobrazují“, `docs/funkce/widgety.md` §3). Starší část nikdy nepřepíše novější. Nic se neodesílá.
 Revize kolo 1: každý zápis, mazání i změna volby běží pod jedním zámkem a kontrola soukromí (poloha,
 zjišťování veřejné IP) se čte uvnitř něj těsně před zápisem — zápis, který kontrolu provedl dřív, už nemůže
 přepsat smazání po odebrání oprávnění. Přehled smaže kopii veřejné IP až po uložení vypnutého nastavení.
@@ -873,25 +882,86 @@ při každém startu procesu aplikace (`NetKitApplication.onCreate`), při každ
 proběhne při příštím startu nebo aktualizaci widgetu (ověřeno na emulátoru, report 41). Na zamčené
 obrazovce (hostitel s kategorií `keyguard`, Android 15+) widget SSID ani veřejnou IP nezobrazí nikdy.
 
-**Veřejná IP (volba, výchozí vypnutá).** Jen perzistentní kopie poslední hodnoty, kterou Přehled zjistil
-v popředí (cache `PublicIpRepository` je jinak jen v paměti). Ukládá se jen při zapnuté volbě a zapnutém
+**Veřejná IP (volba, výchozí vypnutá).** Perzistentní kopie poslední hodnoty a poskytovatele (cache
+`PublicIpRepository` je jinak jen v paměti). Ukládá se jen při zapnuté volbě a zapnutém
 zjišťování veřejné IP v Přehledu (`isLookupEnabled`); vypnutí zjišťování v Přehledu kopii hned smaže.
-Widget sám nikdy nic nezjišťuje ani neposílá — nový datový tok ani změna privacy policy proto nevzniká
-(evidence [D26](public/data-toky.md#d26)).
+Zdroj: Přehled v popředí, a od zadání 55 také klepnutí na obnovení a Uložit v konfiguraci widgetu —
+tehdy aplikace (v popředí, průhledná aktivita) zjistí IP **stejnou cestou jako Přehled** (tok
+[D15](public/data-toky.md#d15): HTTPS Cloudflare trace + DNS TXT Team Cymru), jen se zapnutou volbou
+widgetu i zjišťováním v Přehledu, limit 12 s. Bez klepnutí widget nic nezjišťuje ani neposílá (D33 §6;
+evidence [D26](public/data-toky.md#d26)).
 
-**Obnovení z widgetu (bez polohy, bez provozu).** Ikona obnovení přečte jen RSSI, frekvenci a link rx/tx:
+**Obnovení z widgetu.** Od zadání 55 (průhledná aktivita v popředí) navíc: se zapnutou volbou SSID a
+oprávněním `ACCESS_FINE_LOCATION` přečte SSID (`WifiManager.connectionInfo` — systém to zaznamená jako
+přístup k poloze a může ukázat indikátor; uloží se jen přečtené SSID, nečitelné uložené nesmaže), se
+zapnutou volbou veřejné IP zjistí IP (výše). Bez těchto voleb platí beze změny odstavec níže: bez polohy
+a bez provozu. Přijatý kompromis: bod 2.0 „po obnovení nesvítí indikátor polohy“ platí jen s vypnutou
+volbou SSID; alternativou by byla poloha na pozadí, kterou D33 §6 zakazuje.
+
+Rádiová část (bez polohy, bez provozu): ikona obnovení přečte jen RSSI, frekvenci a link rx/tx:
 API 31+ jednorázovým `ConnectivityManager.getNetworkCapabilities` bez `NetworkCallback`, tedy bez
 `FLAG_INCLUDE_LOCATION_INFO` — platforma SSID/BSSID redigovala bez kontroly polohy. API 29–30
 `NetworkCapabilities` `WifiInfo` nenese, zdrojem je `WifiManager.connectionInfo` (bere se jen rádiová část;
 systém tam může svou kontrolu polohy provést — přijaté omezení starých verzí). Žádný soket, DNS ani HTTP;
 SSID, brána, speedtest a veřejná IP zůstanou ze snímku s vlastním časem. Celé obnovení (čtení 3 s, zápis,
-překreslení) má limit 8 s od vstupu do receiveru (`goAsync`, limit systému ~10 s). Na emulátoru ověřeno
+překreslení) má limit 8 s od startu aktivity (`NET_STATUS_REFRESH_BUDGET_MS`). Na emulátoru ověřeno
 bez záznamu kontroly polohy v AppOps a bez jediného paketu UID aplikace (fáze `netstatus-widget`).
 
 **Běh na pozadí.** `updatePeriodMillis=0`, žádná periodická práce, služba ani alarm. Widget se překreslí po
 zápisu snímku a po obnovení. Stáří signálu je `Chronometer` v RemoteViews: počítá na ploše sám, bez
 probouzení aplikace; ostatní části mají absolutní čas (relativní text by bez překreslování lhal). Snímek
 starší 24 h ukáže při nejbližším překreslení šedý stav „Otevři NetKit pro měření“ s časem posledního měření.
+
+**Styly a náhledy widgetů (zadání 55).** Styl každého widgetu je v SharedPreferences `widget_styles`
+(`style.<appWidgetId>` a `style.default`, jen název stylu a krytí, nic citlivého); `onDeleted` záznam
+smaže, `allowBackup=false` a konfigurační záloha widgety nezahrnuje. Generované náhledy výběru widgetů
+(`setWidgetPreviews`, API 35+) a `previewLayout`/`previewImage` obsahují jen syntetická data (SSID
+`NetKit-5G`, IP `203.0.113.7` z dokumentačního rozsahu, zařízení „PC“), nikdy skutečné hodnoty.
+Žádné nové oprávnění, služba ani WorkManager úloha; `ManifestExportsTest` hlídá, že receiver obnovení
+zmizel a nová aktivita není exportovaná.
+
+## Widgety Mobilní síť a Veřejná IP (zadání 55, řez S3, 2026-12-02)
+
+Žádné nové oprávnění, žádná nová závislost, žádný WorkManager, `updatePeriodMillis="0"`. Kontrola:
+`ManifestExportsTest` (sloučené manifesty).
+
+**Komponenty.** `cellular.widget.CellWidgetReceiver` a `publicip.widget.PublicIpWidgetReceiver` jsou
+neexportované (AppWidget broadcasty doručuje systém). Klepnutí jdou jen přes neexportovanou průhlednou
+`widget.NetWidgetActionActivity` bez intent filtru (stejný vzor jako `NetStatusRefreshActivity`: `noHistory`,
+`excludeFromRecents`, vlastní `taskAffinity`, bez UI, spuštěná přímo `PendingIntent`em widgetu, žádná trampolína).
+Data URI `netkit-widget://<cell|publicip>/<refresh|copy>/<ID widgetu>` nenese nic dalšího; přísný parser
+(`parseNetWidgetActionData`) odmítne cokoli jiného včetně „copy“ u mobilního widgetu a aktivita ověří, že ID patří
+providerovi daného druhu, jinak hned skončí. Exportovaná je jen sdílená konfigurační aktivita:
+
+| Komponenta | Proč exportovaná | Ochrana |
+|---|---|---|
+| `widget.NetWidgetConfigActivity` | spouštěč ji volá přes `APPWIDGET_CONFIGURE` (oba widgety) | druh widgetu určí provider ID; ID jiného providera aktivitu hned zavře; mění jen styl; po Uložit v popředí přečte mobilní signál / zjistí veřejnou IP (jen se zapnutým zjišťováním) |
+
+**Mobilní síť.** Snímek `noBackupFilesDir/cell_widget.json` (atomický zápis, přísný kodek se schématem, limit
+8 KiB, mimo zálohu). Obsah na SIM: slot (index Androidu), příznak datové SIM, operátor (max. 40 znaků, bez řídicích
+znaků), standard, příznak agregace (4G+), RAT měření, RSRP/RSCP/RSSI, RSRQ, SINR a čas hlášení signálu; dále režim
+letadlo, „bez SIM“ a zda by oprávnění k telefonu ukázalo víc. **Nikdy** ID buňky (ECI/NCI), TAC, PCI, ARFCN, pásmo,
+MCC/MNC, IMSI, ICCID, `subscriptionId` ani číslo — detail buňky (D31) zůstává jen v paměti Přehledu, widget ho
+nepřebírá. Zdroje: Přehled v popředí (stav `CellularMonitor`, zápis hned při změně struktury — SIM, operátor,
+standard, letadlo — jinak nejvýš 1× za 30 s, zbytek při odchodu z Přehledu) a klepnutí na obnovení / Uložit:
+`CellularMonitor` krátce (max. 2,5 s) v popředí, tedy `TelephonyCallback` (signál, display info, service state; na
+API 31+ bez oprávnění, `ServiceState` bez polohy vynechá jméno operátora ze sítě a použije se `getNetworkOperatorName`).
+Poloha se nečte, žádný síťový provoz (fáze `net-widgets`: čítač odeslaných paketů UID se při obnovení nezmění). Hodnota převzatá ze staršího čtení (SIM bez hlášení) si nese vlastní čas.
+Zamčená obrazovka: stejná kresba — neukládají se žádné identifikátory buňky a operátora ukazuje i stavový řádek
+zamčené obrazovky.
+
+**Veřejná IP.** Snímek `noBackupFilesDir/publicip_widget.json` (atomický zápis, přísný kodek, limit 4 KiB, mimo
+zálohu): IPv4 a IPv6 jen jako veřejné numerické adresy (`classifyPublicAddress`), ASN, poskytovatel zkrácený na
+64 znaků (jako snímek Stavu sítě, aby se výsledek tiše nezahodil), typ sítě, čas dotazu a čas posledního
+neúspěšného obnovení (starší adresa si drží vlastní čas). Zdroje: výsledek Přehledu (D15), výsledek obnovení Stavu
+sítě a klepnutí na widget / Uložit — vždy aplikace v popředí, nikdy na pozadí. **Zjišťování vypnuté v Přehledu:**
+klepnutí nic neodešle, widget ukáže „Zjišťování vypnuto“; kopie se smaže při vypnutí v Přehledu, při každé
+aktualizaci widgetu a při startu aplikace a každý zápis čte nastavení pod zámkem souboru těsně před zápisem.
+**Zamčená obrazovka:** jen „Skryto na zamčené obrazovce“ (adresa, poskytovatel ani typ sítě, ani v TalkBack
+souhrnu); klepnutí tam jen otevře Přehled. **Kopírování** vloží uloženou adresu do schránky (`ClipData` bez
+příznaku citlivosti — veřejná IP je vidět každému serveru, na který se telefon připojí); Android 13+ zobrazí vlastní
+potvrzení, starší verze krátký toast. Náhledy ve výběru i v konfiguraci jen dokumentační adresy (RFC 5737/3849)
+a AS64500.
 
 ## Wi-Fi rozšíření (zadání 38, 2026-12-01)
 
@@ -1157,3 +1227,34 @@ před vznikem vlastníků DataStore. Po přerušení se dokončí změna systém
 SSH hesel. U importovaných ID WoL se současně aktivuje seznam zneplatněných hesel, který respektuje
 aplikace i widget. Před použitím trezoru se staré záznamy odstraní. Selhání tohoto kroku zabrání použití
 starého hesla. Oprávnění a systémová politika `allowBackup=false` se řídí stávajícím manifestem.
+
+## Akční widgety (zadání 55, řez S4, 2026-12-02)
+
+Bez nového oprávnění, knihovny a WorkManageru. Tok dat [D32](public/data-toky.md#d32), funkce
+`docs/funkce/widgety.md` §6–§9.
+
+| Komponenta | Export | Ochrana |
+|---|---|---|
+| `wol.widget.WolMultiWidgetReceiver`, `ssh.widget.SshWidgetReceiver`, `speed.widget.SpeedWidgetReceiver`, `lan.widget.ReachWidgetReceiver` | ne (`APPWIDGET_UPDATE` doručí systém) | jako WoL widget výše |
+| `wol.widget.WolMultiWakeReceiver`, `lan.widget.ReachWidgetRefreshReceiver` | ne, bez filtru | explicitní broadcast z `PendingIntent` widgetu; data URI nese ID widgetu, receiver ověří, že ID patří jeho provideru; WoL navíc slot, klíč zařízení a revizi (stejná rezervace jako u widgetu Probudit) |
+| `speed.widget.SpeedWidgetLaunchActivity` | ne, bez filtru | spouští ji jen `PendingIntent` widgetu; ověří provider, vydá jednorázový token pro `MainActivity` |
+| `*WidgetConfigActivity` (4×) | ano, jen `APPWIDGET_CONFIGURE` | ID cizího provideru aktivitu hned zavře; nic se neodesílá |
+
+**Test rychlosti z plochy.** `MainActivity` je exportovaná, takže cíl `speed` z cizího intentu jen otevře
+segment Rychlost. Test se spustí jen s tokenem z `SpeedWidgetLaunchActivity`: 24 B ze `SecureRandom`, jen
+v paměti procesu, platnost 15 s, jednorázový (každý pokus o spotřebu token zruší), porovnání v konstantním
+čase. Cizí aplikace neexportovanou aktivitu spustit nemůže a token neuhodne. Spuštění jde přes běžné
+`SpeedTestViewModel.start()`: potvrzení odhadu dat na měřené síti a jednorázové upozornění M-Lab NDT7
+platí beze změny. Riziko: kdo má odemčený telefon, test spustí stejně jako v aplikaci.
+
+**SSH z plochy.** Stav widgetu drží jen ID, druh a název profilu (nikdy host, uživatele, port ani
+tajemství). Klepnutí jde přes whitelistový cíl `ssh_profile/<id>`; `MainActivity` nejdřív zamkne přístup
+(zámek SSH, D20) a připojení vždy potvrzuje uživatel. Widget je jen pro domovskou obrazovku; na zamčené
+obrazovce by ukázal jen „Skryto“. Název profilu vidí každý, kdo vidí plochu (uživatel ho volí).
+
+**Dostupnost cílů.** Sondy (ICMP echo / TCP connect, DNS přes resolver aktivní sítě) jen na cíle, které
+uživatel zadal; konfigurace odmítne 0.0.0.0, 255.255.255.255 a multicast a připomíná „jen vlastní sítě
+a zařízení“. Max. 4 cíle, souběžně ≤ 4 sondy, sonda ~2 s, celkový limit 8 s v receiveru (goAsync); běžící
+kontrola se nespustí podruhé (zámek v preferences, platnost 15 s). Periodická kontrola je výchozí vypnutá;
+`updatePeriodMillis` 30 min platí pro provider, sondy běží jen u instance s volbou a s výsledky staršími
+25 min. Na emulátoru ověřeno jen proti vlastní adrese emulátoru.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 55: shown by Glance instead of its generic "Can't show content" when a widget composition fails
+     (GlanceAppWidget errorUiLayout). Day/night colours from the NetKit tokens. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_error_background"
+    android:gravity="center"
+    android:padding="12dp"
+    android:text="@string/widget_error"
+    android:textColor="@color/netstatus_widget_muted"
+    android:textSize="13sp" />

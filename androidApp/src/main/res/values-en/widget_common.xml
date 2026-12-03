@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 55: common widget base (styles, error state). -->
+    <string name="widget_style_title">Widget look</string>
+    <string name="widget_style_system">System</string>
+    <string name="widget_style_system_detail">Wallpaper colours (Material You) where the launcher supports them</string>
+    <string name="widget_style_dark">Dark NetKit</string>
+    <string name="widget_style_light">Light</string>
+    <string name="widget_style_glass">Transparent</string>
+    <string name="widget_style_glass_detail">Glass over the wallpaper, set the opacity below</string>
+    <string name="widget_style_opacity">Background opacity: %1$d %%</string>
+    <string name="widget_style_preview">Preview</string>
+    <string name="widget_error">The widget cannot be shown right now. Tap to open NetKit.</string>
+</resources>

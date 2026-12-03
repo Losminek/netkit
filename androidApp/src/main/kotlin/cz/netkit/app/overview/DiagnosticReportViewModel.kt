@@ -17,6 +17,7 @@ import cz.netkit.app.wifi.ExportSession
 import cz.netkit.app.wifi.live.LiveWifiStandard
 import cz.netkit.app.wifi.live.WifiLiveState
 import cz.netkit.app.wifi.writeExportDocument
+import cz.netkit.shared.net.InternetValidation
 import cz.netkit.shared.net.NetKind
 import cz.netkit.shared.report.DIAGNOSTIC_LATENCY_WINDOW_S
 import cz.netkit.shared.report.DiagnosticLatencyInput
@@ -53,10 +54,12 @@ internal data class ReportNetworkFacts(
     val privateDnsHost: String?,
     val dhcpServer: String?,
     val mtu: Int,
+    /** Vlna 6 B6: system validation of the default network. */
+    val internet: InternetValidation? = null,
 )
 
 internal fun ActiveNetworkInfo.reportFacts() = ReportNetworkFacts(kind, metered, interfaceName, localIpv4, localIpv6, gateway, dnsServers,
-    privateDnsActive, privateDnsServerName, dhcpServer, mtu)
+    privateDnsActive, privateDnsServerName, dhcpServer, mtu, validation)
 
 /**
  * Report input from what Přehled already holds (zadání 47 §1): the live state, the active
@@ -100,6 +103,7 @@ internal fun diagnosticReportInput(
         publicIp = publicIp?.let { DiagnosticPublicIpInput(it.v4?.address, it.v6?.address, it.asn, it.provider) },
         lastSpeedTest = records.filter { it.engine != SpeedEngine.IPERF3 }.maxByOrNull { it.timestampMs },
         lastIperf3 = records.filter { it.engine == SpeedEngine.IPERF3 }.maxByOrNull { it.timestampMs },
+        internet = network?.internet,
     )
 }
 

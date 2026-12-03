@@ -222,6 +222,63 @@ class CellDetailTest {
         assertTrue(cellDetailOf(emptyList()).isEmpty)
     }
 
+    // --- Same-subscription SINR fallback ---------------------------------------------------------
+
+    @Test fun missingLteSinrUsesOnlySinrFromSignalStrength() {
+        val cells = listOf(lte(registered = true, rsrp = -100, rsrq = -13))
+        val original = cellDetailOf(cells).serving.single()
+        val detail = cellDetailOf(cells, listOf(lteSignal(rsrp = -80, rsrq = -7, rssnr = 9)))
+        assertEquals(original.copy(sinrDb = 9), detail.serving.single())
+    }
+
+    @Test fun validCellInfoSinrWinsOverSignalStrength() {
+        val cells = listOf(lte(registered = true, rssnr = 5))
+        assertEquals(5, cellDetailOf(cells, listOf(lteSignal(rssnr = 9))).serving.single().sinrDb)
+    }
+
+    @Test fun nsaFallbackMatchesEachServingTechnology() {
+        val cells = listOf(lte(registered = true, rssnr = 31), nr(status = CellConnection.SECONDARY_SERVING), nr(pci = 2))
+        val detail = cellDetailOf(cells, listOf(nrSignal(ssSinr = -4), lteSignal(rssnr = 9)))
+        assertEquals(listOf(9, -4), detail.serving.map { it.sinrDb })
+        assertEquals(cellDetailOf(cells).neighbors, detail.neighbors)
+    }
+
+    @Test fun multipleServingNrCellsCannotShareFallback() {
+        val cells = listOf(nr(registered = true), nr(status = CellConnection.SECONDARY_SERVING))
+        assertEquals(listOf(null, null), cellDetailOf(cells, listOf(nrSignal(ssSinr = 8))).serving.map { it.sinrDb })
+    }
+
+    @Test fun lteAggregationFallbackIsOnlyForPrimaryCell() {
+        val cells = listOf(lte(registered = true), lte(status = CellConnection.SECONDARY_SERVING))
+        assertEquals(listOf(9, null), cellDetailOf(cells, listOf(lteSignal(rssnr = 9))).serving.map { it.sinrDb })
+    }
+
+    @Test fun invalidFallbackSinrStaysMissing() {
+        val cells = listOf(lte(registered = true), nr(status = CellConnection.SECONDARY_SERVING))
+        val detail = cellDetailOf(cells, listOf(lteSignal(rssnr = -21), nrSignal(ssSinr = 41).copy(csiSinr = 24)))
+        assertEquals(listOf(null, null), detail.serving.map { it.sinrDb })
+    }
+
+    @Test fun emptyFallbackRetainsCellInfo() {
+        val cells = listOf(lte(registered = true), nr(status = CellConnection.SECONDARY_SERVING))
+        val detail = cellDetailOf(cells, emptyList())
+        assertEquals(listOf(null, null), detail.serving.map { it.sinrDb })
+        assertEquals(cellDetailOf(cells), detail)
+    }
+
+    @Test fun duplicateSignalReadingsCannotMatchEvenIfOnlyOneHasSinr() {
+        val cells = listOf(lte(registered = true), nr(status = CellConnection.SECONDARY_SERVING))
+        val signals = listOf(lteSignal(rssnr = 9), lteSignal(), nrSignal(), nrSignal(ssSinr = 8))
+        assertEquals(listOf(null, null), cellDetailOf(cells, signals).serving.map { it.sinrDb })
+    }
+
+    @Test fun standaloneNrFallbackPrefersSsThenCsiSinr() {
+        val cells = listOf(nr(registered = true))
+        val signal = nrSignal(ssSinr = 0).copy(csiSinr = 12)
+        assertEquals(0, cellDetailOf(cells, listOf(signal)).serving.single().sinrDb)
+        assertEquals(12, cellDetailOf(cells, listOf(signal.copy(ssSinr = u))).serving.single().sinrDb)
+    }
+
     // --- Refresh throttle ------------------------------------------------------------------------
 
     @Test fun scheduleRespectsFiveSeconds() {

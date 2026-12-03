@@ -36,7 +36,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -51,7 +50,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,9 +98,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.BuildConfig
 import cz.netkit.app.R
+import cz.netkit.app.ui.wolHaptic
+import cz.netkit.app.ui.HapticOnChange
 import cz.netkit.app.ui.EmptyState
 import cz.netkit.app.ui.Eyebrow
 import cz.netkit.app.ui.InfoNote
+import cz.netkit.app.ui.ItemAction
+import cz.netkit.app.ui.ItemActionsMenu
+import cz.netkit.app.ui.NetKitDialog
+import cz.netkit.app.ui.itemActions
 import cz.netkit.app.ui.NetKitIcons
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.Panel
@@ -114,6 +118,7 @@ import cz.netkit.app.ui.StatusKind
 import cz.netkit.app.ui.Tone
 import cz.netkit.app.ui.motion.MotionToken
 import cz.netkit.app.ui.motion.SPIN_MS
+import cz.netkit.app.ui.motion.animateListItem
 import cz.netkit.app.ui.motion.rememberLoopingAllowed
 import cz.netkit.app.ui.motion.rememberNetKitTween
 import cz.netkit.app.ui.theme.NetKitFonts
@@ -291,7 +296,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
                             wakeEnabled = state.sendingDeviceId == null && state.probingDeviceId != device.id && !state.saving && !transferBusy,
                             onWake = { controller.wake(device.id) }, onCancel = controller::cancelWake,
                             onEdit = { viewModel.edit(device.id) }, onDelete = { deletingId = device.id },
-                            onMove = { controller.move(device.id, it) })
+                            onMove = { controller.move(device.id, it) }, modifier = animateListItem())
                     }
                     item { InfoNote(stringResource(R.string.wol_network_note), stringResource(R.string.wol_vpn_notice)) }
                 }
@@ -300,7 +305,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
     }
     exportConfirm?.let { format ->
         val csv = format == WolExportFormat.WEBB_CSV
-        WolAlert(onDismiss = { exportConfirm = null },
+        NetKitDialog(onDismiss = { exportConfirm = null },
             title = stringResource(if (csv) R.string.wol_export_csv else R.string.wol_export),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
@@ -318,7 +323,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
     state.pendingImport?.let { incoming ->
         val existing = state.devices.map { it.id }.toSet()
         val overwritten = incoming.count { it.id in existing }
-        WolAlert(onDismiss = controller::cancelImport, title = stringResource(R.string.wol_import_title),
+        NetKitDialog(onDismiss = controller::cancelImport, title = stringResource(R.string.wol_import_title),
             text = { LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
@@ -356,7 +361,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
             dismiss = { NeutralButton(stringResource(R.string.cancel), small = true, onClick = controller::cancelImport) })
     }
     if (state.recoveryConfirmationPending) {
-        WolAlert(
+        NetKitDialog(
             onDismiss = controller::cancelRecovery,
             title = stringResource(R.string.recover_title),
             text = { Text(stringResource(R.string.recover_question), style = NetKitType.body) },
@@ -367,7 +372,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
         )
     }
     if (confirmDiscard && draft != null) {
-        WolAlert(
+        NetKitDialog(
             onDismiss = { confirmDiscard = false },
             title = stringResource(R.string.discard_title),
             text = { Text(stringResource(R.string.discard_question), style = NetKitType.body) },
@@ -378,7 +383,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
         )
     }
     deletingId?.let { id ->
-        WolAlert(
+        NetKitDialog(
             onDismiss = { deletingId = null },
             title = stringResource(R.string.delete_title),
             text = { Text(stringResource(R.string.delete_question), style = NetKitType.body) },
@@ -391,72 +396,64 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
 }
 
 /**
- * Device card (prototype `vWol`): name, MAC and target in mono, state tag and the round wake
- * button. Edit, delete and reorder sit in a compact row under a divider, each one tap away,
- * because the instrumentation clicks `wol_edit_<id>` and `device_delete_<id>` directly.
+ * Device card (prototype `vWol`, vlna 6 V2): avatar | name, MAC and target in mono, state tag | the
+ * round wake button and ⋮. Edit, pin, move up / down and the separated delete live in the ⋮ menu, which
+ * a long press on the card text opens too; TalkBack gets them as custom actions. Tags: `wol_send_<id>`,
+ * `wol_more_<id>` and on the menu items `wol_edit_<id>`, `wol_pin_<id>`, `wol_up_<id>`, `wol_down_<id>`,
+ * `device_delete_<id>` (the instrumentation opens ⋮ first).
  */
 @Composable
 private fun DeviceCard(
     device: WolDevice, devices: List<WolDevice>, highlighted: Boolean, onPin: (() -> Unit)?, sending: Boolean, probing: Boolean, probe: WakeProbeStatus?, outcome: WolSendOutcome?,
     manageEnabled: Boolean, wakeEnabled: Boolean, onWake: () -> Unit, onCancel: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
-    onMove: (Int) -> Unit,
+    onMove: (Int) -> Unit, modifier: Modifier = Modifier,
 ) {
     val colors = NetKitTheme.colors
     val state = wolState(sending, probing, probe, outcome, device.probePort)
-    Panel(Modifier.testTag("wol_device_${device.id}")
+    // Vlna 6 (V8): the answer of the woken device (or a failed send) is felt, not only shown.
+    HapticOnChange(outcome?.timestamp to probe, wolHaptic(outcome, probe))
+    var menu by remember { mutableStateOf(false) }
+    val actions = buildList {
+        add(ItemAction(stringResource(R.string.edit), NetKitIcons.Edit, onEdit, enabled = manageEnabled, testTag = "wol_edit_${device.id}",
+            description = stringResource(R.string.wol_edit_device, device.name)))
+        if (onPin != null) add(ItemAction(stringResource(R.string.shortcut_pin), NetKitIcons.Pin, onPin, testTag = "wol_pin_${device.id}"))
+        add(ItemAction(stringResource(R.string.wol_move_up), NetKitIcons.ArrowUp, { onMove(-1) },
+            enabled = manageEnabled && devices.first().id != device.id, testTag = "wol_up_${device.id}",
+            description = stringResource(R.string.wol_move_device_up, device.name)))
+        add(ItemAction(stringResource(R.string.wol_move_down), NetKitIcons.ArrowDown, { onMove(1) },
+            enabled = manageEnabled && devices.last().id != device.id, testTag = "wol_down_${device.id}",
+            description = stringResource(R.string.wol_move_device_down, device.name)))
+        add(ItemAction(stringResource(R.string.delete), NetKitIcons.Delete, onDelete, enabled = manageEnabled, destructive = true,
+            testTag = "device_delete_${device.id}", description = stringResource(R.string.wol_delete_device, device.name)))
+    }
+    Panel(modifier.testTag("wol_device_${device.id}")
         .then(if (highlighted) Modifier.border(2.dp, colors.accent, NetKitShape.card) else Modifier)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(device.name, style = DeviceName, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(deviceAddressLine(device), style = NetKitType.label, color = colors.muted)
-                device.note?.let { Text(it, style = NetKitType.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                StateTag(state, Modifier.padding(top = Spacing.small),
-                    textModifier = if (outcome != null) Modifier.testTag("wol_status_${device.id}") else Modifier)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}
+                .itemActions(actions, stringResource(R.string.item_more_actions)) { menu = true },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                Box(Modifier.size(44.dp).clip(NetKitShape.nested).background(colors.surface2), contentAlignment = Alignment.Center) {
+                    Icon(NetKitIcons.Device, null, Modifier.size(22.dp), tint = colors.accent)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(device.name, style = DeviceName, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(deviceAddressLine(device), style = NetKitType.label, color = colors.muted)
+                    device.note?.let { Text(it, style = NetKitType.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    StateTag(state, Modifier.padding(top = Spacing.small),
+                        textModifier = if (outcome != null) Modifier.testTag("wol_status_${device.id}") else Modifier)
+                }
             }
             WakeButton(busy = sending || probing, done = state.done, enabled = wakeEnabled, onClick = onWake,
                 label = stringResource(R.string.wake) + " " + device.name, modifier = Modifier.testTag("wol_send_${device.id}"))
+            ItemActionsMenu(actions, menu, { menu = it }, stringResource(R.string.shortcut_more_actions, device.name), "wol_more_${device.id}")
         }
         state.detail?.let { Text(stringResource(it), style = NetKitType.label, color = if (state.tone == Tone.ERR) colors.err else colors.muted) }
         if (sending || probing) NeutralButton(stringResource(if (probing) R.string.wol_cancel_probe else R.string.cancel_sending), onClick = onCancel,
             small = true, modifier = Modifier.testTag("wol_cancel_${device.id}"))
-        HorizontalDivider(thickness = 1.dp, color = colors.divider)
-        Row(Modifier.padding(top = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            CardAction(stringResource(R.string.edit), colors.text, manageEnabled, onEdit, Modifier.testTag("wol_edit_${device.id}"))
-            CardAction(stringResource(R.string.delete), colors.err, manageEnabled, onDelete, Modifier.testTag("device_delete_${device.id}"))
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { onMove(-1) }, enabled = manageEnabled && devices.first().id != device.id) {
-                Icon(NetKitIcons.ChevronRight, stringResource(R.string.wol_move_up), Modifier.size(20.dp).rotate(-90f),
-                    tint = if (manageEnabled && devices.first().id != device.id) colors.muted else colors.dim)
-            }
-            IconButton(onClick = { onMove(1) }, enabled = manageEnabled && devices.last().id != device.id) {
-                Icon(NetKitIcons.ChevronRight, stringResource(R.string.wol_move_down), Modifier.size(20.dp).rotate(90f),
-                    tint = if (manageEnabled && devices.last().id != device.id) colors.muted else colors.dim)
-            }
-            if (onPin != null) Box {
-                var menu by remember { mutableStateOf(false) }
-                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("wol_more_${device.id}")) {
-                    Icon(NetKitIcons.More, stringResource(R.string.shortcut_more_actions, device.name), tint = colors.muted)
-                }
-                WolMenu(expanded = menu, onDismiss = { menu = false }) {
-                    DropdownMenuItem(text = { MenuText(stringResource(R.string.shortcut_pin)) }, onClick = { menu = false; onPin() },
-                        modifier = Modifier.testTag("wol_pin_${device.id}"))
-                }
-            }
-        }
     }
 }
 
 private val DeviceName = NetKitType.panelTitle.copy(fontSize = 16.sp, lineHeight = 22.sp)
-
-/** Compact text action of the card row; not outlined, small-button radius, 48 dp touch height. */
-@Composable
-private fun CardAction(text: String, color: Color, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = modifier, shape = NetKitShape.buttonSmall,
-        contentPadding = PaddingValues(horizontal = Spacing.medium),
-        colors = ButtonDefaults.textButtonColors(contentColor = color, disabledContentColor = NetKitTheme.colors.dim)) {
-        Text(text, style = NetKitType.body.copy(fontWeight = FontWeight.Bold))
-    }
-}
 
 /** "B4:2E:99:…:7C · broadcast Wi-Fi · UDP 9" with MAC, address targets and the port in mono. */
 @Composable
@@ -583,19 +580,6 @@ private fun WolMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composab
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = NetKitShape.nested,
         containerColor = NetKitTheme.colors.surface2, tonalElevation = 0.dp,
         modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG }, content = content)
-}
-
-/** Alert on `surface` with the card radius; keeps the tags of its buttons exposed as resource ids. */
-@Composable
-private fun WolAlert(
-    onDismiss: () -> Unit, title: String, confirm: @Composable () -> Unit, dismiss: @Composable () -> Unit, text: @Composable () -> Unit,
-) {
-    val colors = NetKitTheme.colors
-    AlertDialog(onDismissRequest = onDismiss, confirmButton = confirm, dismissButton = dismiss,
-        modifier = Modifier.semantics { testTagsAsResourceId = BuildConfig.DEBUG },
-        title = { Text(title, style = NetKitType.screenTitle.copy(fontSize = 20.sp, lineHeight = 26.sp), color = colors.text) },
-        text = text, shape = NetKitShape.card, containerColor = colors.surface, tonalElevation = 0.dp,
-        titleContentColor = colors.text, textContentColor = colors.text)
 }
 
 @Composable

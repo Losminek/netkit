@@ -1469,3 +1469,23 @@ v odkazovaných oddílech; zde jen pořadí a minimum. Vše **NOT RUN**.
 - [ ] Akce portů, ping mezi záložkami, PTR hopů, detail chyby SSH algoritmů, stav internetu: §33.
 - [ ] Přehled, menu položek SSH a WoL, Spektrum, bannery, dialogy, haptika a animace: §34.
 - [ ] SINR v detailu buňky u obou SIM: M54-1 až M54-3 (oddíl detailu mobilní buňky).
+
+## 2.1.1 – fyzický test
+
+Stav všech položek **NOT RUN**. Ověří správce na testovacím telefonu (Android 15, HyperOS) se dvěma SIM.
+
+| Scénář | Co zapsat |
+|---|---|
+| Dobrý signál 5G NSA | V Přehledu štítek měřidla „5G NR“, dva řádky LTE / 5G NR s RSRP, RSRQ a SINR a IPv4. TalkBack přečte obě rádia včetně chybějících hodnot. |
+| Porovnání SINR LTE | Zapsat čas i hodnotu z Přehledu a z detailu hlavní LTE buňky. Při současném odečtu očekávaný rozdíl nejvýš ±2 dB. |
+| Odpadnutí NR nohy | Jen dlaždice, pod měřidlem „LTE“, v grafu „5G NR → LTE“. Při návratu zaznamenat opačnou událost. |
+| Detail | NR soused zůstane mezi sousedy. Pokud modem vrací jediné platné NR měření bez obsluhující NR buňky, objeví se „5G NR – měření signálu (buňka neurčena)“. |
+| Mobilní widget | SINR viditelné, při převzetí z LTE štítek „SINR LTE“ také v TalkBack. Na 4×2 zkontrolovat celý řádek SIM 1. |
+| Pásmo obou SIM | Na 4×2 obnovit widget a porovnat pásmo každého slotu s hlavní buňkou v Detailu téhož slotu. V NSA očekávat jen pásmo LTE kotvy (např. B3). Zapsat časy porovnání. |
+| Změna pásma a služby | Po přesunu na jiné pásmo klepnout na obnovení. Zkontrolovat změnu u správné SIM, zmizení pásma při ztrátě služby a opětovné načtení po návratu. |
+| Bez polohy | Odebrat aplikaci polohu, zopakovat i s vypnutou systémovou polohou. Obnovení nesmí otevřít dialog. Pásmo může zůstat dostupné, pokud je modem dodá i v sanitizovaném stavu. |
+| Zamčená obrazovka a TalkBack | Na podporovaném hostiteli ověřit stejné pásmo u správného slotu. Odečíst „pásmo B3“, u nejednoznačného NR také „odhad“. |
+| DSDS | SIM 1 (nedatová): štítek standardu vs. stavový řádek; otevřít Detail buňky SIM 1 a zapsat typ hlavní buňky. Přepnout datovou SIM a odečty zopakovat. |
+| Náhledy a plocha | WoL má kulaté tlačítko a čitelný stav včetně času, Rychlost ukazuje celé Mb/s, Veřejná IP 4×1 čitelného poskytovatele, Mobilní síť obě SIM. |
+| Vzhled | Zvolit Oceán a postupně světlý, tmavý a čistě černý vzhled. Porovnat konfiguraci widgetů s aplikací. |
+| Kopie IP | Na Androidu 13+ zkopírovat IP z widgetu. Náhled schránky má hodnotu skrýt, vložení má vrátit celou adresu. |

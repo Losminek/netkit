@@ -170,6 +170,21 @@ class CellDetailTest {
 
     // --- Serving vs neighbours -------------------------------------------------------------------
 
+    @Test fun unidentifiedNrMeasurementDoesNotPromoteANeighbor() {
+        val cells = listOf(lte(registered = true), nr(pci = 8))
+        val nr = nrSignal(-92, -9, 12)
+        val detail = cellDetailOf(cells, listOf(nr))
+        assertEquals(CellTech.LTE, detail.serving.single().tech)
+        assertNull(detail.neighbors.single().rsrpDbm)
+        assertEquals(8, detail.neighbors.single().pci)
+        assertEquals(cellSignalOf(nr), detail.unidentifiedNr)
+        assertNull(cellDetailOf(cells, listOf(nr, nrSignal())).unidentifiedNr)
+        assertNull(cellDetailOf(cells, listOf(nrSignal())).unidentifiedNr)
+        val secondary = cellDetailOf(cells + nr(status = CellConnection.SECONDARY_SERVING), listOf(nr))
+        assertNull(secondary.unidentifiedNr)
+        assertEquals(12, secondary.serving.single { it.tech == CellTech.NR }.sinrDb)
+    }
+
     @Test fun nsaAnchorFirstThenSecondaryNrLeg() {
         val detail = cellDetailOf(listOf(
             nr(status = CellConnection.SECONDARY_SERVING, arfcn = 636_666, pci = 12, rsrp = -88),

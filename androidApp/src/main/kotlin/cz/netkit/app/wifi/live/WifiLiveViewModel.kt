@@ -297,7 +297,7 @@ class WifiLiveViewModel(application: Application) : AndroidViewModel(application
         if (cellularJob?.isActive == true) return
         cellularJob = viewModelScope.launch {
             try {
-                cellularMonitor.observe().collect { value ->
+                cellularMonitor.observe(includeServingBand = true).collect { value ->
                     cellular = value
                     cellularPermission = withContext(Dispatchers.IO) { cellularPermissionNeeded(app) }
                     // Zadání 55, S3: the Mobilní síť widget snapshot (throttled; structure changes at once).

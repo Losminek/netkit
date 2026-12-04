@@ -115,6 +115,56 @@ class CellularTest {
         assertNull(selectCellSignal(listOf(lte(), nr())))
     }
 
+    @Test fun bothLegsKeepIndependentValuesFromTheSameReport() {
+        val lte = lte(-73, -11, 17)
+        val nr = nr(ssRsrp = -79)
+        val both = selectCellReport(listOf(lte, nr))
+        assertEquals(CellRat.NR_NSA, both.gauge?.source)
+        assertEquals(17, both.legs.lte?.sinrDb)
+        assertNull(both.legs.nr!!.sinrDb)
+        assertEquals(CellLegs(lte = cellSignalOf(lte)), selectCellReport(listOf(lte, nr())).legs)
+        val partial = selectCellReport(listOf(lte, nr(ssSinr = 8)))
+        assertEquals(8, partial.legs.nr?.sinrDb)
+        assertEquals(CellRat.LTE, partial.gauge?.source)
+        val invalidLte = selectCellReport(listOf(lte(), nr))
+        assertNull(invalidLte.legs.lte)
+        assertEquals(CellRat.NR_NSA, invalidLte.gauge?.source)
+    }
+
+    @Test fun strongestLegKeepsItsOwnMetricsAndFirstTie() {
+        val weak = lte(-98, -12, 9)
+        val first = lte(-80, -8)
+        val tied = lte(-80, -7, 18)
+        assertEquals(cellSignalOf(first), selectCellReport(listOf(weak, first, tied)).legs.lte)
+        assertEquals(cellSignalOf(tied), selectCellReport(listOf(tied, first, weak)).legs.lte)
+    }
+
+    @Test fun latestSignalReportReplacesBothLegsIndependentlyOfServiceState() {
+        val lte = lte(-88)
+        val nr = nr(ssRsrp = -95)
+        val both = SimRadioState(0).onSignal(listOf(lte, nr), 1).onService(inService = true, roaming = false)
+        val outOfService = both.onService(inService = false, roaming = true)
+        assertNull(outOfService.roaming)
+        assertEquals(both.report, outOfService.report)
+        assertEquals(1L, outOfService.elapsedMs)
+        val lteOnly = outOfService.onSignal(listOf(lte), 2)
+        assertEquals(CellLegs(lte = cellSignalOf(lte)), lteOnly.report.legs)
+        val nrOnly = lteOnly.onSignal(listOf(nr), 3)
+        assertEquals(CellLegs(nr = cellSignalOf(nr)), nrOnly.report.legs)
+        assertEquals(CellSignalReport(), nrOnly.onSignal(emptyList(), 4).report)
+    }
+
+    @Test fun voiceFallbackNrHintTracksTheDataSimButKeepsAnExplicitOverride() {
+        val signal = signal(CellRat.NR_NSA, rsrp = -80)
+        fun labels(activeSub: Int) = listOf(7, 9).map { sub ->
+            simRat(CellNetworkType.LTE, CellOverrideType.NONE, signal, true, isDataSim = sub == activeSub, fromVoiceRegistration = true)
+        }
+        assertEquals(listOf(CellRat.LTE, CellRat.NR_NSA), labels(9))
+        assertEquals(listOf(CellRat.NR_NSA, CellRat.LTE), labels(7))
+        assertEquals(CellRat.NR_NSA, simRat(CellNetworkType.LTE, CellOverrideType.NR_NSA, signal, true, false, true))
+        assertEquals(CellRat.NR_NSA, simRat(CellNetworkType.LTE, null, signal, true, false, false))
+    }
+
     // --- Quality thresholds --------------------------------------------------------------------
 
     @Test fun rsrpThresholds() {

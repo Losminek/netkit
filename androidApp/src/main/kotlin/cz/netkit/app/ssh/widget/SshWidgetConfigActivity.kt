@@ -23,6 +23,7 @@ import cz.netkit.app.ui.Panel
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
+import cz.netkit.app.settings.SettingsHost
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.widget.ActionWidgetConfigScreen
 import cz.netkit.app.widget.WidgetPickRow
@@ -71,7 +72,7 @@ class SshWidgetConfigActivity : ComponentActivity() {
             } catch (e: CancellationException) { throw e } catch (_: Exception) { Load.Failed }
         }
         setContent {
-            NetKitTheme {
+            SettingsHost(this) {
                 val state = load.value
                 ActionWidgetConfigScreen(stringResource(R.string.ssh_widget_config_title), stringResource(R.string.ssh_widget_config_subtitle, SSH_WIDGET_MAX),
                     stringResource(R.string.widget_config_save), canSave = state is Load.Done && picked.value.isNotEmpty(),

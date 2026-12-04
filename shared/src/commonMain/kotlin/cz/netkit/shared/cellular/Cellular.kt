@@ -92,7 +92,26 @@ data class CellularSim(
     val carrierAggregation: Boolean = false,
     /** `TelephonyDisplayInfo` has arrived for this SIM (override 4G+ / 5G NSA known, not only the measured RAT). */
     val displayInfo: Boolean = false,
+    val legs: CellLegs = CellLegs(),
+    val service: ServiceBandReport? = null,
 )
+
+/** Presence means a service callback arrived, even when it reported no usable channel. */
+data class ServiceBandReport(
+    val elapsedMs: Long,
+    val band: ServingBand?,
+    private val rat: CellRat? = null,
+    private val aggregation: Boolean = false,
+) {
+    /** Once the registration label changes, a new service callback must establish the band again. */
+    fun forStandard(current: CellRat, ca: Boolean): ServiceBandReport = when {
+        band == null -> this
+        rat == null && !band.matches(current) -> this
+        rat == null -> copy(rat = current, aggregation = ca)
+        rat != current || aggregation != ca -> copy(band = null)
+        else -> this
+    }
+}
 
 /** LTE carrier aggregation ("4G+"): the hidden LTE_CA network type or the LTE_CA / LTE Advanced Pro display override. */
 fun lteCarrierAggregation(dataNetworkType: Int?, overrideNetworkType: Int?): Boolean =
@@ -188,16 +207,32 @@ fun cellSignalOf(reading: CellStrengthReading, nrWithLteAnchor: Boolean = false)
  * has a primary value, the first reading with any value (quality [CellQuality.NONE]).
  * An NR reading next to an LTE reading in the same report is the NSA secondary leg.
  */
-fun selectCellSignal(readings: List<CellStrengthReading>): CellSignal? {
+fun selectCellSignal(readings: List<CellStrengthReading>): CellSignal? = selectCellReport(readings).gauge
+
+data class CellLegs(val lte: CellSignal? = null, val nr: CellSignal? = null)
+
+data class CellSignalReport(val gauge: CellSignal? = null, val legs: CellLegs = CellLegs())
+
+/** Service and signal callbacks arrive independently for each subscription. */
+data class SimRadioState(val elapsedMs: Long, val report: CellSignalReport = CellSignalReport(), val roaming: Boolean? = null) {
+    fun onSignal(readings: List<CellStrengthReading>, timestamp: Long) =
+        copy(report = selectCellReport(readings), elapsedMs = timestamp)
+
+    fun onService(inService: Boolean, roaming: Boolean) = copy(roaming = roaming.takeIf { inService })
+}
+
+/** Both legs and the gauge share validation, the modem order and the lifetime of one report. */
+fun selectCellReport(readings: List<CellStrengthReading>): CellSignalReport {
     val hasLte = readings.any { it is CellStrengthReading.Lte }
     val signals = readings.mapNotNull { cellSignalOf(it, nrWithLteAnchor = hasLte) }
-    fun best(vararg rats: CellRat) = signals.filter { it.source in rats }.maxByOrNull { primaryDbm(it) ?: Int.MIN_VALUE }
-        ?.takeIf { primaryDbm(it) != null }
-    return best(CellRat.NR_NSA, CellRat.NR_SA)
-        ?: best(CellRat.LTE)
+    fun best(rat: CellRat) = signals.filter { it.source == rat }.maxByOrNull { primaryDbm(it) ?: Int.MIN_VALUE }
+    val legs = CellLegs(best(CellRat.LTE), best(if (hasLte) CellRat.NR_NSA else CellRat.NR_SA))
+    val gauge = legs.nr?.takeIf { it.rsrpDbm != null }
+        ?: legs.lte?.takeIf { it.rsrpDbm != null }
         ?: best(CellRat.UMTS)
         ?: best(CellRat.GSM)
         ?: signals.firstOrNull()
+    return CellSignalReport(gauge, legs)
 }
 
 /** True when the report carries an NR reading with at least one valid value (NSA hint for LTE). */
@@ -284,8 +319,13 @@ fun resolveRat(dataNetworkType: Int?, overrideNetworkType: Int?, hasNrSignal: Bo
  * READ_PHONE_STATE, no network type) the source of the signal. An NR-only signal is not trusted
  * as SA (SA requires the NR data type), so it stays UNKNOWN.
  */
-fun simRat(dataNetworkType: Int?, overrideNetworkType: Int?, signal: CellSignal?, hasNrSignal: Boolean): CellRat {
-    val resolved = resolveRat(dataNetworkType, overrideNetworkType, hasNrSignal)
+fun simRat(
+    dataNetworkType: Int?, overrideNetworkType: Int?, signal: CellSignal?, hasNrSignal: Boolean,
+    isDataSim: Boolean = true, fromVoiceRegistration: Boolean = false,
+): CellRat {
+    // Voice/IMS registration on the standby SIM is not evidence of an NSA data bearer.
+    val useNrHint = isDataSim || !fromVoiceRegistration
+    val resolved = resolveRat(dataNetworkType, overrideNetworkType, hasNrSignal && useNrHint)
     if (resolved != CellRat.UNKNOWN) return resolved
     return when (val source = signal?.source) {
         CellRat.LTE, CellRat.NR_NSA, CellRat.UMTS, CellRat.GSM -> source

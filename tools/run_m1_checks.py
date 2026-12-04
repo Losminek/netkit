@@ -386,8 +386,20 @@ PHASE_MARKERS["ssh-lock"] = (
     "PHASE:ssh-lock:PASS",
 )
 PHASE_SCREENSHOTS["ssh-lock"] = tuple(f"ssh-{scene}-{lang}.png" for lang in ("cs", "en") for scene in ("locked", "groups", "sort"))
+PHASE_MARKERS["cell-hero"] = (
+    "PHASE:cell-hero:START", "CELL_HERO:cs:dual:360dp:PASS", "CELL_HERO:en:dual:360dp:PASS",
+    "CELL_HERO:cs:single:360dp:PASS", "PHASE:cell-hero:PASS",
+    *(f"CELL_HERO:{language}:DESCRIPTION:{description}"
+      for language, missing in (("cs", "neuvedeno"), ("en", "not reported"))
+      for description in ("LTE, RSRP −103 dBm, RSRQ −11 dB, SINR 17 dB",
+                          f"5G NR, RSRP −109 dBm, RSRQ −12 dB, SINR {missing}")),
+)
+PHASE_SCREENSHOTS["cell-hero"] = (
+    "cell-hero-dual-cs.png", "cell-hero-dual-en.png", "cell-hero-single-cs.png",
+    "widget-config-ocean-cell.png", "widget-config-ocean-ip.png",
+)
 # Zadání 55, S3: Mobilní síť and Veřejná IP widgets (renders, style gallery, previewImage PNGs, refresh rules).
-NET_WIDGETS_CELL_CASES = ("fresh-small", "fresh-wide", "fresh-square", "single-medium", "single-tall", "dual-medium", "dual-tall",
+NET_WIDGETS_CELL_CASES = ("fresh-small", "fresh-wide", "fresh-square", "single-medium", "single-tall", "dual-medium", "estimated-medium", "dual-tall",
                           "dual-mixed-medium", "gsm-square", "lockscreen-medium", "airplane-medium", "nosim-wide", "nodata-small", "stale-square")
 NET_WIDGETS_IP_CASES = ("fresh-small", "fresh-wide", "fresh-square", "fresh-medium", "fresh-tall", "v6only-square", "failed-tall",
                         "lockscreen-medium", "nodata-wide", "failed-only-square", "off-medium")
@@ -770,7 +782,7 @@ class Runner:
             else:
                 result = parse_output(output, phase=self.phase, run_id=self.run_id,
                                       exit_code=completed.returncode, language=self.language)
-                if result.passed and self.phase in ("accessibility", "ssh-lock", "config-backup"):
+                if result.passed and self.phase in ("accessibility", "ssh-lock", "config-backup", "cell-hero"):
                     for name in PHASE_SCREENSHOTS[self.phase]:
                         path = f"files/m1-data/{self.run_id}/m1-evidence/{name}"
                         try:

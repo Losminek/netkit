@@ -73,4 +73,6 @@
     <string name="cell_detail_no_neighbors">Modem nehlásí žádné sousední buňky.</string>
     <string name="cell_detail_pci_value" translatable="false">PCI %1$d</string>
     <string name="cell_detail_arfcn_value" translatable="false">ARFCN %1$d</string>
+    <string name="cell_detail_nr_measurement">5G NR – měření signálu (buňka neurčena)</string>
+    <string name="cellular_not_reported">neuvedeno</string>
 </resources>

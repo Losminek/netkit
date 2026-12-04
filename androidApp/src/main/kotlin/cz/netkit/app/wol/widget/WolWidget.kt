@@ -267,15 +267,17 @@ private fun WolWidgetContent(view: WolWidgetView, state: WolWidgetState, palette
         val wakeLabel = context.getString(R.string.wol_widget_wake)
         val statusStyle = widgetText(palette.tone(tone), WidgetType.label, if (tone == WidgetTone.NEUTRAL) FontWeight.Normal else FontWeight.Bold)
         if (size.height < 100.dp) {
-            // One cell high: device icon (from 180 dp width), name and last attempt, round power button (48 dp).
+            // Keep the entire width beside the button available for the status and its timestamp.
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                if (size.width >= 180.dp) {
-                    WidgetIconTile(icon, palette.accent, palette, 36.dp)
-                    Spacer(GlanceModifier.width(10.dp))
-                }
                 Column(GlanceModifier.defaultWeight()) {
-                    Text(title, style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 1)
-                    Text(status, style = statusStyle, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (size.width >= 180.dp) {
+                            WidgetIconTile(icon, palette.accent, palette, 20.dp)
+                            Spacer(GlanceModifier.width(6.dp))
+                        }
+                        Text(title, style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 1)
+                    }
+                    Text(status, style = statusStyle, maxLines = 2)
                 }
                 if (showWake) {
                     Spacer(GlanceModifier.width(8.dp))

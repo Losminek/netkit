@@ -174,6 +174,10 @@ private fun DetailCells(detail: CellDetail) {
         Text(stringResource(R.string.cell_detail_other_rat, stringResource(ratText(rat))), style = NetKitType.body, color = colors.muted)
     }
     detail.serving.forEachIndexed { index, cell -> ServingCellBlock(cell, index) }
+    detail.unidentifiedNr?.let { signal ->
+        Text(stringResource(R.string.cell_detail_nr_measurement), style = NetKitType.body, color = colors.text)
+        RadioMeasurementRow(signal)
+    }
     if (detail.neighbors.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().testTag("cell_detail_neighbors")) {
             Eyebrow(stringResource(R.string.cell_detail_neighbors, detail.neighbors.size), Modifier.padding(top = Spacing.small, bottom = Spacing.tiny))

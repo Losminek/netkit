@@ -7,6 +7,7 @@ import cz.netkit.shared.cellular.CellSignalMetric
 import cz.netkit.shared.cellular.cellPrimaryMetric
 import cz.netkit.shared.cellular.CellularState
 import cz.netkit.shared.cellular.cellQuality
+import cz.netkit.shared.cellular.ServingBand
 import cz.netkit.shared.cellular.primaryDbm
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -19,10 +20,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * "Mobilní síť" widget (zadání 55, řez S3, D33 §5). The widget shows the last mobile signal read by the app in the
  * foreground: Přehled (live, throttled) or the widget's own refresh tap, which opens a transparent activity for a
  * moment and reads `SignalStrength` / `TelephonyDisplayInfo` / `ServiceState` without location. Per SIM only the
- * operator name, the standard and the signal values are kept — never a cell ID, TAC, PCI, ARFCN, IMSI or number.
+ * operator name, local slot, standard, serving band and signal values are kept — never a cell ID, TAC, PCI, ARFCN, IMSI or number.
  * Pure model and rules; the Android layer stores [CellWidgetData] in `noBackupFilesDir` and draws [CellWidgetView].
  */
 
+/** Maximum duration of a one-off foreground read, including the first service callback. */
+const val CELL_WIDGET_READ_MS = 2_500L
 const val CELL_WIDGET_SCHEMA = 1
 const val CELL_WIDGET_MAX_BYTES = 8 * 1024
 const val CELL_WIDGET_MAX_SIMS = 4
@@ -37,7 +40,7 @@ private const val FUTURE_TOLERANCE_MS = 5L * 60 * 1000
 enum class CellWidgetSource { FOREGROUND, WIDGET_REFRESH }
 
 /**
- * One SIM. [rat] is the shown standard, [signalRat] the RAT the values come from (NSA: often the LTE anchor);
+ * One SIM. [rat] is the shown standard, [signalRat] the radio of the gauge and RSRQ, [sinrRat] the radio of SINR;
  * [dbm] is RSRP (LTE/NR), RSCP (3G) or RSSI (2G) by [signalRat]. [atMs] is the wall-clock time of the signal
  * report itself, so a value kept from an older read keeps its own age.
  */
@@ -53,6 +56,10 @@ data class CellWidgetSim(
     val rsrqDb: Int? = null,
     val sinrDb: Int? = null,
     val atMs: Long,
+    /** Schema 1 files without this field took SINR from the gauge. */
+    val sinrRat: String? = signalRat,
+    val band: ServingBand? = null,
+    val bandAtMs: Long? = null,
 )
 
 /**
@@ -76,12 +83,22 @@ fun cellWidgetData(state: CellularState, nowMs: Long, elapsedNowMs: Long, source
         atMs = nowMs, source = source, noSim = state.noSim, airplane = state.airplaneMode, askPhoneState = askPhoneState,
         sims = state.sims.take(CELL_WIDGET_MAX_SIMS).map { sim ->
             val signal = sim.signal
+            val sinrSignal = when {
+                signal?.sinrDb != null -> signal
+                signal?.source == CellRat.NR_NSA || signal?.source == CellRat.NR_SA -> sim.legs.lte
+                else -> null
+            }
+            val service = sim.service?.takeIf { !state.airplaneMode && it.band?.matches(sim.rat) == true }
             CellWidgetSim(
                 slot = sim.slotIndex.coerceIn(-1, 15), dataSim = sim.isDataSim,
                 operator = sim.operatorName?.trim()?.take(CELL_WIDGET_OPERATOR_MAX)?.takeIf { it.isNotBlank() && it.none(Char::isISOControl) },
                 rat = sim.rat.name, carrierAggregation = sim.carrierAggregation,
                 signalRat = signal?.source?.name, dbm = primaryDbm(signal)?.takeIf { it in DBM_RANGE },
-                rsrqDb = signal?.rsrqDb?.takeIf { it in RSRQ_RANGE }, sinrDb = signal?.sinrDb?.takeIf { it in SINR_RANGE },
+                rsrqDb = signal?.rsrqDb?.takeIf { it in RSRQ_RANGE },
+                sinrDb = sinrSignal?.sinrDb?.takeIf { it in SINR_RANGE },
+                sinrRat = sinrSignal?.takeIf { it.sinrDb != null }?.source?.name,
+                band = service?.band,
+                bandAtMs = service?.let { (nowMs - (elapsedNowMs - it.elapsedMs).coerceAtLeast(0)).coerceAtLeast(1) },
                 atMs = (nowMs - (elapsedNowMs - sim.elapsedMs).coerceAtLeast(0)).coerceAtLeast(1),
             )
         },
@@ -95,15 +112,17 @@ fun mergeCellWidget(previous: CellWidgetData?, next: CellWidgetData): CellWidget
     if (previous == null) return next
     return next.copy(sims = next.sims.map { sim ->
         val old = previous.sims.firstOrNull { it.slot == sim.slot && it.operator == sim.operator }
-        if (sim.dbm == null && old?.dbm != null && old.atMs <= sim.atMs)
-            sim.copy(signalRat = old.signalRat, dbm = old.dbm, rsrqDb = old.rsrqDb, sinrDb = old.sinrDb, atMs = old.atMs)
+        if (sim.dbm == null && sim.band == null && old?.dbm != null && old.atMs <= sim.atMs &&
+            sim.rat == old.rat && sim.carrierAggregation == old.carrierAggregation)
+            sim.copy(signalRat = old.signalRat, dbm = old.dbm, rsrqDb = old.rsrqDb, sinrDb = old.sinrDb, sinrRat = old.sinrRat, atMs = old.atMs)
         else sim
     })
 }
 
 /** What makes a Přehled offer worth an immediate write (not only a value change). */
 private fun structure(d: CellWidgetData) = listOf(d.noSim, d.airplane, d.askPhoneState) +
-    d.sims.map { listOf(it.slot, it.dataSim, it.operator, it.rat, it.carrierAggregation, it.dbm == null) }
+    d.sims.map { sim -> listOf(sim.slot, sim.dataSim, sim.operator, sim.rat, sim.carrierAggregation,
+        sim.signalRat, sim.sinrRat.takeIf { sim.sinrDb != null }, sim.dbm == null, sim.band) }
 
 /** True = write [next] now; false = keep it pending until the interval passes (or Přehled leaves: flush). */
 fun cellWidgetWriteNow(written: CellWidgetData?, writtenAtElapsedMs: Long?, next: CellWidgetData, nowElapsedMs: Long): Boolean =
@@ -114,9 +133,16 @@ private val DBM_RANGE = -160..-20
 private val RSRQ_RANGE = -45..20
 private val SINR_RANGE = -30..50
 
-private fun validSim(s: CellWidgetSim) = s.atMs > 0 && s.slot in -1..15 &&
+private fun validBand(sim: CellWidgetSim): Boolean {
+    val band = sim.band ?: return sim.bandAtMs == null
+    val standard = CellRat.entries.find { it.name == sim.rat } ?: return false
+    return sim.bandAtMs != null && sim.bandAtMs > 0 && band.isValid() && band.matches(standard)
+}
+
+private fun validSim(s: CellWidgetSim) = s.atMs > 0 && s.slot in -1..15 && validBand(s) &&
     (s.operator == null || (s.operator.isNotBlank() && s.operator.length <= CELL_WIDGET_OPERATOR_MAX && s.operator.none(Char::isISOControl))) &&
     CellRat.entries.any { it.name == s.rat } && (s.signalRat == null || CellRat.entries.any { it.name == s.signalRat }) &&
+    (s.sinrRat == null || CellRat.entries.any { it.name == s.sinrRat }) &&
     (s.dbm == null || s.dbm in DBM_RANGE) && (s.rsrqDb == null || s.rsrqDb in RSRQ_RANGE) && (s.sinrDb == null || s.sinrDb in SINR_RANGE)
 
 fun validCellWidget(d: CellWidgetData) = d.schema == CELL_WIDGET_SCHEMA && d.atMs > 0 && d.sims.size <= CELL_WIDGET_MAX_SIMS && d.sims.all(::validSim)
@@ -157,13 +183,13 @@ enum class CellWidgetState {
 
 /**
  * Whether a one-off read (widget refresh) may stop early: airplane mode, no SIM, or every SIM has a signal, a known
- * standard and — where the platform delivers it ([displayInfoExpected]: API 31+, or API 30 with READ_PHONE_STATE) —
+ * standard, a service callback (including an unavailable channel) and — where the platform delivers it ([displayInfoExpected]: API 31+, or API 30 with READ_PHONE_STATE) —
  * its `TelephonyDisplayInfo`. Without the last condition a signal arriving first would store LTE ("4G") instead of
  * 4G+ / 5G NSA (review of S3). Otherwise the read takes the last state at its time limit.
  */
 fun cellReadComplete(state: CellularState, displayInfoExpected: Boolean): Boolean =
     state.airplaneMode || state.noSim ||
-        (state.sims.isNotEmpty() && state.sims.all { it.signal != null && it.rat != CellRat.UNKNOWN && (it.displayInfo || !displayInfoExpected) })
+        (state.sims.isNotEmpty() && state.sims.all { it.service != null && it.signal != null && it.rat != CellRat.UNKNOWN && (it.displayInfo || !displayInfoExpected) })
 
 /** Widget label of the standard: 4G, 4G+ (carrier aggregation), 5G NSA, 5G SA, 3G, 2G; null = unknown. */
 fun cellStandardLabel(rat: CellRat, carrierAggregation: Boolean): String? = when (rat) {
@@ -188,6 +214,9 @@ data class CellWidgetSimView(
     val quality: CellQuality,
     val tone: WidgetTone,
     val atMs: Long,
+    val signalRat: CellRat?,
+    val sinrRat: CellRat?,
+    val band: ServingBand?,
 )
 
 /**
@@ -223,7 +252,8 @@ fun cellWidgetView(data: CellWidgetData?, nowMs: Long, size: WidgetSizeClass): C
                 rssiDbm = sim.dbm.takeIf { cellPrimaryMetric(source).let { it != null && it != CellSignalMetric.RSRP } }, level = null, source = source))
         } ?: CellQuality.NONE
         CellWidgetSimView(sim.slot, sim.dataSim, sim.operator, cellStandardLabel(rat, sim.carrierAggregation), signalRat?.let(::cellPrimaryMetric),
-            sim.dbm, sim.rsrqDb, sim.sinrDb, quality, widgetTone(quality), sim.atMs)
+            sim.dbm, sim.rsrqDb, sim.sinrDb, quality, widgetTone(quality), sim.atMs, signalRat, sim.sinrRat?.let(CellRat::valueOf),
+            sim.band?.takeIf { sim.bandAtMs != null && sim.bandAtMs in (nowMs - CELL_WIDGET_STALE_AFTER_MS)..(nowMs + FUTURE_TOLERANCE_MS) })
     }
     val newest = withSignal.maxOfOrNull { it.atMs }
     val state = when {

@@ -12,12 +12,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.provider.Settings
+import android.telephony.AccessNetworkConstants
 import android.telephony.CellSignalStrength
 import android.telephony.CellSignalStrengthGsm
 import android.telephony.CellSignalStrengthLte
 import android.telephony.CellSignalStrengthNr
 import android.telephony.CellSignalStrengthTdscdma
 import android.telephony.CellSignalStrengthWcdma
+import android.telephony.NetworkRegistrationInfo
 import android.telephony.PhoneStateListener
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
@@ -30,10 +32,12 @@ import cz.netkit.shared.cellular.CellNetworkType
 import cz.netkit.shared.cellular.CellStrengthReading
 import cz.netkit.shared.cellular.CellularSim
 import cz.netkit.shared.cellular.CellularState
+import cz.netkit.shared.cellular.ServiceBandReport
+import cz.netkit.shared.cellular.ServingBand
+import cz.netkit.shared.cellular.servingBand
 import cz.netkit.shared.cellular.cellOperatorName
-import cz.netkit.shared.cellular.hasNrSignal
+import cz.netkit.shared.cellular.SimRadioState
 import cz.netkit.shared.cellular.lteCarrierAggregation
-import cz.netkit.shared.cellular.selectCellSignal
 import cz.netkit.shared.cellular.simRat
 import java.util.concurrent.Executor
 import kotlinx.coroutines.channels.awaitClose
@@ -57,7 +61,7 @@ internal fun cellularPermissionNeeded(context: Context): Boolean {
 
 /**
  * Raw getter values of one `CellSignalStrength`; validation and selection are the pure
- * functions in `shared` (`selectCellSignal`). CDMA is not mapped (no CDMA network in scope).
+ * functions in `shared` (`selectCellReport`). CDMA is not mapped (no CDMA network in scope).
  * GSM uses `getDbm()`, which is the RSSI (`getRssi()` exists only from API 30).
  */
 internal fun CellSignalStrength.toReading(): CellStrengthReading? = when (this) {
@@ -89,7 +93,7 @@ internal fun CellSignalStrength.toReading(): CellStrengthReading? = when (this) 
 internal class CellularMonitor(context: Context) {
     private val app = context.applicationContext
 
-    fun observe(): Flow<CellularState> = callbackFlow {
+    fun observe(includeServingBand: Boolean = false): Flow<CellularState> = callbackFlow {
         val telephony = app.getSystemService(TelephonyManager::class.java)
         val subscriptions = app.getSystemService(SubscriptionManager::class.java)
         if (telephony == null || subscriptions == null ||
@@ -102,7 +106,7 @@ internal class CellularMonitor(context: Context) {
         }
         val thread = HandlerThread("NetKit-cellular").apply { start() }
         val handler = Handler(thread.looper)
-        val session = Session(app, telephony, subscriptions, handler) { trySend(it) }
+        val session = Session(app, telephony, subscriptions, handler, includeServingBand) { trySend(it) }
         handler.post { session.start() }
         awaitClose {
             handler.post { session.stop() }
@@ -118,16 +122,17 @@ private class SimHolder(
     val telephony: TelephonyManager,
     val carrierName: String?,
 ) {
-    var readings: List<CellStrengthReading> = emptyList()
+    var service: ServiceBandReport? = null
+    var radio = SimRadioState(SystemClock.elapsedRealtime())
     var overrideNetworkType: Int? = null
     var displayNetworkType: Int? = null
+    var expectsDisplay = false
     var displayInfoSeen = false
     var dataNetworkType: Int? = null
+    var voiceFallback: Int? = null
     var networkOperatorName: String? = null
     var serviceStateAlpha: String? = null
     var simOperatorName: String? = null
-    var roaming: Boolean? = null
-    var elapsedMs: Long = SystemClock.elapsedRealtime()
     var unregister: (() -> Unit)? = null
 }
 
@@ -138,6 +143,7 @@ private class Session(
     private val telephony: TelephonyManager,
     private val subscriptions: SubscriptionManager,
     private val handler: Handler,
+    private val includeServingBand: Boolean,
     private val emit: (CellularState) -> Unit,
 ) {
     private val executor = Executor { handler.post(it) }
@@ -179,7 +185,9 @@ private class Session(
 
     private fun resync() {
         phoneState = context.granted(Manifest.permission.READ_PHONE_STATE)
-        dataSubId = activeDataSubscriptionId()
+        val currentData = activeDataSubscriptionId()
+        if (currentData != dataSubId) holders.values.forEach(::refreshSlowFields)
+        dataSubId = currentData
         val desired = desiredSubscriptions()
         val wanted = desired.map { it.subscriptionId }.toSet()
         holders.keys.filter { it !in wanted }.forEach { id -> holders.remove(id)?.unregister?.invoke() }
@@ -217,17 +225,14 @@ private class Session(
         holder.networkOperatorName = guarded { tm.networkOperatorName }
         holder.simOperatorName = guarded { tm.simOperatorName }?.takeUnless { it.isBlank() } ?: holder.carrierName
         val basic = phoneState || (Build.VERSION.SDK_INT >= 33 && context.granted(Manifest.permission.READ_BASIC_PHONE_STATE))
-        holder.dataNetworkType = if (basic) {
-            guarded { tm.dataNetworkType }.known()
-                // A SIM without data (second SIM) still has a voice/IMS registration.
-                ?: guarded { tm.voiceNetworkType }.known()
-        } else null
+        holder.dataNetworkType = if (basic) guarded { tm.dataNetworkType }.known() else null
+        holder.voiceFallback = if (basic && holder.dataNetworkType == null) guarded { tm.voiceNetworkType }.known() else null
     }
 
     private fun onSignal(holder: SimHolder, strength: SignalStrength) {
         if (stopped) return
-        holder.readings = strength.cellSignalStrengths.mapNotNull { it.toReading() }
-        holder.elapsedMs = if (Build.VERSION.SDK_INT >= 30) strength.timestampMillis else SystemClock.elapsedRealtime()
+        val at = if (Build.VERSION.SDK_INT >= 30) strength.timestampMillis else SystemClock.elapsedRealtime()
+        holder.radio = holder.radio.onSignal(strength.cellSignalStrengths.mapNotNull { it.toReading() }, at)
         publish()
     }
 
@@ -237,7 +242,9 @@ private class Session(
         if (stopped) return
         // Alpha is null without a location permission (ServiceState docs).
         holder.serviceStateAlpha = state.operatorAlphaLong ?: state.operatorAlphaShort
-        holder.roaming = if (state.state == ServiceState.STATE_IN_SERVICE) state.roaming else null
+        val band = if (includeServingBand && Build.VERSION.SDK_INT >= 30) guarded { state.primaryBand() } else null
+        holder.service = ServiceBandReport(SystemClock.elapsedRealtime(), band)
+        holder.radio = holder.radio.onService(state.state == ServiceState.STATE_IN_SERVICE, state.roaming)
         refreshSlowFields(holder)
         publish()
     }
@@ -257,24 +264,33 @@ private class Session(
         val permission = context.granted(Manifest.permission.READ_PHONE_STATE)
         val currentData = activeDataSubscriptionId()
         // Without the permission the visible SIM follows the data SIM; a granted permission adds SIMs.
-        if (permission != phoneState || (!permission && currentData != dataSubId)) {
+        if (permission != phoneState || currentData != dataSubId) {
             resync()
-        } else {
-            dataSubId = currentData
         }
         val sims = holders.values.map { h ->
-            val signal = selectCellSignal(h.readings)
-            val networkType = h.dataNetworkType ?: h.displayNetworkType.known()
+            val (signal, legs) = h.radio.report
+            val isDataSim = h.subscriptionId == dataSubId
+            val networkType = h.dataNetworkType ?: h.voiceFallback ?: h.displayNetworkType.known()
+            val rat = simRat(networkType, h.overrideNetworkType, signal, legs.nr != null, isDataSim, fromVoiceRegistration = h.voiceFallback != null)
+            val ca = lteCarrierAggregation(networkType, h.overrideNetworkType)
+            // Initial service/signal/display callbacks can arrive in any order. Bind to the first
+            // confirmed label; the initial LTE placeholder can still become NSA or 4G+.
+            val standardReady = h.displayInfoSeen || !h.expectsDisplay
+            if (standardReady) {
+                h.service = h.service?.forStandard(rat, ca)
+            }
             CellularSim(
                 slotIndex = h.slotIndex,
                 subscriptionId = h.subscriptionId,
                 operatorName = cellOperatorName(h.networkOperatorName, h.serviceStateAlpha, h.simOperatorName),
-                isDataSim = h.subscriptionId == dataSubId,
-                rat = simRat(networkType, h.overrideNetworkType, signal, hasNrSignal(h.readings)),
+                isDataSim = isDataSim,
+                rat = rat,
+                service = if (standardReady) h.service else h.service?.copy(band = null),
+                legs = legs,
                 signal = signal,
-                roaming = h.roaming,
-                elapsedMs = h.elapsedMs,
-                carrierAggregation = lteCarrierAggregation(networkType, h.overrideNetworkType),
+                roaming = h.radio.roaming,
+                elapsedMs = h.radio.elapsedMs,
+                carrierAggregation = ca,
                 displayInfo = h.displayInfoSeen,
             )
         }.sortedWith(compareBy({ if (it.slotIndex < 0) Int.MAX_VALUE else it.slotIndex }, { it.subscriptionId }))
@@ -308,6 +324,7 @@ private class Session(
         )
         // None of the three listeners needs a permission on API 31+ (TelephonyCallback docs).
         guarded { holder.telephony.registerTelephonyCallback(executor, callback) } ?: return null
+        holder.expectsDisplay = true
         return { guarded { holder.telephony.unregisterTelephonyCallback(callback) } }
     }
 
@@ -325,8 +342,9 @@ private class Session(
         val base = PhoneStateListener.LISTEN_SIGNAL_STRENGTHS or PhoneStateListener.LISTEN_SERVICE_STATE
         // API 30 devices check READ_PHONE_STATE for display info (LISTEN_DISPLAY_INFO_CHANGED docs).
         val events = if (Build.VERSION.SDK_INT >= 30 && phoneState) base or PhoneStateListener.LISTEN_DISPLAY_INFO_CHANGED else base
-        if (guarded { holder.telephony.listen(listener, events) } == null &&
-            (events == base || guarded { holder.telephony.listen(listener, base) } == null)) return null
+        if (guarded { holder.telephony.listen(listener, events) } != null) {
+            holder.expectsDisplay = events != base
+        } else if (events == base || guarded { holder.telephony.listen(listener, base) } == null) return null
         return { guarded { holder.telephony.listen(listener, PhoneStateListener.LISTEN_NONE) } }
     }
 
@@ -392,6 +410,18 @@ private class SimCallback(
 private class ActiveDataCallback(private val onChange: () -> Unit) :
     TelephonyCallback(), TelephonyCallback.ActiveDataSubscriptionIdListener {
     override fun onActiveDataSubscriptionIdChanged(subId: Int) = onChange()
+}
+
+/** PS first, CS fallback. WLAN/IMS and unregistered entries cannot identify the serving radio. */
+@RequiresApi(30)
+private fun ServiceState.primaryBand(): ServingBand? {
+    if (state == ServiceState.STATE_POWER_OFF) return null
+    val registrations = networkRegistrationInfoList.filter {
+        it.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WWAN &&
+            (if (Build.VERSION.SDK_INT >= 34) it.isNetworkRegistered else @Suppress("DEPRECATION") it.isRegistered)
+    }
+    fun technology(domain: Int) = registrations.firstOrNull { it.domain and domain != 0 }?.accessNetworkTechnology
+    return servingBand(technology(NetworkRegistrationInfo.DOMAIN_PS), technology(NetworkRegistrationInfo.DOMAIN_CS), channelNumber)
 }
 
 private fun Context.granted(permission: String): Boolean =

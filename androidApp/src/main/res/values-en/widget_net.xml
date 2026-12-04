@@ -23,6 +23,8 @@
     <string name="cellwidget_rsrq">RSRQ</string>
     <string name="cellwidget_sinr">SINR</string>
     <string name="cellwidget_db">%1$s dB</string>
+    <string name="cellwidget_band">band %1$s</string>
+    <string name="cellwidget_band_estimate">band %1$s, estimate</string>
     <string name="cellwidget_summary">Mobile network. %1$s</string>
     <string name="cellwidget_config_title">Mobile network widget</string>
     <string name="cellwidget_config_subtitle">The look applies to this widget only.</string>
@@ -59,4 +61,5 @@
     <string name="ipwidget_config_info">The widget shows the public IP from Overview, or looked up after a tap on the widget or Save (Cloudflare, Team Cymru DNS; the same services as Overview). Nothing is looked up in the background. The copy icon puts the address on the clipboard. On the lock screen the widget shows neither the address nor the provider.</string>
     <string name="ipwidget_config_lookup_off">Public IP lookup is off in Overview. The widget shows “Lookup off” and looks nothing up.</string>
     <string name="ipwidget_config_reading">Looking up the public IP…</string>
+    <string name="cellwidget_metric_radio">%1$s %2$s</string>
 </resources>

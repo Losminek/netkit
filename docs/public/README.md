@@ -1,9 +1,13 @@
 # NetKit — podklady veřejného vydání (F4)
 
-Stav 2026-10-31: zásady soukromí jsou **zveřejněné na webu**
-<https://www.daniel.losak.cz/netkit/privacy> (účinné od 31. 10. 2026) a web je jejich zdrojem
+Stav 2026-12-03 (NetKit 2.1.0): zásady soukromí jsou **zveřejněné na webu**
+<https://www.daniel.losak.cz/netkit/privacy> (účinné od 3. 12. 2026) a web je jejich zdrojem
 pravdy. `privacy-cs.md` je technická předloha: oddíly 1–9 web převzal beze změny, oddíl 10
 zrcadlí web. Změna chování aplikace, která se dotkne oddílů 1–9, musí jít nejdřív na web.
+Ve 2.1.0 web opravil oddíly 2 a 7 (údaje mobilní karty ve snímcích widgetů) a oddíl 5 (kopie
+veřejné IP pro widgety). Předlohy CS i EN teď předbíhají zveřejněné oddíly 2 a 7. **Před vydáním
+2.1.1 musí správce převést změny na web**. V oddílu 2 doplňují lokální index slotu a kvalitu
+signálu do popisu widgetu Mobilní síť. Oba oddíly doplňují pásmo obsluhující buňky.
 Otevřené zůstává potvrzení souhlasu provozovatele presetu `rychlost.zelina.eu` (D20).
 
 | Podklad | Soubor |

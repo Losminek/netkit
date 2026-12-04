@@ -67,7 +67,8 @@ Celkový stav `CellularState`: `airplaneMode`, `noSim` (žádná aktivní SIM a 
 - `IWLAN` (Wi-Fi volání) a `UNKNOWN` = neznámý standard.
 
 `simRat` doplní pro API 29–30 bez oprávnění zdroj signálu (LTE, NR s LTE kotvou = 5G NSA, 3G, 2G).
-Samotné NR měření bez LTE se za 5G SA **nepovažuje**, SA potvrdí jen datový typ.
+U nedatové SIM, u níž pochází typ LTE pouze z hlasové registrace, samotné NR čtení štítek na NSA
+nezmění. Výslovný NR override se nadále použije. Samotné NR měření bez LTE se za 5G SA **nepovažuje**, SA potvrdí jen datový typ.
 
 ## 4. Platné hodnoty a kvalita
 
@@ -85,7 +86,13 @@ Rozsahy podle dokumentace `CellSignalStrength*` (a range-checků AOSP android15-
 | Úroveň `getLevel` | 0..4 |
 
 Výběr měření pro měřidlo: NR s RSRP (5G noha), pak LTE s RSRP, pak 3G, pak 2G; ze stejného
-typu nejsilnější. Kvalita (dolní mez včetně):
+typu nejsilnější. Ze stejného hlášení se uchová také celé nejsilnější čtení LTE a NR podle RSRP.
+Při shodě rozhodne první čtení v pořadí modemu. Čtení s pouhým RSRQ nebo SINR se do řádku počítá.
+Každý nový `SignalStrength` nahradí obě nohy dané SIM včetně času. Když NR nebo LTE chybí,
+příslušný řádek zmizí. Samotná ztráta služby změní stav roamingu na neznámý, poslední signál
+a jeho čas zůstanou do dalšího hlášení.
+
+Kvalita (dolní mez včetně):
 
 | Standard | Výborný | Dobrý | Slabší | Slabý |
 |---|---|---|---|---|
@@ -126,7 +133,9 @@ Kód: `androidApp/.../overview/OverviewCards.kt` (karty), `wifi/live/SignalScree
   jen kompaktní karta. Tablet bez telefonie a bez Wi-Fi: Wi-Fi karta „Nepřipojeno“ jako dřív.
 - **Hlavní karta.** Měřidlo RSRP na stupnici −140…−44 dBm (`GaugeRange.CELLULAR`), vedle něj
   SIM, operátor a štítky standardu, „Data“ (jen při dvou SIM) a „Roaming“. Dlaždice RSRQ, SINR
-  a IPv4 mobilní sítě. Měřidlo ukazuje SIM s daty (`primarySim`), ostatní SIM jsou řádky pod ním.
+  a IPv4 mobilní sítě. Pod měřidlem je rádio měření (5G NR / LTE / 3G / 2G). Při současném LTE a NR
+  nahradí dlaždice rádiových metrik dva řádky s RSRP, RSRQ a SINR. TalkBack u každého řekne rádio
+  a označí chybějící údaje. IPv4 má vlastní prostor. Měřidlo ukazuje SIM s daty (`primarySim`), ostatní SIM jsou řádky pod ním.
 - **Kompaktní karta.** Jeden řádek na SIM v pořadí slotů (`sortedSims`): „SIM n · operátor“,
   standard, „Data“, roaming, vpravo dBm a kvalita.
 - **Stavy.** Režim letadlo, „Bez SIM“ (`noSim`), „Bez služby“ (SIM bez signálu), „Čekám na
@@ -142,7 +151,8 @@ Kód: `androidApp/.../overview/OverviewCards.kt` (karty), `wifi/live/SignalScree
   −140…−44 dBm, 15 min historie, rozbalení `FullscreenChart`. Události (`CellularEventLog`):
   „Změna standardu“ (stejná datová SIM, dva známé standardy, např. LTE → 5G NSA) a „Přepnutí
   datové SIM“ (jiné subscription id, „SIM 1 → SIM 2“); neznámý standard a chvíle bez datové SIM
-  (letadlo) událost nevytvoří. K nim se přidá ztráta paketů internetového cíle.
+  (letadlo) změnu standardu nevytvoří. Při stejném standardu vyznačí graf také přechod rádia měřidla
+  (např. „5G NR → LTE“). K nim se přidá ztráta paketů internetového cíle.
 - **Hlavička.** „Mobilní data“ a pod tím „operátor · standard“; s VPN „VPN · přes operátor · standard“.
 - **Rychlost.** Test na mobilních datech uloží do kontextu operátora, standard a signál datové SIM
   na začátku (`SpeedCellularContext`), viz [speedtest.md](speedtest.md).
@@ -152,7 +162,8 @@ Kód: `androidApp/.../overview/OverviewCards.kt` (karty), `wifi/live/SignalScree
 Pod každou SIM (kompaktní karta i hlavní mobilní karta) je řádek „Detail buňky ›“; po rozbalení:
 
 - **Obsluhující buňky** (`ServingCell`): hlavní (registrovaná / `CONNECTION_PRIMARY_SERVING`, v NSA
-  kotva LTE) a sekundární (`CONNECTION_SECONDARY_SERVING`: NR noha NSA, agregace LTE). Nadpis
+  typicky hlavní LTE) a sekundární, pokud ji modem označí `CONNECTION_SECONDARY_SERVING`.
+  V NSA může modem místo toho vrátit neregistrovanou NR buňku jako souseda. Nadpis
   „LTE · B3 · 1815 MHz“ / „5G NR · n78 · 3549,99 MHz“ a štítek Hlavní/Sekundární; řádky EARFCN /
   NR-ARFCN, PCI, ID buňky (ECI s rozpadem „eNB · lokální ID“, NCI bez rozpadu, protože délka gNB ID
   je proměnná), TAC, šířka kanálu (jen LTE `CellIdentityLte.getBandwidth`; NR šířku `CellInfoNr`
@@ -163,7 +174,10 @@ Pod každou SIM (kompaktní karta i hlavní mobilní karta) je řádek „Detail
   rozsah (§4) detail použije poslední `SignalStrength` téže SIM. LTE RSSNR lze přiřadit jen hlavní
   LTE buňce. NR SS-SINR (případně CSI-SINR) lze přiřadit jediné obsluhující NR buňce, včetně
   sekundární nohy NSA. Záloha vyžaduje právě jedno měření dané technologie. Pokud platná hodnota
-  chybí nebo je párování nejednoznačné, zůstane pomlčka. RSRP a RSRQ pocházejí vždy z `CellInfo`.
+  chybí nebo je párování nejednoznačné, zůstane pomlčka. RSRP a RSRQ u identifikované buňky pocházejí vždy z `CellInfo`.
+- **5G NR – měření signálu (buňka neurčena).** Pokud v detailu chybí obsluhující NR a
+  `SignalStrength` téže SIM má právě jedno NR čtení s platnou hodnotou, detail ukáže samostatné
+  RSRP / RSRQ / SINR. Řádek nemá pásmo, PCI ani ARFCN. NR soused zůstává mezi sousedy.
 - **Sousední buňky** (`NeighborCell`): technologie, pásmo, PCI, ARFCN a RSRP; seřazené od
   nejsilnější, bez RSRP na konci, duplicity (tech, ARFCN, PCI) sloučené, nejvýš 16. Soused bez PCI
   i ARFCN se vynechá.
@@ -173,6 +187,10 @@ Pod každou SIM (kompaktní karta i hlavní mobilní karta) je řádek „Detail
   (`lteBandForEarfcn`, `nrBandsForArfcn`, tabulky a zdroje v [zavislosti.md](../zavislosti.md)).
   U NR se pásma překrývají (n78 ⊂ n77, n1 ⊂ n65/n66, n20/n28/n14); bere se první podle preference
   a UI ho označí „(odhad)“. Frekvence: LTE F_DL podle 36.101, NR globální rastr 38.104.
+- Widget Mobilní síť od 2.1.1 používá stejné tabulky pro primární kanál z hlášení
+  `ServiceState` (API 30+). Na NSA jde o LTE kotvu, ve standalone NR může překryv pásem
+  dát odhad. Každá SIM má vlastní čas zjištění pásma. Tento údaj je oddělený od čtení
+  rozbaleného detailu. [Widget Mobilní síť](widgety.md#11-mobilní-síť-s3-d33-5)
 - **Oprávnění:** jen s již udělenou `ACCESS_FINE_LOCATION` i `READ_PHONE_STATE`. Bez nich rozbalený
   detail vysvětlí proč a nabídne tlačítka stávajících toků („Povolit polohu“ = dialog jako u Wi-Fi,
   „Povolit telefon“ = dialog „Zobrazit obě SIM“; po trvalém odmítnutí „Nastavení aplikace“).

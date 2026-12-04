@@ -155,7 +155,8 @@ internal fun PublicIpContent(view: PublicIpWidgetView, palette: WidgetPalette, n
         PublicIpWidgetState.LOOKUP_OFF, PublicIpWidgetState.LOCKSCREEN -> actionStartActivity(AppShortcuts.openIntent(context, AppTarget.Signal))
         else -> refresh
     }
-    WidgetSurface(palette, click, text.summary(view), padding = when (view.size) { WidgetSizeClass.SMALL -> 8.dp; WidgetSizeClass.WIDE -> 12.dp; else -> 10.dp }) {
+    WidgetSurface(palette, click, text.summary(view), padding = if (view.size == WidgetSizeClass.SMALL) 8.dp else 10.dp,
+        verticalPadding = when (view.size) { WidgetSizeClass.SMALL -> 8.dp; WidgetSizeClass.WIDE -> 4.dp; else -> 10.dp }) {
         val c = IpCtx(text, palette, nowMs, elapsedNowMs, refresh, copy)
         when {
             view.state != PublicIpWidgetState.READY -> c.Empty(view)
@@ -219,19 +220,16 @@ private class IpCtx(val text: IpTexts, val palette: WidgetPalette, val nowMs: Lo
         }
     }
 
-    /** 4×1: globe │ address + provider · age │ copy │ refresh. */
+    /** 4×1: address, provider on its own full line, live age; copy and refresh on the right. */
     @Composable
     fun Wide(view: PublicIpWidgetView) {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            WidgetIconTile(R.drawable.ic_widget_globe, palette.accent, palette, 32.dp)
-            Spacer(GlanceModifier.width(10.dp))
             Column(GlanceModifier.defaultWeight()) {
                 Text(text.primary(view, 26), style = widgetText(valueColor(view), WidgetType.title, FontWeight.Bold, mono = true), maxLines = 1)
-                // Age first: a long provider is cut, the age (a Chronometer after it) would be pushed out.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Age(view)
-                    view.rows.firstOrNull()?.let { Text(" · " + text.rowValue(view, it), style = widgetText(palette.muted, WidgetType.small), maxLines = 1) }
+                view.rows.firstOrNull()?.let { row ->
+                    Text(text.rowValue(view, row), style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
                 }
+                Age(view)
             }
             Copy(40.dp)
             Refresh(40.dp)

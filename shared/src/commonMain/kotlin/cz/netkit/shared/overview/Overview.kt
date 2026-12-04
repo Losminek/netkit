@@ -189,6 +189,7 @@ class CellularEventLog(val maxEvents: Int = LIVE_EVENT_LIMIT) {
     private var lastSubscription: Int? = null
     private var lastSlot: Int? = null
     private var lastRat: CellRat? = null
+    private var lastMeasurement: Pair<CellRat, String>? = null
 
     /** Events oldest → newest. */
     val events: List<LiveEvent> get() = retained.toList()
@@ -196,6 +197,10 @@ class CellularEventLog(val maxEvents: Int = LIVE_EVENT_LIMIT) {
     fun observe(elapsedMs: Long, dataSim: CellularSim?) {
         dataSim ?: return
         val rat = dataSim.rat.takeIf { it != CellRat.UNKNOWN }
+        val radio = dataSim.signal?.source?.let {
+            if (it == CellRat.NR_NSA || it == CellRat.NR_SA) "5G NR" else cellRatLabel(it)
+        }
+        val previousMeasurement = lastMeasurement
         val previous = lastSubscription
         if (previous != null && previous != dataSim.subscriptionId) {
             val from = lastSlot
@@ -206,9 +211,12 @@ class CellularEventLog(val maxEvents: Int = LIVE_EVENT_LIMIT) {
             val before = lastRat
             if (before != null && rat != null && before != rat) {
                 add(LiveEvent(elapsedMs, ChartEventKind.RAT_CHANGE, "${cellRatLabel(before)} → ${cellRatLabel(rat)}"))
+            } else if (previousMeasurement?.first == dataSim.rat && radio != null && previousMeasurement.second != radio) {
+                add(LiveEvent(elapsedMs, ChartEventKind.RAT_CHANGE, "${previousMeasurement.second} → $radio"))
             }
             if (rat != null) lastRat = rat
         }
+        lastMeasurement = radio?.let { dataSim.rat to it }
         lastSubscription = dataSim.subscriptionId
         lastSlot = simNumber(dataSim)
     }
@@ -225,6 +233,7 @@ class CellularEventLog(val maxEvents: Int = LIVE_EVENT_LIMIT) {
         lastSubscription = null
         lastSlot = null
         lastRat = null
+        lastMeasurement = null
     }
 
     private fun add(event: LiveEvent) {

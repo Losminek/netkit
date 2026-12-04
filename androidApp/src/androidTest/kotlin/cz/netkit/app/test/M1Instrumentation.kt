@@ -92,7 +92,7 @@ class M1Instrumentation : Instrumentation() {
         phase=arguments.getString("phase").orEmpty()
         try {
             check(runId.matches(Regex("[a-f0-9]{32}"))) { "Invalid runId" }
-            check(phase in listOf("lan-trace-pause","lan-tools","ui","lan","ssh","wifi","wifi-denied","ssh-ui","ssh-rotated","lan-confirm","ssh-lifecycle","ssh-legacy","lan-discovery","lan-icmp-rtt","wifi-freshness","ssh-reconnect","json-limits","ssh-key-editor","ssh-profiles-v2","ssh-profiles-r1","ssh-profiles-p3","update-dialog","wifi-scan-limit","wifi-spectrum","wifi-extensions","wol-widget-intent","ssh-forward","ssh-snippet-log","lan-list","lan-v39","lan-udp","wol-secureon","cell-detail","ssh-background","ssh-background-denied","ssh-sftp","ssh-forwards-panel","netstatus-widget","action-widgets","net-widgets","system-settings","ssh-xterm","accessibility","landscape-mlo","share-results","tools-targets","ssh-lock","config-backup")) { "Invalid phase" }
+            check(phase in listOf("lan-trace-pause","lan-tools","ui","lan","ssh","wifi","wifi-denied","ssh-ui","ssh-rotated","lan-confirm","ssh-lifecycle","ssh-legacy","lan-discovery","lan-icmp-rtt","wifi-freshness","ssh-reconnect","json-limits","ssh-key-editor","ssh-profiles-v2","ssh-profiles-r1","ssh-profiles-p3","update-dialog","wifi-scan-limit","wifi-spectrum","wifi-extensions","wol-widget-intent","ssh-forward","ssh-snippet-log","lan-list","lan-v39","lan-udp","wol-secureon","cell-detail","cell-hero","ssh-background","ssh-background-denied","ssh-sftp","ssh-forwards-panel","netstatus-widget","action-widgets","net-widgets","system-settings","ssh-xterm","accessibility","landscape-mlo","share-results","tools-targets","ssh-lock","config-backup")) { "Invalid phase" }
             app=targetContext.applicationContext as M1TestApplication
             // Zadání 42: the once-only notification question would cover every SSH UI phase; only the
             // denied-notification phase starts from "never asked" (it resets this itself).
@@ -102,6 +102,10 @@ class M1Instrumentation : Instrumentation() {
             runBlocking {
                 withTimeout(if (phase == "ssh-lifecycle") 380_000L else if (phase == "share-results") 300_000L else if (phase == "ssh-sftp") 200_000L else 115_000L) {
                     when(phase) {
+                        "cell-hero" -> {
+                            withActivity { cellularHeroEvidence(this@M1Instrumentation, it, ::screenshot, ::marker) }
+                            oceanWidgetConfigEvidence(this@M1Instrumentation, app, ::screenshot)
+                        }
                         "config-backup" -> backupEvidence(this@M1Instrumentation, app, ::screenshot, ::marker)
                         "ssh-lock" -> sshLockEvidence(this@M1Instrumentation, app, ::screenshot, ::marker)
                         "landscape-mlo" -> {
@@ -116,7 +120,7 @@ class M1Instrumentation : Instrumentation() {
             }
         } catch (failure: Throwable) {
             // Exception class/step only: provider/library messages may include credentials or key data.
-            if (phase == "config-backup" || phase == "cell-detail" || phase == "share-results" || phase == "tools-targets" || phase == "landscape-mlo" || phase == "accessibility" || phase == "ssh-xterm" || phase == "wifi-scan-limit" || phase == "update-dialog" || phase == "ssh-key-editor" || phase == "ssh-profiles-v2" || phase == "ssh-profiles-r1" || phase == "ssh-profiles-p3" || phase == "ssh-forward" || phase == "ssh-snippet-log" || phase.startsWith("ssh-background") || phase == "ssh-sftp" || phase == "ssh-forwards-panel" || phase == "system-settings") {
+            if (phase == "cell-hero" || phase == "config-backup" || phase == "cell-detail" || phase == "share-results" || phase == "tools-targets" || phase == "landscape-mlo" || phase == "accessibility" || phase == "ssh-xterm" || phase == "wifi-scan-limit" || phase == "update-dialog" || phase == "ssh-key-editor" || phase == "ssh-profiles-v2" || phase == "ssh-profiles-r1" || phase == "ssh-profiles-p3" || phase == "ssh-forward" || phase == "ssh-snippet-log" || phase.startsWith("ssh-background") || phase == "ssh-sftp" || phase == "ssh-forwards-panel" || phase == "system-settings") {
                 marker("SSH_TEST_STACK:" + failure.stackTrace.take(12).joinToString(";"))
                 try { screenshot("ssh-test-failure.png") } catch (_: Exception) { }
             }

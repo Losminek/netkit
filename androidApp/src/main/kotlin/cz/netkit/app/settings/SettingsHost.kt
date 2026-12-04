@@ -9,10 +9,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.ui.LocalKeepScreenOnSetting
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.shared.settings.isDark
+
+/** Configuration activities use the same activity-scoped settings model as the main UI. */
+@Composable
+fun SettingsHost(activity: ComponentActivity, content: @Composable () -> Unit) {
+    SettingsHost(ViewModelProvider(activity)[SettingsViewModel::class.java], activity, content)
+}
 
 /**
  * Applies the stored settings around the app UI (zadání 46 §3): the theme ([NetKitTheme] and the

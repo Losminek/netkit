@@ -246,10 +246,10 @@ Logika `shared/.../widget/CellWidget.kt` (snímek, kodek, sloučení, throttling
 | Velikost | Obsah |
 |---|---|
 | 2×1 | hodnota v barvě kvality, standard (4G/4G+/5G NSA/5G SA/3G/2G), slovo kvality; operátor · živé stáří |
-| 4×1 | operátor · standard, „kvalita · RSRP · RSRQ · SINR“ │ hodnota v dBm + stáří │ obnovení (bez ikony — šířku potřebuje operátor) |
+| 4×1 | operátor · standard a hodnota v dBm v prvním řádku, SINR · RSRQ · kvalita a živé stáří ve druhém, obnovení vpravo |
 | 2×2 | operátor, standard · SIM · Data, obnovení; hodnota; „● kvalita · stáří“; RSRQ · SINR |
 | 4×2, 1 SIM | hlavička (operátor, standard · SIM, štítek kvality, obnovení); hodnota + stáří vlevo, RSRQ / SINR vpravo; bez oprávnění k telefonu výzva „Druhá SIM: povolte…“ |
-| 4×2, 2 SIM | titulek a obnovení; řádek na SIM (datová první): operátor / „**vlastní stáří SIM** · standard · SIM · Data“ │ hodnota │ kvalita |
+| 4×2, 2 SIM | titulek a obnovení, datová SIM první. U každé SIM operátor, případné náhradní SINR LTE, hodnota a kvalita. Pod nimi standard · SIM · Data a samostatné živé stáří této SIM |
 | 4×3, 1 SIM | hlavička; velká hodnota; dlaždice RSRQ a SINR; výzva; stáří |
 | 4×3, 2 SIM | titulek (bez společného stáří); blok na SIM: operátor · standard, „● kvalita · SIM · Data“, hodnota; RSRQ · SINR · vlastní stáří |
 
@@ -257,6 +257,11 @@ Logika `shared/.../widget/CellWidget.kt` (snímek, kodek, sloučení, throttling
   bývá měření z LTE kotvy (`signalRat`), standard je přesto „5G NSA“. Kvalita barvou **i** slovem (prahy
   `cellQuality`). **4G+** = agregace nosných (`lteCarrierAggregation`: skrytý typ LTE_CA nebo override LTE_CA /
   LTE Advanced Pro z `TelephonyDisplayInfo`; nové pole `CellularSim.carrierAggregation`).
+- **Zdroj SINR.** Chybí-li NR měřidlu SINR, použije se použitelný SINR LTE ze stejného hlášení
+  téže SIM. Popisek „SINR LTE“ se zobrazí i v malém widgetu a u dvou SIM a přečte ho TalkBack.
+  Snímek zůstává ve schématu 1. Bez pole `sinrRat` platí původní `signalRat`.
+  Při sloučení se přenese měření se zdrojem a časem. Změna rádia měřidla nebo zdroje SINR
+  vyvolá okamžitý zápis i uvnitř 30s intervalu.
 - **Stáří** každé SIM je čas jejího hlášení `SignalStrength` (ne čas zápisu); SIM bez hlášení v novém čtení si
   ponechá starší hodnotu s jejím časem (`mergeCellWidget`).
 - **Prázdné stavy** s výzvou: zatím bez měření („Klepněte na obnovení“), režim letadlo, bez SIM, bez mobilní sítě,
@@ -264,13 +269,20 @@ Logika `shared/.../widget/CellWidget.kt` (snímek, kodek, sloučení, throttling
 - **Data:** Přehled v popředí (`WifiLiveViewModel` → `CellWidgetStore.offer`, zápis hned při změně struktury,
   jinak max. 1× za 30 s, `flush` při odchodu) a klepnutí na obnovení / Uložit: průhledná
   `NetWidgetActionActivity` spustí `CellularMonitor` nejvýš na 2,5 s (`readCellularOnce`), dokud `cellReadComplete`
-  nehlásí u každé SIM signál, známý standard a — kde ho systém posílá (API 31+, API 30 s oprávněním) — i display
+  nehlásí u každé SIM přijatý stav služby (i bez kanálu), signál, známý standard a — kde ho systém posílá (API 31+, API 30 s oprávněním) — i display
   info (jinak by signál, který dorazí dřív, uložil „4G“ místo 4G+ / 5G NSA). `TelephonyCallback`
   dodá signál, display info a service state hned po registraci, bez polohy a bez nového oprávnění (API 31+;
   API 29–30 bez `READ_PHONE_STATE` jen standard z měření). Bez `READ_PHONE_STATE` jen datová SIM.
-- **Detail buňky (CellInfo) widget nepřebírá:** D31 drží detail jen v paměti Přehledu; snímek nikdy neukládá ID
-  buňky, PCI ani kanál, proto se kresba na zamčené obrazovce nemění. Pásmo (např. „n78“) by šlo přidat ze snímku
-  z popředí — otevřený bod reportu 66 S3.
+- **Pásmo obsluhující buňky (D34).** Od API 30 přebírá widget z jednoho hlášení
+  `ServiceState` kanál a technologii registrované datové, případně hlasové domény WWAN.
+  Pokud se rádia obou registrací liší, pásmo se vynechá. NSA ukazuje jen pásmo LTE kotvy.
+  Při překryvu rozsahů NR ukáže například „n78?“ a TalkBack přečte „pásmo n78, odhad“.
+  Na 2×1 a 4×1 je vidět první SIM, od 4×2 obě. Ve společném řádku s operátorem dostává
+  pásmo přednost před dlouhým názvem. Na zamčené obrazovce je pásmo viditelné.
+- Snímek schématu 1 ukládá technologii, číslo pásma, příznak odhadu a čas hlášení služby.
+  Změna pásma se zapíše hned. Chybějící kanál, ztráta registrace či změna standardu staré
+  pásmo zneplatní. Při sloučení se pásmo ze starého snímku nepřebírá. Při vykreslení se
+  vynechá i pásmo starší než 24 h. Widget nečte `CellInfo` a neukládá kanál, PCI, ECI/NCI ani TAC.
 
 ## 12. Veřejná IP (S3, D33 §5–7)
 
@@ -281,7 +293,7 @@ zkrácení IPv6), testy `NetWidgetsTest`. Android `androidApp/.../publicip/widge
 | Velikost | Obsah |
 |---|---|
 | 2×1 | adresa (monospace; IPv6 zkrácená) a živé stáří „zjištěno před …“; klepnutí zjistí znovu |
-| 4×1 | glóbus │ adresa, „stáří · AS… · poskytovatel“ (stáří první, dlouhý poskytovatel se zkrátí) │ kopírovat │ obnovit |
+| 4×1 | adresa, samostatný řádek AS a poskytovatele, stáří │ kopírovat │ obnovit |
 | 2×2 | „IPv4“/„IPv6“ s tlačítkem kopírovat; adresa; poskytovatel; stáří (klepnutí jinam obnoví) |
 | 4×2 | titulek se stářím, kopírovat, obnovit; adresa; řádky Poskytovatel a IPv6 |
 | 4×3 | totéž větší + řádek Síť (Wi-Fi / mobilní data / …) a „Obnovení HH:MM se nezdařilo“ |

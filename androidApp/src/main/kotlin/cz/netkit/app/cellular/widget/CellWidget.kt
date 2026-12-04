@@ -35,6 +35,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import cz.netkit.app.R
 import cz.netkit.app.nav.AppShortcuts
+import cz.netkit.app.overview.radioText
 import cz.netkit.app.netstatus.LocalStaticAge
 import cz.netkit.app.netstatus.NET_STATUS_SIZES
 import cz.netkit.app.netstatus.netStatusSize
@@ -56,6 +57,8 @@ import cz.netkit.app.widget.WidgetValue
 import cz.netkit.app.widget.widgetPalette
 import cz.netkit.app.widget.widgetText
 import cz.netkit.app.wol.NetKitApplication
+import cz.netkit.shared.cellular.ServingBand
+import cz.netkit.shared.cellular.CellTech
 import cz.netkit.shared.cellular.CellQuality
 import cz.netkit.shared.cellular.CellSignalMetric
 import cz.netkit.shared.nav.AppTarget
@@ -95,15 +98,17 @@ class CellWidgetReceiver : GlanceAppWidgetReceiver() {
 internal fun cellWidgetPreviewData(nowMs: Long): CellWidgetData = CellWidgetData(
     atMs = nowMs - 65_000, source = CellWidgetSource.FOREGROUND,
     sims = listOf(
-        CellWidgetSim(0, true, "Operator", "NR_NSA", false, "LTE", -84, -9, 18, nowMs - 65_000),
-        CellWidgetSim(1, false, "Operator 2", "LTE", true, "LTE", -97, -13, 6, nowMs - 65_000),
+        CellWidgetSim(0, true, "Operator", "NR_NSA", false, "NR_NSA", -84, -9, 18, nowMs - 65_000, sinrRat = "LTE",
+            band = ServingBand(CellTech.LTE, 3, false), bandAtMs = nowMs - 75_000),
+        CellWidgetSim(1, false, "Operator 2", "LTE", true, "LTE", -97, -13, 6, nowMs - 65_000,
+            band = ServingBand(CellTech.LTE, 20, false), bandAtMs = nowMs - 70_000),
     ),
 )
 
 class CellWidget(private val previewStyle: WidgetStyleConfig? = null) : GlanceAppWidget(errorUiLayout = R.layout.widget_error) {
     override val sizeMode: SizeMode = SizeMode.Responsive(NET_STATUS_SIZES.values.toSet())
     override val previewSizeMode: androidx.glance.appwidget.PreviewSizeMode = SizeMode.Responsive(
-        setOf(NET_STATUS_SIZES.getValue(WidgetSizeClass.SMALL), NET_STATUS_SIZES.getValue(WidgetSizeClass.LARGE)))
+        setOf(WidgetSizeClass.SMALL, WidgetSizeClass.WIDE, WidgetSizeClass.LARGE).map(NET_STATUS_SIZES::getValue).toSet())
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as NetKitApplication
@@ -150,7 +155,8 @@ internal fun CellContent(view: CellWidgetView, palette: WidgetPalette, nowMs: Lo
     val ready = view.sims.isNotEmpty() && view.state == CellWidgetState.FRESH
     // 2×1 has no room for a refresh icon: without a value the whole widget refreshes, with one it opens Přehled.
     val click = if (!ready && view.size == WidgetSizeClass.SMALL) refresh ?: open else open
-    WidgetSurface(palette, click, text.summary(view), padding = when (view.size) { WidgetSizeClass.SMALL -> 8.dp; WidgetSizeClass.LARGE -> 10.dp; else -> 12.dp }) {
+    WidgetSurface(palette, click, text.summary(view), padding = if (view.size in setOf(WidgetSizeClass.SMALL, WidgetSizeClass.LARGE)) 10.dp else 12.dp,
+        verticalPadding = when (view.size) { WidgetSizeClass.SMALL, WidgetSizeClass.WIDE -> 4.dp; WidgetSizeClass.LARGE -> 10.dp; else -> 12.dp }) {
         val t = Ctx(text, palette, nowMs, elapsedNowMs, refresh)
         when {
             !ready -> t.Empty(view)
@@ -221,23 +227,34 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
                 Text(text.title(sim) + " · ", style = widgetText(palette.muted, WidgetType.small, FontWeight.Medium), maxLines = 1)
                 Age(sim)
             }
+            val detail = listOfNotNull(text.band(sim), text.fallbackSinr(sim)).joinToString(" · ")
+            if (detail.isNotEmpty()) Text(detail, style = widgetText(palette.onBackground, WidgetType.small), maxLines = 1)
         }
     }
 
-    /** 4×1: operator + standard, quality · RSRQ · SINR │ value (dBm) + age │ refresh. No icon: the operator needs the width. */
+    @Composable
+    fun FallbackSinr(sim: CellWidgetSimView) {
+        text.fallbackSinr(sim)?.let {
+            Text(it, style = widgetText(palette.onBackground, WidgetType.small), maxLines = 1)
+        }
+    }
+
+    /** 4×1: operator and dBm above the metrics, quality and live age. */
     @Composable
     fun Wide(sim: CellWidgetSimView) {
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight()) {
-                Text(listOfNotNull(text.title(sim), sim.standard).joinToString(" · "),
-                    style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 1)
-                Text(listOfNotNull(text.quality(sim), text.metric(sim), text.detail(sim)).joinToString(" · "),
-                    style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
-            }
-            Spacer(GlanceModifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Value(sim, WidgetType.value, metric = false)
-                Age(sim)
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text.operatorAndRadio(sim), modifier = GlanceModifier.defaultWeight(),
+                        style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 1)
+                    Value(sim, WidgetType.value, metric = false)
+                }
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(listOfNotNull(text.detail(sim), text.quality(sim)).joinToString(" · "),
+                        style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
+                    Spacer(GlanceModifier.width(6.dp))
+                    Age(sim)
+                }
             }
             Spacer(GlanceModifier.width(6.dp))
             Refresh()
@@ -262,7 +279,7 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
                 Age(sim)
             }
             Spacer(GlanceModifier.defaultWeight())
-            text.detail(sim)?.let { WidgetLine(null, null, it, palette) }
+            text.detail(sim)?.let { Text(it, style = widgetText(palette.onBackground, WidgetType.small), maxLines = 2) }
         }
     }
 
@@ -283,7 +300,7 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
                 Spacer(GlanceModifier.width(14.dp))
                 Column(GlanceModifier.defaultWeight()) {
                     WidgetLine(null, text.rsrqLabel(), text.db(sim.rsrqDb), palette)
-                    WidgetLine(null, text.sinrLabel(), text.db(sim.sinrDb), palette)
+                    WidgetLine(null, text.sinrLabel(sim), text.db(sim.sinrDb), palette)
                     if (view.askPhoneState) Text(text.askPhoneState(), style = widgetText(palette.muted, WidgetType.small), maxLines = 2)
                 }
             }
@@ -304,7 +321,7 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
             Row(GlanceModifier.fillMaxWidth()) {
                 WidgetTile(R.drawable.ic_widget_cell, text.rsrqLabel(), text.db(sim.rsrqDb), palette)
                 Spacer(GlanceModifier.width(6.dp))
-                WidgetTile(R.drawable.ic_widget_cell, text.sinrLabel(), text.db(sim.sinrDb), palette)
+                WidgetTile(R.drawable.ic_widget_cell, text.sinrLabel(sim), text.db(sim.sinrDb), palette)
             }
             Spacer(GlanceModifier.defaultWeight())
             if (view.askPhoneState) Text(text.askPhoneState(), style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
@@ -336,23 +353,28 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
     }
 
     /**
-     * One row per SIM (4×2): operator, then the SIM's own age · standard · SIM · Data │ value │ quality. The age comes
-     * first: the Chronometer cannot be cut, the text after it can (review of S3: every SIM shows its own age).
+     * Value and quality share the operator line. The SIM's own age and registration get the full second line.
      */
     @Composable
     fun SimRow(sim: CellWidgetSimView) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(GlanceModifier.defaultWeight()) {
-                Text(text.title(sim), style = widgetText(palette.onBackground, WidgetType.body, FontWeight.Bold), maxLines = 1)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Age(sim)
-                    Text(" · " + text.subtitle(sim), style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
-                }
+        Column(GlanceModifier.fillMaxWidth()) {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(text.title(sim), modifier = GlanceModifier.defaultWeight(),
+                    style = widgetText(palette.onBackground, WidgetType.body, FontWeight.Bold), maxLines = 1)
+                FallbackSinr(sim)
+                Spacer(GlanceModifier.width(6.dp))
+                Value(sim, sp(18), unit = false)
+                Spacer(GlanceModifier.width(6.dp))
+                text.quality(sim)?.let { Text(it, style = widgetText(palette.tone(sim.tone), WidgetType.small, FontWeight.Bold), maxLines = 1) }
             }
-            Spacer(GlanceModifier.width(6.dp))
-            Value(sim, sp(18), unit = false)
-            Spacer(GlanceModifier.width(6.dp))
-            Text(text.quality(sim) ?: "", style = widgetText(palette.tone(sim.tone), WidgetType.small, FontWeight.Bold), maxLines = 1)
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // The native Chronometer can consume the whole row. Reserve a column for each field
+                // so a long SIM label may ellipsize without hiding the clock (including hours).
+                Text(text.subtitle(sim), modifier = GlanceModifier.defaultWeight(),
+                    style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
+                Spacer(GlanceModifier.width(6.dp))
+                Column(GlanceModifier.width(64.dp)) { Age(sim) }
+            }
         }
     }
 
@@ -362,7 +384,7 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
         Column(GlanceModifier.fillMaxWidth()) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight()) {
-                    Text(listOfNotNull(text.title(sim), sim.standard).joinToString(" · "),
+                    Text(text.operatorAndRadio(sim),
                         style = widgetText(palette.onBackground, WidgetType.title, FontWeight.Bold), maxLines = 1)
                     Text(listOfNotNull(text.quality(sim)?.let { "● $it" }, text.simLabel(sim)).joinToString(" · "),
                         style = widgetText(palette.tone(sim.tone), WidgetType.small, FontWeight.Bold), maxLines = 1)
@@ -384,7 +406,11 @@ internal class CellTexts(private val context: Context) {
     fun label(): String = context.getString(R.string.cellwidget_title)
     fun refreshLabel(): String = context.getString(R.string.cellwidget_refresh)
     fun rsrqLabel(): String = context.getString(R.string.cellwidget_rsrq)
-    fun sinrLabel(): String = context.getString(R.string.cellwidget_sinr)
+    fun sinrLabel(sim: CellWidgetSimView): String {
+        val label = context.getString(R.string.cellwidget_sinr)
+        val radio = sim.sinrRat?.takeIf { sim.sinrDb != null && it != sim.signalRat } ?: return label
+        return context.getString(R.string.cellwidget_metric_radio, label, context.getString(radioText(radio)))
+    }
     fun askPhoneState(): String = context.getString(R.string.cellwidget_ask_phone_state)
     fun more(count: Int): String = context.getString(R.string.cellwidget_more, count)
 
@@ -401,14 +427,6 @@ internal class CellTexts(private val context: Context) {
     }
 
     fun dbm(): String = context.getString(R.string.netstatus_unit_dbm)
-
-    /** "RSRP" / "RSCP" / "RSSI" by the measurement RAT; null for plain dBm. */
-    fun metric(sim: CellWidgetSimView): String? = when (sim.metric) {
-        CellSignalMetric.RSRP -> context.getString(R.string.cellwidget_rsrp)
-        CellSignalMetric.RSCP -> context.getString(R.string.cellwidget_rscp)
-        CellSignalMetric.RSSI -> context.getString(R.string.cellwidget_rssi)
-        null -> null
-    }
 
     fun db(value: Int?): String = value?.let { context.getString(R.string.cellwidget_db, number(it)) } ?: "–"
 
@@ -428,12 +446,22 @@ internal class CellTexts(private val context: Context) {
         return listOfNotNull(slot, data).joinToString(" · ")
     }
 
-    fun subtitle(sim: CellWidgetSimView): String = listOfNotNull(sim.standard, simLabel(sim).ifEmpty { null }).joinToString(" · ")
+    fun band(sim: CellWidgetSimView) = sim.band?.let { it.label + if (it.ambiguous) "?" else "" }
 
-    /** "RSRQ −11 · SINR 12 dB" with the values present (null when none). */
+    fun fallbackSinr(sim: CellWidgetSimView): String? =
+        sim.sinrDb?.takeIf { sim.sinrRat != null && sim.sinrRat != sim.signalRat }?.let { sinrLabel(sim) + " " + db(it) }
+
+    /** Keep the radio label visible if a long operator name is ellipsized. */
+    fun operatorAndRadio(sim: CellWidgetSimView): String =
+        if (sim.band == null) listOfNotNull(title(sim), sim.standard).joinToString(" · ")
+        else listOfNotNull(sim.standard, band(sim), title(sim)).joinToString(" · ")
+
+    fun subtitle(sim: CellWidgetSimView): String = listOfNotNull(sim.standard, band(sim), simLabel(sim).ifEmpty { null }).joinToString(" · ")
+
+    /** Available metrics with their units and, for a different SINR source, its radio. */
     fun detail(sim: CellWidgetSimView): String? = listOfNotNull(
-        sim.rsrqDb?.let { rsrqLabel() + " " + number(it) }, sim.sinrDb?.let { sinrLabel() + " " + number(it) },
-    ).takeIf { it.isNotEmpty() }?.joinToString(" · ")?.let { "$it dB" }
+        sim.sinrDb?.let { sinrLabel(sim) + " " + db(it) }, sim.rsrqDb?.let { rsrqLabel() + " " + db(it) },
+    ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
     fun headline(view: CellWidgetView): String = context.getString(when (view.state) {
         CellWidgetState.NO_DATA -> R.string.cellwidget_no_data
@@ -457,7 +485,8 @@ internal class CellTexts(private val context: Context) {
         if (view.sims.isEmpty() || view.state != CellWidgetState.FRESH)
             return context.getString(R.string.cellwidget_summary, headline(view) + ". " + emptyDetail(view))
         val parts = view.sims.map { sim ->
-            listOfNotNull(title(sim), subtitle(sim).ifEmpty { null },
+            listOfNotNull(title(sim), sim.standard, simLabel(sim).ifEmpty { null },
+                sim.band?.let { context.getString(if (it.ambiguous) R.string.cellwidget_band_estimate else R.string.cellwidget_band, it.label) },
                 value(sim)?.let { "$it ${unit(sim)}" + (quality(sim)?.let { q -> ", $q" } ?: "") }, detail(sim)).joinToString(", ")
         } + listOfNotNull(if (view.askPhoneState) askPhoneState() else null)
         return context.getString(R.string.cellwidget_summary, parts.joinToString(". "))

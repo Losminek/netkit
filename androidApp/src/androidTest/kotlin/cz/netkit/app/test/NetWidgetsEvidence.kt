@@ -20,6 +20,8 @@ import cz.netkit.app.netstatus.NET_STATUS_SIZES
 import cz.netkit.app.publicip.PublicIpRepository
 import cz.netkit.app.publicip.widget.PublicIpWidget
 import cz.netkit.app.publicip.widget.publicIpWidgetPreviewData
+import cz.netkit.shared.cellular.ServingBand
+import cz.netkit.shared.cellular.CellTech
 import cz.netkit.shared.net.NetKind
 import cz.netkit.shared.widget.CellWidgetData
 import cz.netkit.shared.widget.CellWidgetSim
@@ -104,7 +106,7 @@ private suspend fun publicIpOffEvidence(app: M1TestApplication, marker: (String)
 }
 
 private class Case(val name: String, val size: WidgetSizeClass, val expect: List<String>, val absent: List<String> = emptyList(),
-                   val lockscreen: Boolean = false)
+                   val lockscreen: Boolean = false, val checkLayout: Boolean = false, val spoken: List<String> = emptyList())
 
 /** Composes [widget] for [case], checks the texts and saves `m1-evidence/<prefix>-<name>.png`. */
 private suspend fun render(test: Instrumentation, app: M1TestApplication, marker: (String) -> Unit, prefix: String, widget: GlanceAppWidget, case: Case) {
@@ -114,14 +116,28 @@ private suspend fun render(test: Instrumentation, app: M1TestApplication, marker
     }
     val views = widget.compose(app, options = options, size = NET_STATUS_SIZES.getValue(case.size))
     val texts = mutableListOf<String>()
+    val descriptions = mutableListOf<String>()
     test.runOnMainSync {
         val root = inflate(app, views, HOST.getValue(case.size))
         fun walk(view: View) {
-            if (view is TextView && view.visibility == View.VISIBLE) view.text?.toString()?.takeIf { it.isNotBlank() }?.let(texts::add)
+            view.contentDescription?.let { descriptions.add(it.toString()) }
+            if (view is TextView && view.visibility == View.VISIBLE && view.text.isNotBlank()) {
+                if (case.checkLayout) {
+                    val layout = view.layout
+                    check(layout != null && layout.lineCount == 1 && layout.getEllipsisCount(0) == 0 &&
+                        layout.getLineWidth(0) <= view.width - view.compoundPaddingLeft - view.compoundPaddingRight &&
+                        view.height >= layout.height) { "${case.name}: clipped '${view.text}' in ${view.width}×${view.height}" }
+                }
+                texts.add(view.text.toString())
+            }
             if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
         }
         walk(root)
         saveWidgetPng(app, root, File(app.filesDir, "m1-evidence/$prefix-${case.name}.png"), wallpaper = false)
+    }
+    for (phrase in case.spoken) {
+        val description = checkNotNull(descriptions.find { phrase in it }) { "${case.name}: missing description '$phrase'" }
+        marker("NETWIDGETS:ACCESSIBILITY:${case.name}:$description")
     }
     val joined = texts.joinToString(" | ")
     marker("NETWIDGETS:RENDER:$prefix-${case.name}:TEXTS:${joined.replace('\n', ' ')}")
@@ -140,15 +156,21 @@ private suspend fun cellRenderEvidence(test: Instrumentation, app: M1TestApplica
         sims = listOf(CellWidgetSim(0, true, "Operator", "GSM", false, "GSM", -85, null, null, now - 30_000)))
     val s = { id: Int -> app.getString(id) }
     val cases = listOf(
-        Case("fresh-small", WidgetSizeClass.SMALL, listOf("${minus}84", "5G NSA", "Operator")) to one,
-        Case("fresh-wide", WidgetSizeClass.WIDE, listOf("${minus}84", "Operator · 5G NSA", s(R.string.cellwidget_rsrp))) to one,
+        Case("fresh-small", WidgetSizeClass.SMALL, listOf("${minus}84", "5G NSA", "Operator", "B3", "SINR LTE"), checkLayout = true) to two,
+        Case("fresh-wide", WidgetSizeClass.WIDE, listOf("${minus}84", "5G NSA · B3 · Operator", "SINR LTE", "RSRQ", s(R.string.netstatus_quality_good)),
+            absent = listOf("RSRP"), checkLayout = true) to two,
         Case("fresh-square", WidgetSizeClass.SQUARE, listOf("${minus}84", "Operator", "SINR")) to one,
         Case("single-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "RSRQ", "SINR", s(R.string.cellwidget_ask_phone_state))) to one,
         Case("single-tall", WidgetSizeClass.TALL, listOf("${minus}84", "RSRQ", "SINR")) to one,
-        Case("dual-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "${minus}97", "4G+", "5G NSA", "Operator 2")) to two,
+        Case("dual-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "${minus}97", "4G+", "5G NSA", "Operator 2", "SIM 1", "SIM 2", "SINR LTE", "B3", "B20"),
+            checkLayout = true, spoken = listOf(app.getString(R.string.cellwidget_band, "B3"))) to two,
+        Case("estimated-medium", WidgetSizeClass.LARGE, listOf("B3", "n78?"), checkLayout = true,
+            spoken = listOf(app.getString(R.string.cellwidget_band_estimate, "n78"))) to
+            two.copy(sims = listOf(two.sims[0], two.sims[1].copy(rat = "NR_SA", signalRat = "NR_SA", sinrRat = "NR_SA",
+                carrierAggregation = false, band = ServingBand(CellTech.NR, 78, true)))),
         Case("dual-tall", WidgetSizeClass.TALL, listOf("${minus}84", "${minus}97", "4G+", "RSRQ", "Operator 2")) to two,
         // Review of S3: SIM 2 kept from an hour-old report shows its own age on 4×2, not the data SIM's 01:05.
-        Case("dual-mixed-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "${minus}97", "Operator 2", "1:00:")) to
+        Case("dual-mixed-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "${minus}97", "Operator 2", "1:00:"), checkLayout = true) to
             two.copy(sims = listOf(two.sims[0], two.sims[1].copy(atMs = now - 3_600_000L - 5_000L))),
         // Review of S1: RSSI on 2G, never "RSRP".
         Case("gsm-square", WidgetSizeClass.SQUARE, listOf("${minus}85", s(R.string.cellwidget_rssi), "2G"), absent = listOf("RSRP")) to gsm,
@@ -176,7 +198,7 @@ private suspend fun publicIpRenderEvidence(test: Instrumentation, app: M1TestApp
     val v6 = "2001:db8:85a3::8a2e:370:7334"
     val cases = listOf(
         Case("fresh-small", WidgetSizeClass.SMALL, listOf("203.0.113.7")) to full,
-        Case("fresh-wide", WidgetSizeClass.WIDE, listOf("203.0.113.7", "AS64500 · EXAMPLE-AS")) to full,
+        Case("fresh-wide", WidgetSizeClass.WIDE, listOf("203.0.113.7", "AS64500 · EXAMPLE-AS"), checkLayout = true) to full,
         Case("fresh-square", WidgetSizeClass.SQUARE, listOf("203.0.113.7", "IPv4", "EXAMPLE-AS")) to full,
         Case("fresh-medium", WidgetSizeClass.LARGE, listOf("203.0.113.7", v6, "EXAMPLE-AS")) to full,
         Case("fresh-tall", WidgetSizeClass.TALL, listOf("203.0.113.7", v6, "EXAMPLE-AS", s(R.string.ipwidget_net_wifi))) to full,

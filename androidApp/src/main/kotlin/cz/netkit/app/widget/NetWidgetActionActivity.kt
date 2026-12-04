@@ -3,12 +3,14 @@ package cz.netkit.app.widget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.core.net.toUri
 import cz.netkit.app.R
@@ -75,7 +77,11 @@ class NetWidgetActionActivity : Activity() {
 
     private fun copy(address: String) {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.ipwidget_title), address))
+        val clip = ClipData.newPlainText(getString(R.string.ipwidget_title), address)
+        if (Build.VERSION.SDK_INT >= 33) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        clipboard.setPrimaryClip(clip)
         // Android 13+ confirms a copy itself; below that a short toast says it happened.
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.ipwidget_copied, Toast.LENGTH_SHORT).show()
     }

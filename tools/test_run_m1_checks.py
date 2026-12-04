@@ -77,6 +77,18 @@ class InputAndCommandTests(unittest.TestCase):
 
 
 class OutputParserTests(unittest.TestCase):
+    def test_cell_hero_requires_width_descriptions_and_all_scenes(self) -> None:
+        phase = "cell-hero"
+        output = passing_output(phase)
+        self.assertTrue(parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+        for evidence in ("cs:dual:360dp", "en:dual:360dp", "cs:single:360dp", "cs:DESCRIPTION:LTE",
+                         "en:DESCRIPTION:LTE", "SINR neuvedeno",
+                         "SINR not reported", "cell-hero-dual-cs.png", "cell-hero-dual-en.png", "cell-hero-single-cs.png",
+                         "widget-config-ocean-cell.png", "widget-config-ocean-ip.png"):
+            with self.subTest(evidence=evidence):
+                self.assertFalse(parse_output(output.replace(evidence, "missing"), phase=phase,
+                                              run_id=RUN_ID, exit_code=0).passed)
+
     def test_config_backup_requires_each_ui_check_and_screenshot_in_both_languages(self) -> None:
         phase = "config-backup"
         output = passing_output(phase)

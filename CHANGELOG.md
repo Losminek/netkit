@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.1 — obě nohy 5G NSA a pásmo ve widgetu (2026-12-04)
+
+### Česky
+
+- Přehled v 5G NSA ukazuje měření LTE i 5G NR včetně SINR, widget Mobilní síť doplní chybějící SINR z LTE a ukáže pásmo hlavní buňky, detail buňky zobrazí NR měření a widgety mají opravené ořezy textů.
+- Widget Mobilní síť na Androidu 11 a novějším ukáže dostupné pásmo hlavní buňky každé SIM. V 5G NSA jde o LTE kotvu. Otazník označuje odhad pásma.
+- Přehled v 5G NSA ukazuje měření LTE i 5G NR a v grafu označuje změnu rádia. Detail rozlišuje samostatné NR měření a widget uvádí zdroj SINR.
+- Konfigurace widgetů přebírá vzhled aplikace. Widgety mají více místa pro hodnoty a kopie veřejné IP je na Androidu 13+ označená jako citlivá.
+
+### English
+
+- In 5G NSA, Overview shows LTE and 5G NR readings including SINR, the Mobile network widget fills missing SINR from LTE and shows the serving band, cell detail shows the NR reading, and widget text no longer gets cut off.
+- On Android 11 and later, the Mobile network widget shows the primary serving cell band for each SIM when available. In 5G NSA this is the LTE anchor. A question mark marks an estimated band.
+- In 5G NSA, Overview shows LTE and NR measurements and marks radio changes on the chart. Cell detail identifies NR signal readings whose cell identity is unknown. The mobile widget labels SINR taken from LTE.
+- Widget configuration follows the app theme. Widget layouts give readings more room, and copied public IPs are marked sensitive on Android 13 and later.
+
 ## 2.1.0 — nové widgety, vzhledy a vylepšení nástrojů (2026-12-03)
 
 ### Česky

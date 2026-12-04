@@ -940,10 +940,11 @@ providerovi daného druhu, jinak hned skončí. Exportovaná je jen sdílená ko
 **Mobilní síť.** Snímek `noBackupFilesDir/cell_widget.json` (atomický zápis, přísný kodek se schématem, limit
 8 KiB, mimo zálohu). Obsah na SIM: slot (index Androidu), příznak datové SIM, operátor (max. 40 znaků, bez řídicích
 znaků), standard, příznak agregace (4G+), RAT měření, RSRP/RSCP/RSSI, RSRQ, SINR a čas hlášení signálu; dále režim
-letadlo, „bez SIM“ a zda by oprávnění k telefonu ukázalo víc. **Nikdy** ID buňky (ECI/NCI), TAC, PCI, ARFCN, pásmo,
+letadlo, „bez SIM“ a zda by oprávnění k telefonu ukázalo víc. Od 2.1.1 může snímek uchovat také technologii a číslo
+pásma primární buňky, příznak odhadu a vlastní čas zjištění ze stavu služby (D34). **Nikdy** ID buňky (ECI/NCI), TAC, PCI, ARFCN,
 MCC/MNC, IMSI, ICCID, `subscriptionId` ani číslo — detail buňky (D31) zůstává jen v paměti Přehledu, widget ho
 nepřebírá. Zdroje: Přehled v popředí (stav `CellularMonitor`, zápis hned při změně struktury — SIM, operátor,
-standard, letadlo — jinak nejvýš 1× za 30 s, zbytek při odchodu z Přehledu) a klepnutí na obnovení / Uložit:
+standard, pásmo, letadlo — jinak nejvýš 1× za 30 s, zbytek při odchodu z Přehledu) a klepnutí na obnovení / Uložit:
 `CellularMonitor` krátce (max. 2,5 s) v popředí, tedy `TelephonyCallback` (signál, display info, service state; na
 API 31+ bez oprávnění, `ServiceState` bez polohy vynechá jméno operátora ze sítě a použije se `getNetworkOperatorName`).
 Poloha se nečte, žádný síťový provoz (fáze `net-widgets`: čítač odeslaných paketů UID se při obnovení nezmění). Hodnota převzatá ze staršího čtení (SIM bez hlášení) si nese vlastní čas.

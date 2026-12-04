@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +58,7 @@ import cz.netkit.app.ui.tone
 import cz.netkit.app.wifi.live.WifiLiveState
 import cz.netkit.shared.cellular.CellQuality
 import cz.netkit.shared.cellular.CellRat
+import cz.netkit.shared.cellular.CellSignal
 import cz.netkit.shared.cellular.CellularSim
 import cz.netkit.shared.cellular.cellQuality
 import cz.netkit.shared.cellular.primaryDbm
@@ -208,11 +211,16 @@ internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, 
     Panel(Modifier.testTag("cellular_hero")) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val gauge = @Composable {
-                SignalGauge(
-                    fraction = null, value = dbm?.toString() ?: dash, caption = "", tone = if (status == null) qualityTone(quality) else Tone.NEUTRAL,
-                    dbm = dbm?.toDouble(), qualityLabel = status ?: stringResource(cellQualityText(quality)),
-                    unit = stringResource(R.string.wifi_signal_unit_dbm), range = GaugeRange.CELLULAR,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SignalGauge(
+                        fraction = null, value = dbm?.toString() ?: dash, caption = "", tone = if (status == null) qualityTone(quality) else Tone.NEUTRAL,
+                        dbm = dbm?.toDouble(), qualityLabel = status ?: stringResource(cellQualityText(quality)),
+                        unit = stringResource(R.string.wifi_signal_unit_dbm), range = GaugeRange.CELLULAR,
+                    )
+                    signal?.source?.let { radio ->
+                        Text(stringResource(radioText(radio)), style = NetKitType.label, color = NetKitTheme.colors.muted)
+                    }
+                }
             }
             if (maxWidth < CELL_SIDE_BY_SIDE_MIN) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -229,11 +237,23 @@ internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, 
         }
         val db = stringResource(R.string.cellular_unit_db)
         val ipv4 = state.network?.takeIf { it.kind == NetKind.CELLULAR }?.localIpv4
-        StatTiles(listOf(
-            StatTile(stringResource(R.string.cellular_rsrq), signal?.rsrqDb?.let(::signed) ?: dash, unit = db.takeIf { signal?.rsrqDb != null }),
-            StatTile(stringResource(R.string.cellular_sinr), signal?.sinrDb?.let(::signed) ?: dash, unit = db.takeIf { signal?.sinrDb != null }),
-            StatTile(stringResource(R.string.wifi_signal_ipv4), ipv4 ?: dash, weight = 1.45f, monospace = ipv4 != null),
-        ))
+        val ipTile = StatTile(stringResource(R.string.wifi_signal_ipv4), ipv4 ?: dash, weight = 1.45f, monospace = ipv4 != null)
+        val lte = primary?.legs?.lte
+        val nr = primary?.legs?.nr
+        if (lte != null && nr != null) {
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                RadioMeasurementRow(lte)
+                RadioMeasurementRow(nr)
+            }
+            StatTiles(listOf(ipTile))
+        } else {
+            StatTiles(listOf(
+                StatTile(stringResource(R.string.cellular_rsrq), signal?.rsrqDb?.let(::signed) ?: dash, unit = db.takeIf { signal?.rsrqDb != null }),
+                StatTile(stringResource(R.string.cellular_sinr), signal?.sinrDb?.let(::signed) ?: dash, unit = db.takeIf { signal?.sinrDb != null }),
+                ipTile,
+            ))
+        }
         primary?.takeIf { cellular?.airplaneMode != true }?.let { CellDetailToggle(it, cellDetail) }
         val others = sims.filter { it !== primary }
         if (others.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
@@ -243,6 +263,37 @@ internal fun CellularHeroPanel(state: WifiLiveState, permissionDenied: Boolean, 
             }
         }
         PermissionBlock(state.cellularPermissionNeeded, permissionDenied, onRequestPhonePermission)
+    }
+}
+
+@StringRes
+internal fun radioText(rat: CellRat): Int = when (rat) {
+    CellRat.NR_NSA, CellRat.NR_SA -> R.string.cell_detail_nr
+    else -> ratText(rat)
+}
+
+/** A complete measurement row, also used for NR with unknown cell identity in the detail. */
+@Composable
+internal fun RadioMeasurementRow(signal: CellSignal) {
+    val radio = stringResource(radioText(signal.source))
+    val db = stringResource(R.string.cellular_unit_db)
+    val metrics = listOf(
+        stringResource(R.string.cellular_rsrp) to signal.rsrpDbm?.let { stringResource(R.string.cellular_value_dbm, signed(it)) },
+        stringResource(R.string.cellular_rsrq) to signal.rsrqDb?.let { "${signed(it)} $db" },
+        stringResource(R.string.cellular_sinr) to signal.sinrDb?.let { "${signed(it)} $db" },
+    )
+    val dash = stringResource(R.string.wifi_signal_no_value)
+    val missing = stringResource(R.string.cellular_not_reported)
+    val summary = radio + ", " + metrics.joinToString(", ") { (name, value) -> "$name ${value ?: missing}" }
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
+        Text(radio, Modifier.weight(.8f), style = NetKitType.label, color = NetKitTheme.colors.accent)
+        for ((name, value) in metrics) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = NetKitType.label, color = NetKitTheme.colors.muted)
+                Text(value ?: dash, style = NetKitType.body, color = NetKitTheme.colors.text)
+            }
+        }
     }
 }
 

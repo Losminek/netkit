@@ -38,6 +38,7 @@ import cz.netkit.app.ui.ScreenHeader
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
+import cz.netkit.app.settings.SettingsHost
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.app.wol.NetKitApplication
@@ -83,7 +84,7 @@ class WolWidgetConfigActivity : ComponentActivity() {
                 catch (e: CancellationException) { throw e } catch (_: Exception) { Load.Failed }
         }
         setContent {
-            NetKitTheme {
+            SettingsHost(this) {
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = BuildConfig.DEBUG }, color = NetKitTheme.colors.background) {
                     Column(Modifier.safeDrawingPadding()) {
                         Box(Modifier.padding(Spacing.normal)) {

@@ -11,6 +11,7 @@ import cz.netkit.app.cellular.cellularPermissionNeeded
 import cz.netkit.app.widget.OrderedWrites
 import cz.netkit.app.widget.WidgetSnapshotFile
 import cz.netkit.shared.cellular.CellularState
+import cz.netkit.shared.widget.CELL_WIDGET_READ_MS
 import cz.netkit.shared.widget.CELL_WIDGET_MAX_BYTES
 import cz.netkit.shared.widget.CellWidgetCodec
 import cz.netkit.shared.widget.CellWidgetData
@@ -30,8 +31,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val CELL_WIDGET_FILE = "cell_widget.json"
-/** Longest foreground read after a tap: the first TelephonyCallback reports arrive right after registration. */
-internal const val CELL_WIDGET_READ_MS = 2_500L
 
 /**
  * The only owner of the "Mobilní síť" widget snapshot (zadání 55, S3), one per process in
@@ -101,7 +100,7 @@ class CellWidgetStore internal constructor(private val context: Context, private
 
 /**
  * The [CellularMonitor] for at most [CELL_WIDGET_READ_MS]: until [cellReadComplete] (every SIM has a signal, a known
- * standard and, where delivered, its display info; or no SIM / airplane mode), then the last state. The monitor stops (callbacks unregistered) when this returns.
+ * standard, a service callback and, where delivered, its display info; or no SIM / airplane mode), then the last state. The monitor stops (callbacks unregistered) when this returns.
  */
 internal suspend fun readCellularOnce(context: Context): CellularState? {
     var last: CellularState? = null
@@ -110,7 +109,7 @@ internal suspend fun readCellularOnce(context: Context): CellularState? {
         (Build.VERSION.SDK_INT == 30 && context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
     try {
         withTimeoutOrNull(CELL_WIDGET_READ_MS) {
-            CellularMonitor(context).observe().first { state ->
+            CellularMonitor(context).observe(includeServingBand = true).first { state ->
                 last = state
                 cellReadComplete(state, displayInfoExpected)
             }

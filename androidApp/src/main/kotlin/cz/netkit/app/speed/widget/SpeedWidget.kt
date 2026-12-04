@@ -204,19 +204,10 @@ private fun SpeedContent(view: SpeedWidgetView, size: WidgetSizeClass, palette: 
                 WidgetIconButton(R.drawable.ic_widget_play, startLabel, start, palette, filled = true, size = 36.dp)
             }
             WidgetSizeClass.WIDE -> Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                WidgetIconTile(R.drawable.ic_widget_speed, palette.accent, palette, 36.dp)
-                Spacer(GlanceModifier.width(10.dp))
                 Column(GlanceModifier.defaultWeight()) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        WidgetValue("↓$down", null, downColor, palette, WidgetType.value)
-                        Spacer(GlanceModifier.width(8.dp))
-                        WidgetValue("↑$up", unit, palette.onBackground, palette, WidgetType.title)
-                        ping?.let {
-                            Spacer(GlanceModifier.width(8.dp))
-                            Text(context.getString(R.string.speed_widget_ping, it), style = widgetText(palette.muted, WidgetType.label), maxLines = 1)
-                        }
-                    }
-                    Text(meta, style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
+                    Text("↓$down  ↑$up $unit", style = widgetText(downColor, WidgetType.title, FontWeight.Bold), maxLines = 1)
+                    val latency = ping?.let { context.getString(R.string.speed_widget_ping, it) }
+                    Text(listOfNotNull(latency, meta).joinToString(" · "), style = widgetText(palette.muted, WidgetType.small), maxLines = 1)
                 }
                 WidgetIconButton(R.drawable.ic_widget_play, startLabel, start, palette, filled = true, size = 40.dp)
             }

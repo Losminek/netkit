@@ -12,7 +12,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.lifecycleScope
 import cz.netkit.app.R
 import cz.netkit.app.ui.StatusBanner
-import cz.netkit.app.ui.theme.NetKitTheme
+import cz.netkit.app.settings.SettingsHost
 import cz.netkit.app.widget.ActionWidgetConfigScreen
 import cz.netkit.app.widget.WidgetStyleSection
 import cz.netkit.app.widget.WidgetStyleStore
@@ -41,7 +41,7 @@ class SpeedWidgetConfigActivity : ComponentActivity() {
         enableEdgeToEdge()
         lifecycleScope.launch { style.value = withContext(Dispatchers.IO) { WidgetStyleStore(application).style(appWidgetId) } }
         setContent {
-            NetKitTheme {
+            SettingsHost(this) {
                 ActionWidgetConfigScreen(stringResource(R.string.speed_widget_config_title), stringResource(R.string.speed_widget_config_subtitle),
                     stringResource(R.string.widget_config_save), canSave = true, onSave = ::save) {
                     item(key = "style") {

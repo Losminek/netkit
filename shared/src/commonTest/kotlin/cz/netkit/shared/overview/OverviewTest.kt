@@ -1,5 +1,6 @@
 package cz.netkit.shared.overview
 
+import cz.netkit.shared.cellular.CellSignal
 import cz.netkit.shared.cellular.CellRat
 import cz.netkit.shared.cellular.CellularSim
 import cz.netkit.shared.chart.ChartEventKind
@@ -140,6 +141,16 @@ class OverviewTest {
     }
 
     // --- Chart events ---------------------------------------------------------------------------
+
+    @Test fun gaugeRadioChangesWhileTheServiceStandardStaysNsa() {
+        val log = CellularEventLog()
+        val sim = sim(0, 7, data = true, rat = CellRat.NR_NSA)
+        listOf(CellRat.NR_NSA, CellRat.LTE, CellRat.LTE, CellRat.NR_NSA).forEachIndexed { index, radio ->
+            log.observe(index.toLong(), sim.copy(signal = CellSignal(-90, null, null, null, null, radio)))
+        }
+        assertEquals(listOf(LiveEvent(1, ChartEventKind.RAT_CHANGE, "5G NR → LTE"),
+            LiveEvent(3, ChartEventKind.RAT_CHANGE, "LTE → 5G NR")), log.events)
+    }
 
     @Test fun ratChangeOnTheSameDataSim() {
         val log = CellularEventLog()

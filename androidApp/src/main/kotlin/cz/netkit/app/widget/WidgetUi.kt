@@ -188,12 +188,13 @@ val WIDGET_TOUCH: Dp = 48.dp
 @SuppressLint("InlinedApi") // system_app_widget_background_radius exists from API 31; Glance ignores the radius below.
 @Composable
 fun WidgetSurface(palette: WidgetPalette, onClick: Action?, description: String, padding: Dp = WIDGET_PADDING,
+                  verticalPadding: Dp = padding,
                   content: @Composable () -> Unit) {
     var modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(palette.background)
         .cornerRadius(android.R.dimen.system_app_widget_background_radius)
         .semantics { contentDescription = description }
     if (onClick != null) modifier = modifier.clickable(onClick)
-    Box(modifier.padding(padding)) { content() }
+    Box(modifier.padding(horizontal = padding, vertical = verticalPadding)) { content() }
 }
 
 /** Icon tile + title (+ subtitle) + optional trailing action. */
@@ -287,9 +288,10 @@ fun WidgetIconButton(@DrawableRes icon: Int, description: String, action: Action
     var touch = GlanceModifier.size(if (size < WIDGET_TOUCH) WIDGET_TOUCH else size).semantics { contentDescription = description }
     if (action != null) touch = touch.clickable(action)
     Box(touch, contentAlignment = Alignment.Center) {
-        Box(GlanceModifier.size(size).cornerRadius(size / 2).background(bg), contentAlignment = Alignment.Center) {
-            Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(size * 0.46f), colorFilter = ColorFilter.tint(fg))
-        }
+        // Draw the oval itself: RemoteViews preview hosts may ignore clipping on a solid background.
+        Image(ImageProvider(cz.netkit.app.R.drawable.widget_preview_power), contentDescription = null,
+            modifier = GlanceModifier.size(size), colorFilter = ColorFilter.tint(bg))
+        Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(size * 0.46f), colorFilter = ColorFilter.tint(fg))
     }
 }
 

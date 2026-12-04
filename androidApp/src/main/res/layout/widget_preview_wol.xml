@@ -11,19 +11,9 @@
     android:padding="10dp"
     tools:ignore="HardcodedText,UseAppTint">
 
-    <ImageView
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:background="@drawable/widget_preview_tile"
-        android:contentDescription="@null"
-        android:padding="8dp"
-        android:src="@drawable/ic_widget_desktop"
-        android:tint="@color/widget_accent" />
-
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
         android:layout_weight="1"
         android:orientation="vertical">
 

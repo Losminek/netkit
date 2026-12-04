@@ -41,6 +41,7 @@ object CellConnection {
 }
 
 /** Radio of a cell with a full detail. */
+@kotlinx.serialization.Serializable
 enum class CellTech { LTE, NR }
 
 /**
@@ -116,8 +117,13 @@ data class NeighborCell(val tech: CellTech, val pci: Int?, val arfcn: Int?, val 
  * Detail of one SIM. [otherRat] is set when the registered cell is 2G/3G (no LTE/NR serving cell).
  * [neighbors] are sorted strongest first, unique per (tech, ARFCN, PCI), at most [CELL_DETAIL_MAX_NEIGHBORS].
  */
-data class CellDetail(val serving: List<ServingCell>, val neighbors: List<NeighborCell>, val otherRat: CellRat?) {
-    val isEmpty: Boolean get() = serving.isEmpty() && neighbors.isEmpty() && otherRat == null
+data class CellDetail(
+    val serving: List<ServingCell>,
+    val neighbors: List<NeighborCell>,
+    val otherRat: CellRat?,
+    val unidentifiedNr: CellSignal? = null,
+) {
+    val isEmpty: Boolean get() = serving.isEmpty() && neighbors.isEmpty() && otherRat == null && unidentifiedNr == null
 }
 
 // Documented ranges (see file header).
@@ -232,6 +238,36 @@ fun cellBand(tech: CellTech, reported: List<Int>, arfcn: Int?): CellBand? {
     }
 }
 
+/** Only this channel-derived identifier and its sample time can enter the widget file. */
+@kotlinx.serialization.Serializable
+data class ServingBand(val tech: CellTech, val number: Int, val ambiguous: Boolean) {
+    fun isValid(): Boolean = when (tech) {
+        CellTech.LTE -> !ambiguous && LTE_BANDS.any { it.band == number }
+        CellTech.NR -> NR_BANDS.any { it.first == number }
+    }
+
+    fun matches(rat: CellRat): Boolean = when (tech) {
+        CellTech.LTE -> rat == CellRat.LTE || rat == CellRat.NR_NSA
+        CellTech.NR -> rat == CellRat.NR_SA
+    }
+
+    val label: String get() = (if (tech == CellTech.LTE) "B" else "n") + number
+}
+
+/** Both registration types and the primary channel must come from the same ServiceState.
+ * Voice and data polls can both set that single channel. With different radios it has no proven owner.
+ */
+fun servingBand(dataType: Int?, voiceType: Int?, channel: Int): ServingBand? {
+    fun radio(type: Int?) = when (type) {
+        CellNetworkType.LTE, CellNetworkType.LTE_CA -> CellTech.LTE
+        CellNetworkType.NR -> CellTech.NR
+        else -> null
+    }
+    val tech = radio(dataType ?: voiceType) ?: return null
+    if (voiceType != null && radio(voiceType) != tech) return null
+    return cellBand(tech, emptyList(), channel)?.let { ServingBand(it.tech, it.number, it.ambiguous) }
+}
+
 /** LTE ECI = eNB ID (20 bit) × 256 + local cell ID (8 bit). */
 fun lteEnodeb(eci: Long): Long = eci shr 8
 
@@ -324,7 +360,10 @@ fun cellDetailOf(readings: List<CellInfoReading>, signalReadings: List<CellStren
     val otherRat = if (serving.isEmpty()) {
         readings.filterIsInstance<CellInfoReading.Other>().firstOrNull { it.isPrimary() }?.rat
     } else null
-    return CellDetail(serving, neighbors, otherRat)
+    val unidentifiedNr = if (serving.none { it.tech == CellTech.NR }) {
+        signalReadings.singleOrNull { it is CellStrengthReading.Nr }?.let { cellSignalOf(it) }
+    } else null
+    return CellDetail(serving, neighbors, otherRat, unidentifiedNr)
 }
 
 /**

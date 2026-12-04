@@ -1,9 +1,9 @@
 # NetKit — ochrana soukromí
 
-**Závazné znění je na webu: <https://www.daniel.losak.cz/netkit/privacy>, účinné od 31. 10. 2026.**
+**Závazné znění je na webu: <https://www.daniel.losak.cz/netkit/privacy>, účinné od 3. 12. 2026.**
 Správce a kontakt: Daniel Lošák, info@losak.cz.
 
-Tento soubor je technická předloha s navrhovanými změnami pro Android 2.0.0.
+Toto je technická předloha pro Android 2.1.1. Oddíly 2 a 7 obsahují návrh pro příští vydání.
 Oddíl 10 zde zrcadlí text webu. Odkazy s číslem D vedou na technickou
 evidenci a na webu nejsou. Změna chování aplikace, která mění oddíly 1–9, se musí
 předat webu (repo `Losminek/osobni-web`) a vydat tam s novým datem účinnosti dřív,
@@ -54,9 +54,12 @@ nevkládejte hesla.
 [D28](data-toky.md#d28), [D30](data-toky.md#d30)
 
 Seznamy zařízení nalezených při Wi-Fi a LAN skenu, živé grafy, veřejná IP a údaje mobilní karty jsou
-běžně v paměti. Údaje zůstávají také v historii rychlosti, ve vámi vytvořených
-exportech a v místním snímku pro widget stavu sítě. NetKit čte počítadla přenesených
-bajtů pro graf provozu, nikoli obsah cizích paketů.
+běžně v paměti. Trvale se z nich ukládají jen tyto výjimky: vybrané údaje Wi-Fi u měření
+rychlosti (viz výše), místní snímky widgetů Stav sítě, Mobilní síť, Veřejná IP, Rychlost
+a Dostupnost cílů (viz níže), exporty, které sami vytvoříte, a zařízení Wake-on-LAN, které
+z detailu nalezeného zařízení ve skenu LAN založíte (název, adresa a MAC se uloží až po vašem
+potvrzení formuláře). Jiné údaje mobilní karty se neukládají (oddíl 7). NetKit čte počítadla
+přenesených bajtů pro graf provozu, nikoli obsah cizích paketů.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
 
 Widget stavu sítě zobrazuje na ploše poslední údaje o signálu a lince, odezvu brány,
@@ -69,9 +72,11 @@ stejně jako Přehled; se zapnutou volbou názvu Wi-Fi ho aplikace v tu chvíli 
 což systém zaznamená jako přístup k poloze. Náhledy ve výběru widgetů obsahují jen
 vzorová data. WoL widget a připnuté zkratky ukazují vámi zvolené
 názvy zařízení či profilů lidem, kteří vidí plochu. Dlaždice signálu jen otevře Přehled.
-Widget Mobilní síť ukazuje operátora, typ sítě a sílu signálu obou SIM z Přehledu nebo
-po klepnutí na obnovení (telefon přečte signál bez polohy a bez síťového dotazu); ukládá
-jen tyto hodnoty, nikdy identifikátor buňky ani čísla SIM. Widget Veřejná IP ukazuje
+Widget Mobilní síť načte údaje při otevřeném Přehledu, po klepnutí na obnovení nebo při
+uložení nastavení widgetu. Telefon k tomu neposílá síťový dotaz. Pro každou SIM si v telefonu uchová lokální index slotu, operátora, typ sítě,
+sílu a kvalitu signálu a čas měření. Pokud systém poskytne kanál a jeho technologii, uloží se
+také pásmo obsluhující buňky (například B3), čas jeho zjištění a případné označení odhadu.
+Widget k tomu nežádá polohu. Číslo kanálu, identifikátory buňky ani čísla SIM se neukládají. Widget Veřejná IP ukazuje
 veřejnou IPv4/IPv6 a poskytovatele, které zjistil Přehled nebo klepnutí na widget, a to
 jen se zapnutým zjišťováním veřejné IP; vypnutí zjišťování jeho kopii smaže. Na zamčené
 obrazovce adresu ani poskytovatele neukazuje. Tlačítko kopírování vloží adresu do schránky.
@@ -236,8 +241,10 @@ se kvůli tomu neodesílá. [D20](data-toky.md#d20)
 `READ_BASIC_PHONE_STATE` slouží k základnímu typu sítě bez samostatného dialogu.
 Mobilní karta používá jméno operátora, lokální index SIM/slot, typ sítě, sílu
 signálu, roaming a stav služby. **Nečte telefonní čísla, IMEI, IMSI ani ICCID**,
-obsah či historii hovorů. Údaje mobilní karty se neposílají ven ani neukládají na disk.
-[D08](data-toky.md#d08), [D20](data-toky.md#d20)
+obsah či historii hovorů. Údaje mobilní karty se neposílají ven. Místní snímky widgetů
+Stav sítě a Mobilní síť uchovávají lokální index SIM, operátora, typ sítě a sílu a kvalitu
+signálu. Mobilní síť může navíc uchovat pásmo obsluhující buňky (oddíl 2).
+[D08](data-toky.md#d08), [D20](data-toky.md#d20), [D26](data-toky.md#d26)
 
 Rozbalený „Detail buňky“ (od verze 2.0.0) čte s již udělenou přesnou polohou
 a oprávněním k telefonu údaje o obsluhující a sousedních buňkách: pásmo, kanál

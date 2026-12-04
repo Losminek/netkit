@@ -20,6 +20,7 @@ file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/AccessibilityEvidence.
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/ActionWidgetsEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/ActionWidgetsEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/BackupEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/BackupEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/CellDetailEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/CellDetailEvidence.kt
+file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/CellularHeroEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/CellularHeroEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LanRozsireniEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LanRozsireniEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LandscapeMloEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LandscapeMloEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/M1Instrumentation.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/M1Instrumentation.kt
@@ -38,6 +39,7 @@ file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/SshXtermEvidence.kt	an
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/SystemSettingsEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/SystemSettingsEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/ToolTargetsEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/ToolTargetsEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/UpdateDialogEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/UpdateDialogEvidence.kt
+file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WidgetConfigEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WidgetConfigEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WidgetGalleryEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WidgetGalleryEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WifiExtensionsEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WifiExtensionsEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WifiFreshnessEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/WifiFreshnessEvidence.kt

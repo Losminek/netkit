@@ -35,6 +35,7 @@ import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
 import cz.netkit.app.ui.TonalButton
+import cz.netkit.app.settings.SettingsHost
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.app.widget.ActionWidgetConfigScreen
@@ -91,7 +92,7 @@ class ReachWidgetConfigActivity : ComponentActivity() {
             } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         }
         setContent {
-            NetKitTheme {
+            SettingsHost(this) {
                 val colors = NetKitTheme.colors
                 val checks = parsed()
                 val valid = checks.filterNotNull()

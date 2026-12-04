@@ -49,4 +49,6 @@
     <string name="cell_detail_ta">Timing advance</string>
     <string name="cell_detail_neighbors">Neighbour cells (%1$d)</string>
     <string name="cell_detail_no_neighbors">The modem reports no neighbour cells.</string>
+    <string name="cell_detail_nr_measurement">5G NR – signal measurement (cell unknown)</string>
+    <string name="cellular_not_reported">not reported</string>
 </resources>

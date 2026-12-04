@@ -1,5 +1,10 @@
 package cz.netkit.shared.widget
 
+import cz.netkit.shared.cellular.CellTech
+import cz.netkit.shared.cellular.ServingBand
+import cz.netkit.shared.cellular.ServiceBandReport
+import cz.netkit.shared.cellular.servingBand
+import cz.netkit.shared.cellular.CellLegs
 import cz.netkit.shared.cellular.CellNetworkType
 import cz.netkit.shared.cellular.CellOverrideType
 import cz.netkit.shared.cellular.CellQuality
@@ -42,6 +47,37 @@ class NetWidgetsTest {
         assertFalse(text.contains("subscription", ignoreCase = true), "no subscription ID in the file")
     }
 
+    @Test fun widgetSinrFollowsItsOwnRadioAndTimestamp() {
+        val nr = CellSignal(-85, -9, null, null, 3, CellRat.NR_NSA)
+        val sim = sim(0, true, CellRat.NR_NSA, nr).copy(legs = CellLegs(lte(-75, sinr = 17), nr))
+        val data = cellWidgetData(state(sim), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val stored = data.sims.single()
+        assertEquals(17, stored.sinrDb)
+        assertEquals("LTE", stored.sinrRat)
+        val view = cellWidgetView(data, now, WidgetSizeClass.LARGE).sims.single()
+        assertEquals(CellRat.NR_NSA, view.signalRat)
+        assertEquals(CellRat.LTE, view.sinrRat)
+        val freshNr = sim.copy(signal = nr.copy(sinrDb = 7))
+        val newData = cellWidgetData(state(freshNr), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        assertEquals(7, newData.sims.single().sinrDb)
+        assertEquals("NR_NSA", newData.sims.single().sinrRat)
+        assertTrue(cellWidgetWriteNow(data, elapsed, newData, elapsed + 1))
+        val newGauge = data.copy(sims = listOf(stored.copy(signalRat = "LTE")))
+        assertTrue(cellWidgetWriteNow(data, elapsed, newGauge, elapsed + 1))
+        val noReport = stored.copy(dbm = null, sinrDb = null, sinrRat = null, signalRat = null, atMs = now)
+        val merged = mergeCellWidget(data, data.copy(sims = listOf(noReport))).sims.single()
+        assertEquals(stored, merged)
+    }
+
+    @Test fun schemaOneWithoutSinrRadioUsesTheOriginalGauge() {
+        val legacy = """{"schema":1,"atMs":100,"source":"FOREGROUND","sims":[{"slot":0,"dataSim":true,"rat":"NR_NSA",
+            "signalRat":"NR_NSA","dbm":-85,"sinrDb":12,"atMs":100}]}"""
+        val data = CellWidgetCodec.decode(legacy)!!
+        assertEquals(CellRat.NR_NSA, cellWidgetView(data, 100, WidgetSizeClass.SQUARE).sims.single().sinrRat)
+        val invalid = legacy.replace("\"sinrDb\":12", "\"sinrDb\":12,\"sinrRat\":\"WiFi\"")
+        assertNull(CellWidgetCodec.decode(invalid))
+    }
+
     @Test fun operatorIsShortenedAndCleaned() {
         val d = cellWidgetData(state(sim(0, true, CellRat.LTE, lte(-90), operator = "  " + "O".repeat(60) + " ")), now, elapsed,
             CellWidgetSource.FOREGROUND, false)
@@ -62,10 +98,15 @@ class NetWidgetsTest {
     @Test fun oneOffReadWaitsForDisplayInfoWhereThePlatformSendsIt() {
         // Review of S3: a signal arriving before onDisplayInfoChanged gives rat LTE (measured); stopping there would
         // store "4G" for a 5G NSA / 4G+ connection.
-        val signalOnly = state(sim(0, true, CellRat.LTE, lte(-90)))
+        val signal = sim(0, true, CellRat.LTE, lte(-90))
+        val unavailable = ServiceBandReport(elapsed, null)
+        assertFalse(cellReadComplete(state(signal.copy(displayInfo = true)), displayInfoExpected = true))
+        assertFalse(cellReadComplete(state(signal), displayInfoExpected = false))
+        assertEquals(2_500L, CELL_WIDGET_READ_MS)
+        val signalOnly = state(signal.copy(service = unavailable))
         assertFalse(cellReadComplete(signalOnly, displayInfoExpected = true))
         assertTrue(cellReadComplete(signalOnly, displayInfoExpected = false), "API 29 / API 30 without the permission: no display info")
-        val withInfo = state(sim(0, true, CellRat.NR_NSA, lte(-90)).copy(displayInfo = true))
+        val withInfo = state(signal.copy(rat = CellRat.NR_NSA, displayInfo = true, service = unavailable))
         assertTrue(cellReadComplete(withInfo, displayInfoExpected = true))
         val oneSimMissing = state(sim(0, true, CellRat.NR_NSA, lte(-90)).copy(displayInfo = true), sim(1, false, CellRat.LTE, lte(-95)))
         assertFalse(cellReadComplete(oneSimMissing, displayInfoExpected = true), "every SIM")
@@ -73,6 +114,69 @@ class NetWidgetsTest {
         assertTrue(cellReadComplete(state(airplane = true), displayInfoExpected = true))
         assertTrue(cellReadComplete(state(noSim = true), displayInfoExpected = true))
         assertFalse(cellReadComplete(state(), displayInfoExpected = true), "no SIM listed yet, not reported as no SIM")
+    }
+
+    @Test fun primaryBandUsesTheChannelRegistrationEvenWithNsaOverride() {
+        val lte = CellNetworkType.LTE
+        val nr = CellNetworkType.NR
+        val b3 = ServingBand(CellTech.LTE, 3, false)
+        assertEquals(b3, servingBand(lte, null, 1404))
+        assertEquals(b3, servingBand(null, lte, 1404))
+        assertEquals(b3, servingBand(CellNetworkType.LTE_CA, lte, 1404))
+        assertEquals(ServingBand(CellTech.NR, 78, true), servingBand(nr, null, 630_000))
+        assertNull(servingBand(lte, nr, 1404))
+        assertNull(servingBand(null, null, 1404))
+        assertNull(servingBand(CellNetworkType.UNKNOWN, null, 1404))
+        for (invalid in listOf(-1, Int.MAX_VALUE, 72_000)) assertNull(servingBand(lte, null, invalid))
+        val standard = cz.netkit.shared.cellular.simRat(lte, CellOverrideType.NR_NSA, null, false, true, false)
+        assertEquals(CellRat.NR_NSA, standard)
+        assertEquals(b3, ServiceBandReport(elapsed, servingBand(lte, lte, 1404)).forStandard(standard, false).band)
+    }
+
+    @Test fun schemaOneKeepsOnlyBandIdentityAndIndependentTime() {
+        val legacy = """{"schema":1,"atMs":100,"source":"FOREGROUND","sims":[{"slot":0,"dataSim":true,"rat":"NR_NSA",
+            "signalRat":"NR_NSA","sinrRat":"LTE","atMs":100,"arfcn":1404,"pci":42}]}"""
+        val old = CellWidgetCodec.decode(legacy)!!
+        assertNull(old.sims.single().band)
+        val clean = CellWidgetCodec.encode(old)
+        assertFalse("arfcn" in clean || "pci" in clean)
+        val b3 = ServingBand(CellTech.LTE, 3, false)
+        val sim = sim(0, true, CellRat.NR_NSA, lte(-90)).copy(service = ServiceBandReport(elapsed - 10_000, b3))
+        val data = cellWidgetData(state(sim), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        assertEquals(now - 10_000, data.sims.single().bandAtMs)
+        assertEquals(now - 2_000, data.sims.single().atMs)
+        val encoded = CellWidgetCodec.encode(data)
+        assertEquals(data, CellWidgetCodec.decode(encoded))
+        for (number in listOf(-3, 0, 15, 999)) assertNull(CellWidgetCodec.decode(encoded.replace("\"number\":3", "\"number\":$number")))
+        assertNull(CellWidgetCodec.decode(encoded.replace("\"tech\":\"LTE\"", "\"tech\":\"WiFi\"")))
+        assertNull(CellWidgetCodec.decode(encoded.replace("\"bandAtMs\":${now - 10_000}", "\"bandAtMs\":null")))
+        assertNull(cellWidgetView(data, now + CELL_WIDGET_STALE_AFTER_MS - 5_000, WidgetSizeClass.SMALL).sims.single().band)
+    }
+
+    @Test fun serviceChangesInvalidateBandAndMergeCannotAttachItToAnotherSignal() {
+        val band = ServingBand(CellTech.LTE, 3, false)
+        val service = ServiceBandReport(elapsed, band).forStandard(CellRat.NR_NSA, false)
+        val nr = requireNotNull(servingBand(CellNetworkType.NR, null, 630_000))
+        val early = ServiceBandReport(elapsed, nr).forStandard(CellRat.LTE, false)
+        val waiting = sim(0, true, CellRat.LTE, lte(-90)).copy(service = early)
+        assertNull(cellWidgetData(state(waiting), now, elapsed, CellWidgetSource.FOREGROUND, false).sims.single().band)
+        assertEquals(nr, early.forStandard(CellRat.NR_SA, false).band)
+        val changed = service.forStandard(CellRat.LTE, false)
+        assertNull(changed.band)
+        assertNull(changed.forStandard(CellRat.NR_NSA, false).band)
+        assertNull(service.forStandard(CellRat.NR_NSA, true).band)
+        val sim = sim(0, true, CellRat.NR_NSA, lte(-90)).copy(service = service)
+        fun data(sim: CellularSim) = cellWidgetData(state(sim), now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val initial = data(sim)
+        val lost = data(sim.copy(service = ServiceBandReport(elapsed + 1, null)))
+        assertNull(mergeCellWidget(initial, lost).sims.single().band)
+        assertTrue(cellWidgetWriteNow(initial, elapsed, lost, elapsed + 1))
+        val newBand = data(sim.copy(service = ServiceBandReport(elapsed, band.copy(number = 20))))
+        assertTrue(cellWidgetWriteNow(initial, elapsed, newBand, elapsed + 1))
+        val newStandard = data(sim.copy(rat = CellRat.LTE, service = changed, signal = lte(-75)))
+        assertEquals(newStandard, mergeCellWidget(initial, newStandard))
+        val bandOnly = data(sim.copy(signal = null, service = ServiceBandReport(elapsed, band.copy(number = 20))))
+        assertNull(mergeCellWidget(initial, bandOnly).sims.single().dbm)
     }
 
     @Test fun standardLabels() {

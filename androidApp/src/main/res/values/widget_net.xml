@@ -24,6 +24,8 @@
     <string name="cellwidget_rsrq">RSRQ</string>
     <string name="cellwidget_sinr">SINR</string>
     <string name="cellwidget_db">%1$s dB</string>
+    <string name="cellwidget_band">pásmo %1$s</string>
+    <string name="cellwidget_band_estimate">pásmo %1$s, odhad</string>
     <string name="cellwidget_summary">Mobilní síť. %1$s</string>
     <string name="cellwidget_config_title">Widget Mobilní síť</string>
     <string name="cellwidget_config_subtitle">Vzhled platí jen pro tento widget.</string>
@@ -61,4 +63,5 @@
     <string name="ipwidget_config_info">Widget ukazuje veřejnou IP z Přehledu, nebo zjištěnou po klepnutí na widget či Uložit (Cloudflare, DNS Team Cymru; tytéž služby jako Přehled). Na pozadí se nic nezjišťuje. Ikona kopírování dá adresu do schránky. Na zamčené obrazovce widget adresu ani poskytovatele neukazuje.</string>
     <string name="ipwidget_config_lookup_off">Zjišťování veřejné IP je v Přehledu vypnuté. Widget ukáže „Zjišťování vypnuto“ a nic nezjistí.</string>
     <string name="ipwidget_config_reading">Zjišťuji veřejnou IP…</string>
+    <string name="cellwidget_metric_radio">%1$s %2$s</string>
 </resources>

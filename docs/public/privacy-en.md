@@ -1,10 +1,10 @@
 # NetKit — privacy policy
 
 **English translation for convenience. The binding text is the Czech page
-<https://www.daniel.losak.cz/netkit/privacy>, effective from 31 October 2026.**
+<https://www.daniel.losak.cz/netkit/privacy>, effective from 3 December 2026.**
 Controller and contact: Daniel Lošák, info@losak.cz.
 
-This file is the technical source for the website, with proposed changes for Android 2.0.0.
+This is the technical source for Android 2.1.1. Sections 2 and 7 contain proposed changes for the next release.
 Section 10 mirrors the website. Numbered D references link to the technical evidence.
 If this translation and
 the Czech website differ, the website prevails.
@@ -55,10 +55,14 @@ host choice (ProxyJump). The app does not encrypt these either, so do not put pa
 in snippets.
 [D28](data-toky.md#d28), [D30](data-toky.md#d30)
 
-Wi-Fi and LAN discovery results, live charts, public IP and mobile network card
-details are normally held in memory. Some details are also kept in speed history,
-in files you export and in the local snapshot for the network status widget.
-NetKit reads byte counters for its traffic chart, not other users' packet contents.
+Lists of devices found by Wi-Fi and LAN scans, live charts, public IP, and cellular card data
+are normally held in memory. Only these exceptions are stored persistently: selected Wi-Fi
+details with speed measurements (see above), local snapshots of the Network status, Mobile
+network, Public IP, Speed, and Target reachability widgets (see below), exports you create, and
+Wake-on-LAN devices you create from the detail of a device found in a LAN scan (the name,
+address, and MAC are saved only after you confirm the form). No other cellular card data is
+stored (section 7). NetKit reads byte counters for the traffic chart, not the contents of other
+people's packets.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
 
 The network status widget shows the latest signal and link readings, gateway latency,
@@ -72,10 +76,12 @@ way Overview does; with the Wi-Fi name option on, the app reads the name at that
 which the system records as location access. Widget picker previews contain sample
 data only. People who can see your home screen can see the names you chose for your
 Wake-on-LAN widget and pinned device or profile shortcuts. The signal tile opens Overview.
-The Mobile network widget shows the operator, network type and signal strength of both SIMs
-from Overview or after you tap refresh (the phone reads the signal without location and
-without a network request); it keeps only these values, never a cell identifier or SIM
-numbers. The Public IP widget shows the public IPv4/IPv6 and provider looked up by Overview
+The Mobile network widget reads its data while Overview is open, when you tap refresh or
+when you save the widget settings. Your phone makes no network request for this. For each SIM it keeps the local slot index, operator, network type,
+signal strength and quality, and measurement time on your phone. If the system supplies the
+channel and its radio technology, the widget also saves the serving cell band (for example B3),
+when it was observed and whether it is an estimate. The widget does not request location for
+this. It does not store channel numbers, cell identifiers or SIM numbers. The Public IP widget shows the public IPv4/IPv6 and provider looked up by Overview
 or by a tap on the widget, and only while public IP lookup is on; turning the lookup off
 deletes its copy. It shows neither the address nor the provider on the lock screen. Its copy
 button puts the address on the clipboard.
@@ -201,8 +207,8 @@ The query contains the public IP in reverse notation and then the autonomous
 system number (ASN). The active network's resolver and Team Cymru therefore
 receive those details. Overview keeps results in memory, with a cache freshness of
 10 minutes. “Look up public IP” in the Connection card menu disables the feature,
-cancels ongoing queries, clears the result from memory and deletes any public IP
-saved for the widgets. It does not delete
+cancels ongoing queries, clears the result from memory and deletes any copies of the
+public IP kept for the widgets. It does not delete
 records held by recipients.
 [D15](data-toky.md#d15)
 
@@ -253,8 +259,10 @@ requested from the mobile card. `READ_BASIC_PHONE_STATE` supports basic network
 type information without a separate dialog. The mobile card uses the operator
 name, local SIM index/slot, network type, signal strength, roaming and service
 state. **It does not read phone numbers, IMEI, IMSI or ICCID**, or call contents
-or history. Mobile card details are neither sent out nor saved to disk.
-[D08](data-toky.md#d08), [D20](data-toky.md#d20)
+or history. Cellular card data is not sent externally. The local snapshots of the Network status
+and Mobile network widgets keep the local SIM index, operator, network type, and signal strength
+and quality. Mobile network can also keep the serving cell band (section 2).
+[D08](data-toky.md#d08), [D20](data-toky.md#d20), [D26](data-toky.md#d26)
 
 The expanded "Cell detail" (from version 2.0.0) uses the already granted precise
 location and phone permissions to read the serving and neighbour cells: band,

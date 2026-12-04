@@ -64,7 +64,7 @@ internal class CellInfoReader(context: Context) {
             return CellInfoResult.Failed
         }
         val result = withTimeoutOrNull(timeoutMs) { request(tm) } ?: CellInfoResult.Failed
-        if (result !is CellInfoResult.Cells || result.readings.isEmpty()) return result
+        if (result !is CellInfoResult.Cells) return result
         // The cached signal is optional. A binder failure (including SecurityException) must
         // preserve the successful CellInfo response for this SIM.
         val signalReadings = try {

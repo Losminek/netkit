@@ -51,6 +51,31 @@ class ConsentResetGateTest {
         assertEquals(allowed, gate.publishable(gate.loadStarted(), allowed))
     }
 
+    @Test fun userChoiceDuringLoadWinsOverTheStoredAnswer() {
+        val gate = ConsentResetGate()
+        val beforeDeny = gate.loadStarted()
+        gate.choose(DiscoveryConsent.DENIED)
+        assertEquals(DiscoveryConsent.DENIED, gate.publishable(beforeDeny, allowed))
+        val beforeAllow = gate.loadStarted()
+        gate.choose(allowed)
+        assertEquals(allowed, gate.publishable(beforeAllow, DiscoveryConsent.DENIED))
+    }
+
+    @Test fun denialOnPartialIdentitySurvivesFullKeyReturningAndForget() {
+        val gate = ConsentResetGate()
+        assertEquals(allowed, gate.publishable(gate.loadStarted(), allowed))
+        gate.choose(DiscoveryConsent.DENIED) // SSID or gateway unavailable
+        assertEquals(DiscoveryConsent.DENIED, gate.publishable(gate.loadStarted(), allowed))
+        gate.begin()
+        gate.choose(unknown)
+        gate.end()
+        assertEquals(unknown, gate.publishable(gate.loadStarted(), allowed))
+        gate.choose(allowed)
+        assertEquals(allowed, gate.publishable(gate.loadStarted(), unknown))
+        gate.connectionChanged()
+        assertEquals(unknown, gate.publishable(gate.loadStarted(), unknown))
+    }
+
     @Test fun overlappingResets() {
         val gate = ConsentResetGate()
         gate.begin()

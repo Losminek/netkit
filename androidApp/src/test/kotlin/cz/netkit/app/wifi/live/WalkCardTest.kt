@@ -4,6 +4,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class WalkCardTest {
+    @Test fun onlyNonzeroLossHasColor() {
+        assertEquals(cz.netkit.app.ui.Tone.NEUTRAL, lossTone(null))
+        assertEquals(cz.netkit.app.ui.Tone.NEUTRAL, lossTone(0.0))
+        assertEquals(cz.netkit.app.ui.Tone.WARN, lossTone(2.0))
+        assertEquals(cz.netkit.app.ui.Tone.ERR, lossTone(2.1))
+    }
+
     @Test fun durationIsMinutesSecondsOrHoursMinutesSeconds() {
         assertEquals("0:00", walkDurationText(0))
         assertEquals("0:00", walkDurationText(-5_000))

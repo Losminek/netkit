@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import shlex
+import socket
 import subprocess
 import sys
 import time
@@ -119,6 +120,11 @@ PHASE_MARKERS["ssh-reconnect"] = tuple(
 ) + ("SSH_UI:PENDING_PROMPT_BANNER:PASS", "SSH_UI:RECONNECT_CANCEL_RETAINS_BUFFER:PASS", "SSH_UI:RECONNECT_CONFIRMED:PASS")
 
 PHASE_MARKERS["ssh-legacy"] = ("PHASE:ssh-legacy:START", "SSH:LEGACY_ALGORITHMS_REJECTED:PASS", "PHASE:ssh-legacy:PASS")
+
+PHASE_MARKERS["wol-vpn"] = (
+    "PHASE:wol-vpn:START", "WOL_VPN:TUNNEL:PASS", "WOL_VPN:NO_ROUTE:PASS", "WOL_VPN:LOCAL_WIFI:PASS",
+    "WOL_VPN:OPT_OUT:PASS", "WOL_VPN:NETWORK_LOST:PASS", "WOL_VPN:NO_VPN:PASS", "PHASE:wol-vpn:PASS",
+)
 
 PHASE_MARKERS["wol-e2e"] = ("WOL:E2E:PASS",)
 PHASE_MARKERS["wol-ime-matrix"] = ("WOL:MATRIX:COMPLETE",)
@@ -391,8 +397,8 @@ PHASE_MARKERS["cell-hero"] = (
     "CELL_HERO:cs:single:360dp:PASS", "PHASE:cell-hero:PASS",
     *(f"CELL_HERO:{language}:DESCRIPTION:{description}"
       for language, missing in (("cs", "neuvedeno"), ("en", "not reported"))
-      for description in ("LTE, RSRP −103 dBm, RSRQ −11 dB, SINR 17 dB",
-                          f"5G NR, RSRP −109 dBm, RSRQ −12 dB, SINR {missing}")),
+      for description in ("LTE, RSRP −103 dBm, RSRQ −11 dB, SINR 17 dB",
+                          f"5G NR, RSRP −109 dBm, RSRQ −12 dB, SINR {missing}")),
 )
 PHASE_SCREENSHOTS["cell-hero"] = (
     "cell-hero-dual-cs.png", "cell-hero-dual-en.png", "cell-hero-single-cs.png",
@@ -603,6 +609,23 @@ def _text(value: str | bytes | None) -> str:
     return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
 
 
+def verify_wol_wifi(listener: socket.socket) -> None:
+    """The host queue spans the whole instrumentation run, including the final VPN teardown."""
+    expected = b"\xff" * 6 + bytes.fromhex("020000123456") * 16
+    listener.setblocking(False)
+    count = 0
+    while count <= 3:
+        try:
+            packet, peer = listener.recvfrom(2048)
+        except BlockingIOError:
+            break
+        if packet != expected or peer[0] != "127.0.0.1":
+            raise ValueError("Invalid Wi-Fi WoL datagram at emulator host")
+        count += 1
+    if count != 3:
+        raise ValueError(f"Expected 3 Wi-Fi WoL datagrams at emulator host, received {count}")
+
+
 class Runner:
     def __init__(self, *, adb: str, serial: str, phase: str, run_id: str, output_dir: str,
                  git_sha: str = "unknown", expect_apk_sha256: str | None = None,
@@ -741,6 +764,7 @@ class Runner:
         started = time.monotonic()
         output = ""
         process: subprocess.Popen[str] | None = None
+        wifi_listener: socket.socket | None = None
         identity: dict[str, Any] = {"git_sha": self.git_sha, "serial": self.serial}
         result = PhaseResult(False, False, self.phase, self.run_id, None, None, None,
                              markers, "run interrupted before completion")
@@ -754,6 +778,10 @@ class Runner:
             if (self.expect_test_apk_sha256 is not None and
                     identity["packages"]["cz.netkit.app.test"]["sha256"] != self.expect_test_apk_sha256):
                 raise ValueError("Installed test APK SHA-256 does not match expected build")
+            if self.phase == "wol-vpn":
+                wifi_listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                wifi_listener.bind(("127.0.0.1", 0))
+                command[-1:-1] = ["-e", "wifiPort", str(wifi_listener.getsockname()[1])]
             for arguments in prepare_commands(self.phase):
                 self._adb(arguments)
             self.command_count += 1
@@ -782,6 +810,9 @@ class Runner:
             else:
                 result = parse_output(output, phase=self.phase, run_id=self.run_id,
                                       exit_code=completed.returncode, language=self.language)
+                if result.passed and wifi_listener is not None:
+                    verify_wol_wifi(wifi_listener)
+                    output += "\nHOST_WOL_VPN:LOCAL_WIFI:3_PACKETS:PASS\n"
                 if result.passed and self.phase in ("accessibility", "ssh-lock", "config-backup", "cell-hero"):
                     for name in PHASE_SCREENSHOTS[self.phase]:
                         path = f"files/m1-data/{self.run_id}/m1-evidence/{name}"
@@ -813,6 +844,8 @@ class Runner:
             result = PhaseResult(False, False, self.phase, self.run_id, None, None, None,
                                  markers, "interrupted")
         finally:
+            if wifi_listener is not None:
+                wifi_listener.close()
             self.instrumentation_log.write_text(output, encoding="utf-8")
             self.instrumentation_log.chmod(0o600)
             self._log_command({"event": "finish", "argv": command, "adb_exit_code": result.adb_exit_code,

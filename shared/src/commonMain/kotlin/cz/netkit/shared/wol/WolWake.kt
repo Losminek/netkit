@@ -45,8 +45,8 @@ fun wolTargetHost(device: WolDevice, network: WifiNetworkInfo): String? = when (
 }
 
 /**
- * Sends [repeatCount] magic packets for [device], [WolDevice.repeatIntervalMs] apart, over the current
- * Wi-Fi. [beforeSend] runs once the Wi-Fi network is known and before the target is resolved (the UI
+ * Sends [repeatCount] magic packets for [device], [WolDevice.repeatIntervalMs] apart, on one selected
+ * network. [beforeSend] runs once the destination is selected (the UI
  * uses it for its "already awake" pre-check); its exceptions count as an I/O failure.
  * [shouldContinue] is asked before every packet; [writeGuard] (only with a [GuardedPacketSender]) decides
  * the socket write itself after DNS and socket setup, default = [shouldContinue] then write. A refusal
@@ -59,7 +59,7 @@ suspend fun sendWolWake(
     networkInfo: NetworkInfoProvider,
     sender: PacketSender,
     repeatCount: Int = device.repeatCount,
-    beforeSend: suspend (WifiNetworkInfo) -> Unit = {},
+    beforeSend: suspend (WolDestination) -> Unit = {},
     shouldContinue: suspend () -> Boolean = { true },
     writeGuard: PacketWriteGuard = { write -> if (shouldContinue()) { write(); true } else false },
     /**
@@ -71,9 +71,10 @@ suspend fun sendWolWake(
 ): WolWakeResult {
     require(repeatCount >= 1)
     return try {
-        val network = networkInfo.currentWifi() ?: return WolWakeResult.Failed(SendFailure.NO_WIFI)
-        beforeSend(network)
-        val host = wolTargetHost(device, network) ?: return WolWakeResult.Failed(SendFailure.NO_BROADCAST)
+        val target = networkInfo.wolDestination(device)
+        beforeSend(target)
+        val (network, host) = target
+        if (host == null) return WolWakeResult.Failed(SendFailure.NO_BROADCAST)
         val packet = secureOnMagicPacket(requireNotNull(parseMac(device.mac)), secureOn())
         repeat(repeatCount) { attempt ->
             if (attempt > 0) delay(device.repeatIntervalMs.toLong())

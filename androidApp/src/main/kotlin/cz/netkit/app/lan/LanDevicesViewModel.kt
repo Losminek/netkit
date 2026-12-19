@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cz.netkit.shared.lan.InventoryObservation
 import cz.netkit.app.R
 import cz.netkit.app.settings.awaitInOwner
 import cz.netkit.shared.lan.ConsentResetGate
@@ -61,8 +62,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -83,8 +87,8 @@ enum class LanDevicesError(@param:StringRes @get:StringRes val message: Int) {
  * @property range CIDR that discovery probes (own subnet narrowed to at most /24), or null when
  *   discovery is not allowed here (e.g. non-private address); then only [LanDevicesError.RANGE_NOT_ALLOWED].
  * @property info link facts for the "Info o síti" card, read from LinkProperties only.
- * @property ssid sanitized SSID for the consent question only; null when Android redacts it
- *   (no location permission). Never logged or stored.
+ * @property ssid sanitized SSID for the consent question; null when Android redacts it
+ *   (no location permission). Also the initial label if the user explicitly enables a LAN inventory.
  */
 data class LanDevicesNetwork(val address: String, val prefix: Int, val range: String?, val gateway: String?, val ssid: String?,
     /** "Info o síti" card (zadání 39 §2.2); null when LinkProperties were unavailable. */
@@ -154,6 +158,8 @@ data class LanDevicesState(
     val identification: LanRunStatus = LanRunStatus.IDLE,
     val identificationHosts: Set<String> = emptySet(),
     val error: LanDevicesError? = null,
+    val inventoryKey: String? = null,
+    val inventoryRun: Long? = null,
 ) {
     val selectedDevice: LanDevice? get() = selectedAddress?.let { address -> devices.firstOrNull { it.address == address } }
     val askConsent: Boolean get() = network?.range != null && consent == DiscoveryConsent.UNKNOWN
@@ -188,6 +194,8 @@ private const val UPNP_FETCH_PARALLEL = 8
  */
 class LanDevicesViewModel(application: Application) : AndroidViewModel(application) {
     private val backend = LanBackend(application)
+    internal val inventory = LanInventoryController.forApplication(application)
+    private var pendingInventory: InventorySweep? = null
     private val reader = LanDeviceNetworkReader(application)
     private val store = LanDeviceConsentStore(application)
     /** Serializes consent writes in call order. */
@@ -206,72 +214,127 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
     private var identifyAutomatic = false
 
     private data class Current(val wifi: LanWifi, val identity: LanNetworkIdentity, val range: Ipv4Subnet?, val key: String?,
-        val info: LanNetworkInfo? = null)
+        val knownIdentity: LanNetworkIdentity)
     private var current: Current? = null
     /** Keeps a network load that overlapped "forget all consents" from restoring the old answer (revize kolo 2). */
     private val consentReset = ConsentResetGate()
 
+    private var autoAfterIdentityCheck = false
+    private val refreshIdentity = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val identityReads = Mutex()
+
     init {
         viewModelScope.launch {
-            try { backend.observeWifi().collect { wifi -> onWifi(wifi) } }
-            catch (error: CancellationException) { throw error }
-            catch (_: Exception) { onWifi(null) }
-        }
-        // Same Wi-Fi, new link facts (IPv6 address, DNS, domain): only the info snapshot changes.
-        viewModelScope.launch {
             try {
-                backend.linkPropertiesChanges().collect { network ->
-                    val c = current ?: return@collect
-                    if (c.wifi.network != network) return@collect
-                    val info = withContext(Dispatchers.IO) {
-                        try { reader.info(c.wifi) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
-                    } ?: return@collect
-                    if (current === c) mutable.update { refreshedNetworkInfo(it, c.wifi.address, info) }
+                kotlinx.coroutines.flow.merge(backend.wifiChanges(includeCapabilities = false), refreshIdentity).conflate().collect {
+                    refreshWifi()
                 }
-            } catch (error: CancellationException) { throw error
-            } catch (_: Exception) { /* Best effort: the snapshot from onWifi stays. */ }
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) { showNoWifi() }
         }
     }
 
-    private suspend fun onWifi(wifi: LanWifi?) {
-        if (wifi != null && wifi == current?.wifi) return
+    private fun showNoWifi() {
+        consentReset.connectionChanged()
+        pendingInventory = null
         cancelAll()
         current = null
-        if (wifi == null) {
-            mutable.update { LanDevicesState(active = it.active, loadingNetwork = false, error = LanDevicesError.NO_WIFI) }
-            return
-        }
-        mutable.update { LanDevicesState(active = it.active, loadingNetwork = true) }
-        val stamp = consentReset.loadStarted()
-        val read = withContext(Dispatchers.IO) { load(wifi) }
-        val loaded = read.copy(second = consentReset.publishable(stamp, read.second))
-        current = loaded.first
-        val c = loaded.first
-        mutable.update {
-            it.copy(loadingNetwork = false,
-                network = LanDevicesNetwork(wifi.address, wifi.prefix, c.range?.toString(), c.identity.gateway,
-                    c.identity.ssid?.let { ssid -> sanitizeLanText(ssid, 64) }, c.info),
-                consent = loaded.second, consentRemembered = loaded.second != DiscoveryConsent.UNKNOWN && c.key != null &&
-                    lanConsentIsPersistable(loaded.second, c.identity),
-                scan = LanDeviceScan(lastCompletedElapsedMs = loaded.third),
-                error = when { c.range == null -> LanDevicesError.RANGE_NOT_ALLOWED; c.key == null -> LanDevicesError.CONSENT_STORAGE; else -> null })
-        }
-        maybeAutoDiscover()
+        mutable.update { LanDevicesState(active = it.active, loadingNetwork = false, error = LanDevicesError.NO_WIFI) }
     }
 
-    private suspend fun load(wifi: LanWifi): Triple<Current, DiscoveryConsent, Long?> {
-        val facts = try { reader.read(wifi) } catch (error: CancellationException) { throw error } catch (_: Exception) { LanDeviceNetworkFacts(null, null, null) }
+    /** Serialize link, resume and end-of-sweep reads so an older observation cannot restore a stale key. */
+    private suspend fun refreshWifi(scanId: Int? = null): LanIdentityMatch = identityReads.withLock {
+        if (scanId != null && discovery.runId != scanId) return@withLock LanIdentityMatch.UNKNOWN
+        val wifi = try { withContext(Dispatchers.IO) { backend.wifi() } }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) {
+            pendingInventory = null
+            mutable.update { it.copy(inventoryKey = null) }
+            return@withLock LanIdentityMatch.UNKNOWN
+        }
+        if (wifi == null) {
+            showNoWifi()
+            return@withLock LanIdentityMatch.CHANGED
+        }
+        val old = current?.takeIf { it.wifi == wifi }
+        if (old != null && !state.value.active) {
+            val info = withContext(Dispatchers.IO) { runCatching { reader.info(wifi) }.getOrNull() }
+            info?.let { mutable.update { state -> refreshedNetworkInfo(state, wifi.address, it) } }
+            return@withLock LanIdentityMatch.UNKNOWN
+        }
+        fun switchNetwork() {
+            consentReset.connectionChanged()
+            pendingInventory = null
+            cancelAll()
+            current = null
+            mutable.update { LanDevicesState(active = it.active, loadingNetwork = true) }
+        }
+        if (old == null) switchNetwork()
+        val includeSsid = state.value.active
+        val facts = withContext(Dispatchers.IO) { reader.read(wifi, includeSsid) }
+        val match = old?.let { compareLanIdentity(it.knownIdentity, facts) } ?: LanIdentityMatch.CHANGED
         val identity = LanNetworkIdentity(facts.ssid, facts.gateway, wifi.subnet)
+        val sameLink = old != null && match != LanIdentityMatch.CHANGED
+        if (match != LanIdentityMatch.SAME) pendingInventory = null
+        if (sameLink && old.identity == identity) {
+            mutable.update { state ->
+                val updated = facts.info?.let { refreshedNetworkInfo(state, wifi.address, it) } ?: state
+                updated.copy(inventoryKey = inventoryKey(identity, old.key))
+            }
+            if (autoAfterIdentityCheck) maybeAutoDiscover()
+            autoAfterIdentityCheck = false
+            return@withLock match
+        }
+        if (old != null && !sameLink) switchNetwork()
+        if (sameLink) {
+            // Keep the live hosts and jobs, but withdraw access to the old binding immediately.
+            mutable.update { it.copy(inventoryKey = null) }
+        }
+        val stamp = consentReset.loadStarted()
+        val known = if (sameLink) identity.withLastKnownFacts(old.knownIdentity) else identity
+        val read = withContext(Dispatchers.IO) { load(wifi, identity, known) }
+        inventory.initialLoad.join()
+        val c = read.first
+        // An unavailable fingerprint must not withdraw consent from an already running sweep.
+        // Keep that answer session-only until the full identity can be checked again.
+        val sessionOnly = sameLink && (identity.ssid == null || identity.gateway == null) &&
+            read.second == DiscoveryConsent.UNKNOWN
+        val consent = consentReset.publishable(stamp, if (sessionOnly) state.value.consent else read.second)
+        current = c
+        mutable.update {
+            it.copy(loadingNetwork = false,
+                network = LanDevicesNetwork(wifi.address, wifi.prefix, c.range?.toString(), identity.gateway,
+                    identity.ssid?.let { ssid -> sanitizeLanText(ssid, 64) }, facts.info ?: it.network?.info),
+                inventoryKey = inventoryKey(identity, c.key),
+                consent = consent, consentRemembered = !sessionOnly && read.second == consent && consent != DiscoveryConsent.UNKNOWN && c.key != null &&
+                    lanConsentIsPersistable(consent, identity),
+                scan = it.scan.copy(lastCompletedElapsedMs = it.scan.lastCompletedElapsedMs ?: read.third),
+                error = when { c.range == null -> LanDevicesError.RANGE_NOT_ALLOWED; c.key == null -> LanDevicesError.CONSENT_STORAGE
+                    else -> it.error.takeUnless { error -> error == LanDevicesError.CONSENT_STORAGE } })
+        }
+        // Revoke an older persistent grant once its full key becomes available again.
+        if (sameLink && identity.ssid != null && identity.gateway != null &&
+            consent != DiscoveryConsent.ALLOWED && read.second != consent) {
+            writeConsent(c, consent)
+        }
+        val checkAutomatic = !sameLink || autoAfterIdentityCheck || (identity.ssid != null && identity.gateway != null)
+        autoAfterIdentityCheck = false
+        if (checkAutomatic) maybeAutoDiscover()
+        match
+    }
+
+    private suspend fun load(wifi: LanWifi, identity: LanNetworkIdentity, known: LanNetworkIdentity): Triple<Current, DiscoveryConsent, Long?> {
         val key = try { withContext(storage) { store.key(identity) } } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
         val consent = key?.let { runCatching { store.consent(it, wifi.network.networkHandle) }.getOrNull() } ?: DiscoveryConsent.UNKNOWN
         val last = key?.let { runCatching { store.lastDiscovery(it) }.getOrNull() }
-        return Triple(Current(wifi, identity, lanDevicesRange(wifi.address, wifi.prefix), key, facts.info), consent, last)
+        return Triple(Current(wifi, identity, lanDevicesRange(wifi.address, wifi.prefix), key, known), consent, last)
     }
 
     fun setActive(active: Boolean) {
         if (state.value.active == active) return
-        mutable.update { it.copy(active = active) }
-        if (active) maybeAutoDiscover() else cancelAll()
+        mutable.update { it.copy(active = active, inventoryKey = if (active) null else it.inventoryKey) }
+        autoAfterIdentityCheck = active
+        if (active) refreshIdentity.tryEmit(Unit) else cancelAll()
     }
 
     fun allowAutoDiscovery() = setConsent(DiscoveryConsent.ALLOWED)
@@ -280,19 +343,29 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun setConsent(consent: DiscoveryConsent) {
         val c = current ?: return
-        val persistable = lanConsentIsPersistable(consent, c.identity)
+        consentReset.choose(consent)
         mutable.update { it.copy(consent = consent, consentRemembered = false) }
         if (consent != DiscoveryConsent.ALLOWED && state.value.scan.let { it.running && it.automatic }) cancelDiscovery()
         if (consent != DiscoveryConsent.ALLOWED && identifyAutomatic) cancelIdentification()
+        writeConsent(c, consent)
+        maybeAutoDiscover()
+    }
+
+    private fun writeConsent(c: Current, consent: DiscoveryConsent) {
+        val persistable = lanConsentIsPersistable(consent, c.identity)
         viewModelScope.launch {
             val written = c.key?.let { key ->
-                withContext(storage) { runCatching { store.setConsent(key, consent, persistable, c.wifi.network.networkHandle) }.getOrDefault(false) }
+                withContext(storage) {
+                    runCatching {
+                        store.setConsent(key, consent, persistable, c.wifi.network.networkHandle,
+                            c.knownIdentity.takeIf { it != c.identity })
+                    }.getOrDefault(false)
+                }
             } ?: false
             if (current !== c || state.value.consent != consent) return@launch
             mutable.update { it.copy(consentRemembered = written && persistable,
                 error = if (!written) LanDevicesError.CONSENT_STORAGE else it.error.takeUnless { error -> error == LanDevicesError.CONSENT_STORAGE }) }
         }
-        maybeAutoDiscover()
     }
 
     /**
@@ -304,15 +377,14 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
      * next start asks or not according to the stored answer.
      */
     suspend fun forgetAllConsents(): Boolean = awaitInOwner(viewModelScope) {
-        // Revize kolo 2: a network still loading may have read the old answer; the gate makes it
-        // publish UNKNOWN, and the state is cleared again after the write (both before and after).
+        // Clear immediately. A later explicit choice on this connection takes precedence.
         consentReset.begin()
+        consentReset.choose(DiscoveryConsent.UNKNOWN)
         try {
             clearConsentInMemory()
             withContext(storage) { runCatching { store.forgetAllConsents() }.getOrDefault(false) }
         } finally {
             consentReset.end()
-            clearConsentInMemory()
         }
     }
 
@@ -351,13 +423,14 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
         cancelDiscovery()
         cancelIdentification()
         val runId = discovery.runId
+        val sweep = inventory.start(state.value.inventoryKey, c.wifi.address)
         val wifi = c.wifi
         val gateway = c.identity.gateway
         // lanDevicesRange guarantees at most /24; the explicit maximum keeps that invariant local.
         val hosts = range.hosts(maximum = 254).filterNot { it == wifi.address }
         val started = now()
         mutable.update {
-            it.copy(scan = it.scan.copy(status = LanRunStatus.RUNNING, automatic = automatic, done = 0, total = hosts.size),
+            it.copy(inventoryRun = sweep.run, scan = it.scan.copy(status = LanRunStatus.RUNNING, automatic = automatic, done = 0, total = hosts.size),
                 error = null, icmpUnavailable = false, identification = LanRunStatus.IDLE, identificationHosts = emptySet(),
                 devices = upsertLanDevice(it.devices, LanDeviceObservation(wifi.address, LanAliveMethod.SELF), started, gateway, wifi.address))
         }
@@ -373,18 +446,30 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
                     if (alive != null) {
                         publish(discovery, runId) { it.copy(devices = upsertLanDevice(it.devices, alive, now(), gateway, wifi.address)) }
                         val (found, group, mac) = resolveNames(wifi, ip, names)
+                        sweep.observe(InventoryObservation(ip, mac, found))
                         if (found.isNotEmpty() || group != null || mac != null)
                             publish(discovery, runId) { it.copy(devices = updateLanDeviceNames(it.devices, ip, found, group, mac)) }
                     }
                     publish(discovery, runId) { it.copy(scan = it.scan.copy(done = it.scan.done + 1)) }
                 }
+                backend.checkWifi(wifi)
+                // A confirmed change cancels this discovery. The ViewModel owns the identity
+                // refresh so it can finish switching networks even after this job is cancelled.
+                val match = viewModelScope.async { refreshWifi(runId) }.await()
+                val at = System.currentTimeMillis()
                 val finished = now()
-                publish(discovery, runId) {
-                    it.copy(devices = finishLanDiscovery(it.devices, started, finished),
-                        scan = it.scan.copy(status = LanRunStatus.FINISHED, lastCompletedElapsedMs = finished))
+                withContext(Dispatchers.Main.immediate) {
+                    val connection = current ?: return@withContext
+                    if (discovery.runId != runId) return@withContext
+                    mutable.update { it.copy(devices = finishLanDiscovery(it.devices, started, finished),
+                        scan = it.scan.copy(status = LanRunStatus.FINISHED, lastCompletedElapsedMs = finished)) }
+                    outcome = LanRunStatus.FINISHED
+                    startIdentification(connection, automatic)
+                    if (sweep.discoveryFinished(at, match)) {
+                        pendingInventory = sweep
+                        if (identify.job == null) flushInventory()
+                    }
                 }
-                outcome = LanRunStatus.FINISHED
-                withContext(Dispatchers.Main.immediate) { if (discovery.runId == runId) startIdentification(c, automatic) }
                 c.key?.let { key -> withContext(storage) { runCatching { store.markDiscovery(key, finished) } } }
             } catch (error: CancellationException) { throw error
             } catch (error: Exception) {
@@ -451,6 +536,7 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
                     launch {
                         val found = MdnsProbe.identify(c.wifi, range, hosts)
                         publish(identify, runId) { it.copy(devices = withMdns(it.devices, found)) }
+                        withContext(Dispatchers.Main.immediate) { if (identify.runId == runId) flushInventory(found) }
                     }
                     launch { identifyUpnp(c.wifi, range, hosts.toSet(), runId) }
                 }
@@ -462,6 +548,7 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
                 // Identification is best effort; only a lost Wi-Fi is worth an error banner.
                 if (classify(error) == LanDevicesError.NETWORK_CHANGED) publish(identify, runId) { it.copy(error = LanDevicesError.NETWORK_CHANGED) }
             } finally {
+                withContext(NonCancellable + Dispatchers.Main.immediate) { if (identify.runId == runId) flushInventory() }
                 finish(identify, runId) { if (it.identification == LanRunStatus.RUNNING) it.copy(identification = outcome) else it }
             }
         }
@@ -627,8 +714,14 @@ class LanDevicesViewModel(application: Application) : AndroidViewModel(applicati
         stop(discovery)
         mutable.update { if (it.scan.running) it.copy(scan = it.scan.copy(status = LanRunStatus.CANCELLED)) else it }
     }
+    private fun flushInventory(found: MdnsFindings? = null) {
+        pendingInventory?.flush(state.value.inventoryKey, found)
+        pendingInventory = null
+    }
+
     /** Stops only the mDNS/SSDP identification; a port scan or ping in the detail keeps running. */
     fun cancelIdentification() {
+        flushInventory()
         stop(identify)
         identifyAutomatic = false
         mutable.update { if (it.identification == LanRunStatus.RUNNING) it.copy(identification = LanRunStatus.CANCELLED) else it }

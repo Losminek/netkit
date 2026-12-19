@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lan73_dns_server">Server (empty = network DNS)</string>
+    <string name="lan73_bad_server">Enter an IPv4 or IPv6 server address without a port.</string>
+    <string name="lan73_dns_note">The query is sent unencrypted to port 53 of the selected server.</string>
+    <string name="lan73_split_disabled">VPN and Wi-Fi comparison uses each network’s DNS. Clear the Server field to compare.</string>
+    <string name="lan73_dns_refused">The DNS server refused the connection.</string>
+    <string name="lan73_dns_result">%1$s · %2$s · %3$d ms</string>
+    <string name="lan73_neighbors">Neighbors</string>
+    <string name="lan73_neighbor_help">Find MikroTik and Ubiquiti devices on this Wi-Fi network. Discovery takes up to 10 seconds.</string>
+    <string name="lan73_mndp_busy">UDP port 5678 is in use. Only Ubiquiti discovery ran.</string>
+    <string name="lan73_neighbor_count">Devices found: %1$d</string>
+    <string name="lan73_mac_copy">Copy MAC</string>
+    <string name="lan73_switch_port">Port %1$s</string>
+    <string name="lan73_switch_vlan">VLAN %1$d</string>
+    <string name="lan73_uptime_days">Uptime: %1$d d %2$d h %3$d min</string>
+    <string name="lan73_uptime_hours">Uptime: %1$d h %2$d min</string>
+    <string name="lan73_uptime_minutes">Uptime: %1$d min %2$d s</string>
+    <string name="lan73_model">Model</string>
+    <string name="lan73_version">Version</string>
+    <string name="lan73_gateway">Open in browser · %1$s</string>
+</resources>

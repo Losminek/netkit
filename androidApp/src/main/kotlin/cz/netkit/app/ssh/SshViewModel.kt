@@ -33,13 +33,15 @@ class SshSessionState(val id: String, val name: String, val terminal: TerminalSn
     val profileId: String? = null, val forwards: List<SshForwardStatus> = emptyList(),
     val logging: Boolean = false, val logStop: SshLogStop? = null, val consoleKind: ConsoleKind? = null, val notificationName: String? = null,
     /** Vlna 6 F5: detail shown with [SshFailure.ALGORITHMS]; sanitized in `shared`. */
-    val algorithmMismatch: SshAlgorithmMismatch? = null) {
+    val algorithmMismatch: SshAlgorithmMismatch? = null, val tunnelOnly: Boolean = false, val connectedSince: Long? = null,
+    val legacyHintProfile: String? = null) {
     fun copy(terminal: TerminalSnapshot = this.terminal, connected: Boolean = this.connected,
         ended: Boolean = this.ended, failed: Boolean = this.failed, failure: SshFailure? = this.failure, networkLost: Boolean = this.networkLost,
         forwards: List<SshForwardStatus> = this.forwards, logging: Boolean = this.logging, logStop: SshLogStop? = this.logStop,
         name: String = this.name, notificationName: String? = this.notificationName,
-        algorithmMismatch: SshAlgorithmMismatch? = this.algorithmMismatch) =
-        SshSessionState(id, name, terminal, connected, ended, failed, failure, networkLost, profileId, forwards, logging, logStop, consoleKind, notificationName, algorithmMismatch)
+        algorithmMismatch: SshAlgorithmMismatch? = this.algorithmMismatch, tunnelOnly: Boolean = this.tunnelOnly, connectedSince: Long? = this.connectedSince,
+        legacyHintProfile: String? = this.legacyHintProfile) =
+        SshSessionState(id, name, terminal, connected, ended, failed, failure, networkLost, profileId, forwards, logging, logStop, consoleKind, notificationName, algorithmMismatch, tunnelOnly, connectedSince, legacyHintProfile)
 }
 data class HostChallenge(val requestId: String, val sessionId: String, val offered: TrustedHostKey, val previous: TrustedHostKey?, val lastRejected: TrustedHostKey? = null)
 data class AuthChallenge(val requestId: String, val sessionId: String, val trustedIdentity: String, val name: String, val instruction: String, val prompts: List<String>, val echo: List<Boolean>)
@@ -82,6 +84,10 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     private val attempts = SshAttemptGate()
     private val sessionProfiles = mutableMapOf<String, SshProfile>()
     private val sessionNetworks = java.util.concurrent.ConcurrentHashMap<String, Network>()
+    /** Zadání 72: running pastes and the local echo of console sessions, both used only on the main thread. */
+    private val pasteSessions = TerminalPasteSessions(scope)
+    val pastes get() = pasteSessions.state
+    private val echoes = mutableMapOf<String, TerminalLocalEcho>()
     private val logs = java.util.concurrent.ConcurrentHashMap<String, SshSessionLog>()
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -152,7 +158,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     private fun openAuthorizedSftp(sessionId: String) {
         // SFTP exists only on an SSH transport (zadání 44: Telnet and USB serial sessions have none).
         val connection = connections[sessionId] as? JschConnection ?: return
-        if (_state.value.sessions.none { it.id == sessionId && it.connected && !it.ended }) return
+        if (_state.value.sessions.none { it.id == sessionId && it.connected && !it.ended && !it.tunnelOnly }) return
         closeSftp()
         val controller = SftpController(scope, sessionId, getApplication<Application>().contentResolver,
             open = connection::openSftp, release = connection::releaseSftp, canOperate = access::canView)
@@ -202,7 +208,14 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     fun reload() {
         loader?.cancel()
         loader = scope.launch {
-            try { store.data.collect { data -> _state.update { it.copy(data = data, loaded = true, storeFailed = false, archivePath = store.archivePath) } } }
+            try { store.data.collect { data ->
+                _state.update { it.copy(data = data, loaded = true, storeFailed = false, archivePath = store.archivePath) }
+                if (data.retiredPasswordRef != null) operations.withLock {
+                    try { finishPasswordDeletion(store.read(), secrets, store::update) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { _state.update { it.copy(error = true, failure = SshFailure.STORAGE) } }
+                }
+            } }
             catch (e: CancellationException) { throw e }
             catch (error: Exception) { _state.update { it.copy(storeFailed = true, loaded = false, storeRecoverable = error is androidx.datastore.core.CorruptionException) } }
         }
@@ -246,21 +259,12 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelProfileImport() = profileImporter.cancel()
     fun dismissKeySelection() { _state.update { it.copy(keySelectionRequired = null) } }
     fun clearError() { _state.update { it.copy(error = false, failure = null, exported = false, exportFailure = null, profileUnavailable = false) } }
-    fun saveProfile(profile: SshProfile, password: String, remember: Boolean, onSaved: () -> Unit) = operation {
-        require(profile.valid()); val previous = store.read().profiles.find { it.id == profile.id }
-        var newRef: String? = null
-        val ref = if (profile.authentication == SshAuthentication.PASSWORD && remember) {
-            if (password.isNotEmpty()) {
-                newRef = UUID.randomUUID().toString(); val bytes = password.encodeToByteArray()
-                try { secrets.put(newRef!!, bytes) } finally { bytes.fill(0) }; newRef
-            } else previous?.secretRef
-        } else null
-        try {
-            store.update { data -> data.copy(profiles = if (data.profiles.any { it.id == profile.id })
-                data.profiles.map { if (it.id == profile.id) profile.copy(secretRef = ref) else it }
-                else data.profiles + profile.copy(secretRef = ref)) }
-        } catch (e: Exception) { newRef?.let { secrets.delete(it) }; throw e }
-        if (previous?.secretRef != ref) previous?.secretRef?.let { secrets.delete(it) }
+    fun saveProfile(profile: SshProfile, password: String, remember: Boolean,
+        choice: SavedPasswordChoice? = null, previous: SshProfile? = state.value.data.profiles.find { it.id == profile.id },
+        onSaved: () -> Unit) = operation {
+        finishPasswordDeletion(store.read(), secrets, store::update)
+        val cleanupComplete = persistSshProfile(previous, profile, password, remember, choice, secrets, store::update)
+        if (!cleanupComplete) _state.update { it.copy(error = true, failure = SshFailure.STORAGE) }
         withContext(Dispatchers.Main) { onSaved() }
     }
     fun swapProfileRows(key: String, neighbor: String) = operation { store.update { it.swapProfiles(key, neighbor) } }
@@ -281,7 +285,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
     /** Explicit per-session opt-in via SAF; never on by default. Stops at session end, close or 50 MiB. */
     fun startLog(sessionId: String, uri: Uri) {
         val session = _state.value.sessions.find { it.id == sessionId } ?: return
-        if (session.consoleKind == ConsoleKind.TELNET || session.ended || logs.containsKey(sessionId)) return
+        if (session.tunnelOnly || session.consoleKind == ConsoleKind.TELNET || session.ended || logs.containsKey(sessionId)) return
         val resolver = getApplication<Application>().contentResolver
         val holder = AtomicReference<SshSessionLog?>()
         // A cancellable open: a provider that never answers is cancelled by the log's I/O timeout (review of 41).
@@ -396,18 +400,18 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
                 if (it == profile) it.copy(skipTelnetWarning = true) else it
             }) }
         }
-        openTab(profile.name, profile.host, profile.id, profile.kind, replacement) { _, _, events ->
+        openTab(profile.name, profile.host, profile.id, profile.kind, replacement, localEcho = profile.localEcho) { _, _, events ->
             ConsoleConnection(scope, open = {
                 when (profile.kind) {
                     ConsoleKind.TELNET -> openTelnet(profile.host, profile.port)
-                    ConsoleKind.SERIAL -> usb.open(requireNotNull(port), profile.serial)
+                    ConsoleKind.SERIAL -> usb.open(requireNotNull(port), profile.serial, profile.lineEnding)
                 }
             }, onText = events.onText, onConnected = events.onConnected, onEnd = events.onEnd)
         }
     }
 
     fun serialBreak(id: String) {
-        if (_state.value.sessions.none { it.id == id && it.consoleKind == ConsoleKind.SERIAL && it.connected }) return
+        if (_state.value.sessions.none { it.id == id && it.consoleKind == ConsoleKind.SERIAL && it.connected } || pasteSessions.running(id)) return
         if ((connections[id] as? ConsoleConnection)?.sendBreak() != true) _state.update { it.copy(error = true) }
     }
     fun connect(profile: SshProfile) { startConnection(profile, null) }
@@ -431,16 +435,16 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
             return // No session, buffer, attempt, transport or DNS is created.
         }
         _state.update { it.copy(keySelectionRequired = null, profileUnavailable = false) }
-        openTab(profile.name, profile.host, profile.id, null, replacement) { id, attempt, events ->
+        openTab(profile.name, profile.host, profile.id, null, replacement, tunnelOnly = profile.tunnelOnly) { id, attempt, events ->
             sessionProfiles[id] = profile
             JschConnection(profile, store, secrets, sshInteraction(profile, id, attempt), scope,
                 onText = events.onText, onConnected = events.onConnected, onEnd = events.onEnd,
                 onFailure = events.onFailure, jumps = hops, onForwards = { forwards ->
                     attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map {
                         if (it.id == id) it.copy(forwards = forwards) else it }) } }
-                }, onAlgorithmMismatch = { mismatch ->
+                }, onAlgorithmMismatch = { mismatch, hop ->
                     attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map {
-                        if (it.id == id) it.copy(algorithmMismatch = mismatch) else it }) } }
+                        if (it.id == id) it.copy(algorithmMismatch = mismatch, legacyHintProfile = hop.name.takeIf { !hop.legacyAlgorithms && mismatch.legacyCouldHelp() }) else it }) } }
                 })
         }
     }
@@ -481,6 +485,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         val onEnd: (Boolean) -> Unit, val onFailure: (SshFailure) -> Unit)
 
     private fun openTab(name: String, host: String, profileId: String, kind: ConsoleKind?, replacement: String?,
+        localEcho: Boolean = false, tunnelOnly: Boolean = false,
         create: (String, Long, TerminalEvents) -> TerminalConnection) {
         // A replacement reuses its existing tab; keep its previous output until onConnected.
         if (replacement == null) while (_state.value.sessions.size >= 4) {
@@ -488,16 +493,22 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
             closeSession(ended.id)
         }
         val id = replacement ?: UUID.randomUUID().toString()
+        // Revize 69 V2: attempts.begin makes the old transport's onEnd stale, so it would no longer stop the log or
+        // close SFTP. A reconnect ends both here: the log of the old connection closes, SFTP was bound to it.
+        if (replacement != null) { logs[id]?.stop(SshLogStop.SESSION_ENDED); closeSftpOf(id) }
+        // The rest of a paste never continues on the new connection.
+        pasteSessions.clear(id); echoes.remove(id)
         val attempt = attempts.begin(id)
         connections.remove(id)?.close()
         val terminal = buffers.getOrPut(id) { TerminalSessionBuffers() }
         val buffer = synchronized(terminal) { terminal.beginConnection() }
+        val echo = if (localEcho) TerminalLocalEcho(buffer).also { echoes[id] = it } else null
         sessionNetworks.remove(id)
         if (kind != ConsoleKind.SERIAL) connectivity.activeNetwork?.let { sessionNetworks[id] = it }
         val notificationName = sessionNotificationName(name, host)
         _state.update { state -> state.copy(sessions = if (replacement == null)
-            state.sessions + SshSessionState(id, name, buffer.snapshot(), profileId = profileId, consoleKind = kind, notificationName = notificationName)
-            else state.sessions.map { if (it.id == id) it.copy(name = name, notificationName = notificationName, connected = false, ended = false, failed = false, failure = null, networkLost = false, forwards = emptyList(), algorithmMismatch = null) else it },
+            state.sessions + SshSessionState(id, name, buffer.snapshot(), profileId = profileId, consoleKind = kind, notificationName = notificationName, tunnelOnly = tunnelOnly)
+            else state.sessions.map { if (it.id == id) it.copy(name = name, notificationName = notificationName, connected = false, ended = false, failed = false, failure = null, networkLost = false, forwards = emptyList(), algorithmMismatch = null, tunnelOnly = tunnelOnly, connectedSince = null, legacyHintProfile = null) else it },
             selectedSession = id) }
         val replyTransport = AtomicReference<TerminalConnection?>()
         val events = TerminalEvents(onText = { text ->
@@ -505,7 +516,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
             var reply = ""
             attempts.publish(id, attempt) {
                 synchronized(terminal) {
-                    reply = buffer.feed(text)
+                    reply = echo?.receive(text) ?: buffer.feed(text)
                     val snapshot = buffer.snapshot()
                     _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(terminal = snapshot) else it }) }
                 }
@@ -530,7 +541,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 synchronized(terminal) {
                     terminal.connected(buffer)
-                    _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(terminal = buffer.snapshot(), connected = true) else it }) }
+                    _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(terminal = buffer.snapshot(), connected = true, connectedSince = if (tunnelOnly) android.os.SystemClock.elapsedRealtime() else null) else it }) }
                 }
             }
         }, onFailure = { failure ->
@@ -540,6 +551,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
             if (attempts.isCurrent(id, attempt)) logs[id]?.stop(SshLogStop.SESSION_ENDED)
             attempts.publish(id, attempt) { _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(connected = false, ended = true, failed = it.failed || failed, forwards = emptyList()) else it }) } }
             if (attempts.isCurrent(id, attempt)) scope.launch { closeSftpOf(id) }
+            scope.launch { if (attempts.isCurrent(id, attempt)) pasteSessions.stop(id) }
         })
         val connection = create(id, attempt, events)
         replyTransport.set(connection)
@@ -557,7 +569,31 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         scope.launch { authReplies.answer(requestId, answers) }
     }
     fun selectSession(id: String?) { _state.update { it.copy(selectedSession = id) } }
-    fun send(id: String, text: String) { if (connections[id]?.send(text) != true) _state.update { it.copy(error = true) } }
+    /** Keyboard, key bar, snippets and the input field. Ignored while a paste runs: its lines must stay together. */
+    fun send(id: String, text: String, reportFailure: Boolean = true) {
+        if (pasteSessions.running(id)) return
+        if (connections[id]?.send(text) == true) echo(id, text)
+        else if (reportFailure) _state.update { it.copy(error = true) }
+    }
+    /** Line by line with [delayMillis] between lines, or one block when the remote side asked for bracketed paste. */
+    fun paste(id: String, paste: TerminalPaste, delayMillis: Long) {
+        val session = _state.value.sessions.find { it.id == id && it.connected && !it.ended && !it.tunnelOnly } ?: return
+        val connection = connections[id] ?: return
+        val block = session.terminal.bracketedPaste
+        pasteSessions.start(id, paste.steps(block), delayMillis, block, connection) { echo(id, it) }
+    }
+    fun stopPaste(id: String) = pasteSessions.stop(id)
+    fun dismissPaste(id: String) = pasteSessions.dismiss(id)
+    /** Display only: local echo can contain a typed password, so it never goes through onText into the session log. */
+    private fun echo(id: String, sent: String) {
+        val echo = echoes[id] ?: return
+        val terminal = buffers[id] ?: return
+        synchronized(terminal) {
+            if (!echo.echo(sent)) return
+            val snapshot = terminal.visible.snapshot()
+            _state.update { state -> state.copy(sessions = state.sessions.map { if (it.id == id) it.copy(terminal = snapshot) else it }) }
+        }
+    }
     fun resize(id: String, columns: Int, rows: Int) {
         val terminal = buffers[id] ?: return
         synchronized(terminal) {
@@ -573,6 +609,7 @@ class SshViewModel(application: Application) : AndroidViewModel(application) {
         _state.value.hostChallenge?.takeIf { it.sessionId == id }?.let { confirmHost(it.requestId, false) }
         _state.value.authChallenge?.takeIf { it.sessionId == id }?.let { answerAuthentication(it.requestId, null) }
         logs[id]?.stop(SshLogStop.USER)
+        pasteSessions.clear(id); echoes.remove(id)
         closeSftpOf(id)
         connections.remove(id)?.close(); buffers.remove(id); sessionProfiles.remove(id); sessionNetworks.remove(id)
         _state.update { state -> val list = state.sessions.filterNot { it.id == id }; state.copy(sessions = list, selectedSession = if (state.selectedSession == id) list.lastOrNull()?.id else state.selectedSession) }

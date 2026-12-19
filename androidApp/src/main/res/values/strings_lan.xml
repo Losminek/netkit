@@ -11,11 +11,11 @@
     <string name="lan_mdns">mDNS</string>
     <string name="lan_cidr">Rozsah IPv4/CIDR</string>
     <string name="lan_host">Host, IPv4 nebo IPv6</string>
-    <string name="lan_port_list">Porty: 22,80,443</string>
+    <string name="lan_port_list">Porty: 22,80,443</string>
     <string name="lan_preset">Běžné porty</string>
-    <string name="lan_banner">Pasivně přečíst banner (max. 256 B)</string>
+    <string name="lan_banner">Pasivně přečíst banner (max. 256 B)</string>
     <string name="lan_service_type">Typ služby, např. _http._tcp.</string>
-    <string name="lan_timeout">Časový limit (100–5000 ms)</string>
+    <string name="lan_timeout">Časový limit (100–5000 ms)</string>
     <string name="lan_concurrency">Souběžnost (1–64)</string>
     <string name="lan_start">Spustit</string>
     <string name="lan_stop">Zastavit</string>
@@ -23,28 +23,28 @@
     <string name="lan_confirm">Mám oprávnění, spustit</string>
     <string name="lan_confirm_title">Potvrdit rozšířený test</string>
     <string name="lan_no_wifi">Vybraná Wi-Fi s IPv4 není dostupná nebo se změnila. Obnovte síť. Mobilní data se nepoužijí.</string>
-    <string name="lan_invalid_timeout">Timeout musí být 100 až 5000 ms.</string>
+    <string name="lan_invalid_timeout">Timeout musí být 100 až 5000 ms.</string>
     <string name="lan_invalid_concurrency">Souběžnost musí být 1 až 64.</string>
     <string name="lan_invalid_cidr">Zadejte platný IPv4 rozsah s prefixem 0–32.</string>
     <string name="lan_host_limit">Rozsah obsahuje více než 4096 hostů. Zmenšete jej.</string>
-    <string name="lan_invalid_ports">Zadejte porty 1–65535 jako seznam nebo vzestupné rozsahy. Maximum je 4096 portů.</string>
+    <string name="lan_invalid_ports">Zadejte porty 1–65535 jako seznam nebo vzestupné rozsahy. Maximum je 4096 portů.</string>
     <string name="lan_invalid_host">Zadejte platný název hostu, IPv4 nebo IPv6 adresu bez mezer.</string>
     <string name="lan_invalid_service">Použijte typ služby ve tvaru _http._tcp. nebo _ssh._tcp.</string>
     <string name="lan_operation_failed">Operace selhala. Ověřte připojení, DNS, cíl a omezení systému. Ping a porty umí IPv4 i IPv6, traceroute a hledání MTU jen IPv4; DNS vypisuje A i AAAA.</string>
-    <string name="lan_mdns_unsupported">mDNS v této verzi vyžaduje Android 14+: starší API neumí současně garantovat vybranou Wi-Fi a zrušení překladu služby.</string>
-    <string name="lan_mdns_finished">mDNS hledání skončilo po 12 sekundách. Výsledky závisejí na zadaném typu služby a multicastu v LAN.</string>
+    <string name="lan_mdns_unsupported">mDNS v této verzi vyžaduje Android 14+: starší API neumí současně garantovat vybranou Wi-Fi a zrušení překladu služby.</string>
+    <string name="lan_mdns_finished">mDNS hledání skončilo po 12 sekundách. Výsledky závisejí na zadaném typu služby a multicastu v LAN.</string>
     <string name="lan_trace_limited">Systémový ping neposkytl všechny adresy hopů nebo cíl neodpovídá. Trasa je neúplná; bez raw ICMP nelze spolehlivě doplnit chybějící hopy.</string>
-    <string name="lan_ping_counts">Odesláno %1$d · přijato %2$d</string>
-    <string name="lan_ping_window">Ping: statistiky a export z posledních 600 vzorků, graf a seznam z posledních 120 (nejnovější nahoře). Ztráta platí pro celou relaci. Jitter = průměr absolutních rozdílů sousedních úspěšných odpovědí.</string>
+    <string name="lan_ping_counts">Odesláno %1$d · přijato %2$d</string>
+    <string name="lan_ping_window">Ping: statistiky a export z posledních 600 vzorků, graf a seznam z posledních 120 (nejnovější nahoře). Ztráta platí pro celou relaci. Jitter = průměr absolutních rozdílů sousedních úspěšných odpovědí.</string>
     <string name="lan_graph">Odezva v ms · červená čárkovaná čára = timeout</string>
     <string name="lan_copy_all">Kopírovat výsledky</string>
     <string name="lan_copy_ip">Kopírovat IP</string>
     <string name="lan_share">Sdílet výsledky</string>
     <string name="lan_empty">Zatím bez výsledků. Neodpovídající hosté a porty bez spojení se nevypisují.</string>
-    <string name="lan_export_failed">Export se nepodařilo uložit. Vyberte soubor znovu; úplný export může mít nejvýše 8 MiB.</string>
+    <string name="lan_export_failed">Export se nepodařilo uložit. Vyberte soubor znovu; úplný export může mít nejvýše 8 MiB.</string>
     <string name="lan_export_ipc_failed">Kopírování nebo sdílení selhalo. Uložte úplný export do souboru.</string>
     <string name="lan_export_saved">Úplný export byl uložen.</string>
-    <string name="lan_export_use_file">Výsledek je příliš velký pro bezpečné kopírování nebo sdílení přes schránku aplikací (64 Ki znaků UTF-16). Uložte úplný export do souboru.</string>
+    <string name="lan_export_use_file">Výsledek je příliš velký pro bezpečné kopírování nebo sdílení přes schránku aplikací (64 Ki znaků UTF-16). Uložte úplný export do souboru.</string>
     <string name="lan_save_export">Uložit do souboru</string>
     <string name="lan_operation_timeout">Operace překročila časový limit. Zkontrolujte Wi-Fi, DNS a cíl a spusťte ji znovu.</string>
     <string name="lan_format_text">Text</string>
@@ -53,7 +53,7 @@
     <!-- Zařízení v síti (M2): texty pro obrazovku seznamu a detailu zařízení. -->
     <string name="lan_devices_title">Zařízení v síti</string>
     <string name="lan_devices_consent_title">Je to vaše síť?</string>
-    <string name="lan_devices_consent_body">Automaticky vyhledávat zařízení v %1$s? Při otevření obrazovky (nejvýše jednou za 5 minut) aplikace pošle na adresy této podsítě ICMP ping, TCP sondy na porty 80, 443, 22 a 445, reverzní DNS a NetBIOS dotazy. Povolte to jen ve vlastní síti nebo v síti, kterou smíte spravovat.</string>
+    <string name="lan_devices_consent_body">Automaticky vyhledávat zařízení v %1$s? Při otevření obrazovky (nejvýše jednou za 5 minut) aplikace pošle na adresy této podsítě ICMP ping, TCP sondy na porty 80, 443, 22 a 445, reverzní DNS a NetBIOS dotazy. Povolte to jen ve vlastní síti nebo v síti, kterou smíte spravovat.</string>
     <string name="lan_devices_consent_allow">Ano, automaticky vyhledávat zařízení</string>
     <string name="lan_devices_consent_deny">Ne, jen ručně</string>
     <string name="lan_devices_consent_session">Název sítě (SSID) není bez oprávnění k poloze dostupný, proto souhlas platí jen do zavření aplikace. Samotná brána a podsíť síť jednoznačně neurčují.</string>
@@ -70,10 +70,10 @@
     <string name="lan_devices_method_icmp">ICMP</string>
     <string name="lan_devices_method_tcp">TCP</string>
     <string name="lan_devices_method_tcp_rst">TCP RST</string>
-    <string name="lan_devices_ping_progress">Ping %1$d / %2$d</string>
+    <string name="lan_devices_ping_progress">Ping %1$d / %2$d</string>
     <string name="lan_devices_ping_again">Měřit znovu</string>
     <string name="lan_devices_scan_ports">Skenovat porty</string>
-    <string name="lan_devices_ports_progress">Porty %1$d / %2$d · otevřeno %3$d</string>
+    <string name="lan_devices_ports_progress">Porty %1$d / %2$d · otevřeno %3$d</string>
     <string name="lan_devices_no_open_ports">Žádný z běžných portů nepřijal spojení. Timeout neznamená zavřený port.</string>
     <string name="lan_devices_error_no_wifi">Wi-Fi s IPv4 není dostupná. Zařízení se hledají jen v aktuální Wi-Fi, mobilní data se nepoužijí.</string>
     <string name="lan_devices_error_network_changed">Wi-Fi se během operace změnila nebo odpojila. Spusťte ji znovu.</string>
@@ -95,7 +95,7 @@
     <string name="lan_subnet_last">Poslední host</string>
     <string name="lan_subnet_hosts">Počet hostů</string>
     <string name="lan_subnet_range">Rozsah podsítě</string>
-    <string name="lan_range_private">Privátní (RFC 1918)</string>
+    <string name="lan_range_private">Privátní (RFC 1918)</string>
     <string name="lan_range_cgnat">CGNAT</string>
     <string name="lan_range_link_local">Link-local</string>
     <string name="lan_range_loopback">Loopback</string>
@@ -104,34 +104,34 @@
     <string name="lan_range_other">Ostatní</string>
     <string name="lan_subnet_split">Nový prefix pro rozdělení</string>
     <!-- Číslo označuje dolní mez délky prefixu. -->
-    <string name="lan_subnet_split_invalid" tools:ignore="PluralsCandidate">Zadejte prefix %1$d až 32.</string>
+    <string name="lan_subnet_split_invalid" tools:ignore="PluralsCandidate">Zadejte prefix %1$d až 32.</string>
     <plurals name="lan_subnet_remaining">
-        <item quantity="one">a %1$d další podsíť</item>
-        <item quantity="few">a %1$d další podsítě</item>
-        <item quantity="many">a %1$d další podsítě</item>
-        <item quantity="other">a %1$d dalších podsítí</item>
+        <item quantity="one">a %1$d další podsíť</item>
+        <item quantity="few">a %1$d další podsítě</item>
+        <item quantity="many">a %1$d další podsítě</item>
+        <item quantity="other">a %1$d dalších podsítí</item>
     </plurals>
     <string name="lan_copy_value">Kopírovat hodnotu</string>
     <string name="lan_dns_nxdomain">DNS (NXDOMAIN, 3) · Doména neexistuje.</string>
     <string name="lan_dns_no_record">DNS (NOERROR) · Požadovaný záznam neexistuje.</string>
-    <string name="lan_dns_rcode">DNS vrátil RCODE %1$d (%2$s).</string>
+    <string name="lan_dns_rcode">DNS vrátil RCODE %1$d (%2$s).</string>
     <string name="lan_dns_unknown">neznámý kód</string>
     <string name="lan_dns_resolver">Systémový resolver selhal bez DNS odpovědi.</string>
     <string name="lan_dns_timeout">Vypršel časový limit DNS resolveru.</string>
-    <string name="lan_trace_paused">Prvních pět hopů neodpovědělo. Pokračovat od TTL 6?</string>
+    <string name="lan_trace_paused">Prvních pět hopů neodpovědělo. Pokračovat od TTL 6?</string>
     <string name="lan_trace_continue">Pokračovat</string>
     <string name="lan_ping_advanced">Pokročilé</string>
     <string name="lan_ping_collapse">Skrýt pokročilé volby</string>
-    <string name="lan_ping_count">Počet 1–1000 (prázdné = bez limitu)</string>
-    <string name="lan_ping_seconds">Interval (0,2–10 s)</string>
-    <string name="lan_ping_payload">Payload (0–1472 B)</string>
+    <string name="lan_ping_count">Počet 1–1000 (prázdné = bez limitu)</string>
+    <string name="lan_ping_seconds">Interval (0,2–10 s)</string>
+    <string name="lan_ping_payload">Payload (0–1472 B)</string>
     <string name="lan_ping_df">DF · nefragmentovat</string>
     <string name="lan_ping_invalid">Zkontrolujte počet, interval a velikost v pokročilých volbách.</string>
     <string name="lan_ping_too_large">Příliš velké, DF</string>
     <string name="lan_mtu_sweep">Najít největší payload s DF</string>
-    <string name="lan_mtu_result">Největší potvrzený payload %1$d B · IPv4 paket %2$d B.</string>
-    <string name="lan_mtu_complete">Hledání v rozsahu 548–1472 B dokončeno.</string>
-    <string name="lan_mtu_below">Ani 548 B se s DF nevejde.</string>
+    <string name="lan_mtu_result">Největší potvrzený payload %1$d B · IPv4 paket %2$d B.</string>
+    <string name="lan_mtu_complete">Hledání v rozsahu 548–1472 B dokončeno.</string>
+    <string name="lan_mtu_below">Ani 548 B se s DF nevejde.</string>
     <string name="lan_mtu_inconclusive">Chybí echo odpověď. Přesnou hranici MTU nelze určit.</string>
     <string name="lan_subnet_class">Třída zadané adresy</string>
     <string name="lan_range_mixed">Smíšený rozsah</string>
@@ -162,8 +162,8 @@
     <string name="diag_redirect_limit">Dosažen limit pěti přesměrování.</string>
     <string name="diag_tls_error">Systém nedokončil ověřený TLS handshake.</string>
     <string name="diag_tls_valid">TLS · systémové ověření úspěšné</string>
-    <string name="diag_times">DNS %1$s · TCP %2$s · TLS %3$s · TTFB %4$s (ms)</string>
-    <string name="diag_cert">Certifikát %1$d</string>
+    <string name="diag_times">DNS %1$s · TCP %2$s · TLS %3$s · TTFB %4$s (ms)</string>
+    <string name="diag_cert">Certifikát %1$d</string>
     <string name="diag_cert_fields">Subjekt: %1$s\nVydavatel: %2$s\nPlatný od: %3$s\nPlatný do: %4$s\nSAN: %5$s\nSHA-256: %6$s</string>
     <string name="diag_network">Síť (CIDR)</string>
     <string name="diag_name">Název</string>
@@ -189,10 +189,10 @@
     <string name="diag_dns_failed">DNS nepřeložilo jméno serveru na IP adresu.</string>
     <string name="diag_connect_failed">TCP spojení se nepodařilo navázat. Cíl mohl spojení odmítnout.</string>
     <string name="diag_technical_detail">Technický detail</string>
-    <string name="diag_rdap_blocked">Služba RDAP zablokovala přístup (HTTP 403).</string>
-    <string name="diag_rdap_unknown">Pro tento objekt nebyl nalezen registr nebo registrační záznam (HTTP 404).</string>
-    <string name="diag_rdap_bootstrap_limited">rdap.org povoluje 10 dotazů za 10 sekund. Limit byl překročen (HTTP 429). Zkuste to později.</string>
-    <string name="diag_rdap_limited">Služba RDAP dočasně omezila počet dotazů (HTTP 429). Zkuste to později.</string>
-    <string name="diag_rdap_wait">Další pokus za %1$d s</string>
+    <string name="diag_rdap_blocked">Služba RDAP zablokovala přístup (HTTP 403).</string>
+    <string name="diag_rdap_unknown">Pro tento objekt nebyl nalezen registr nebo registrační záznam (HTTP 404).</string>
+    <string name="diag_rdap_bootstrap_limited">rdap.org povoluje 10 dotazů za 10 sekund. Limit byl překročen (HTTP 429). Zkuste to později.</string>
+    <string name="diag_rdap_limited">Služba RDAP dočasně omezila počet dotazů (HTTP 429). Zkuste to později.</string>
+    <string name="diag_rdap_wait">Další pokus za %1$d s</string>
     <string name="diag_rdap_busy">V nástrojích běží měření. RDAP můžete otevřít po jeho dokončení.</string>
 </resources>

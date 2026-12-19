@@ -4,7 +4,7 @@
     <!-- Připnutí do spektra -->
     <string name="wifi_pin_action">Připnout do grafu</string>
     <string name="wifi_pinned_tag">připnuto</string>
-    <string name="wifi_pin_limit">Připnout lze nejvýš %1$d AP. Nejdřív jiný odepněte.</string>
+    <string name="wifi_pin_limit">Připnout lze nejvýš %1$d AP. Nejdřív jiný odepněte.</string>
     <string name="wifi_pin_done">Připnuto do grafu</string>
     <string name="wifi_unpin_done">Odepnuto z grafu</string>
     <string name="wifi_pin_long_press">Připnout nebo odepnout v grafu</string>
@@ -15,8 +15,8 @@
     <!-- Skupiny podle SSID -->
     <string name="wifi_group_by_ssid">Seskupit podle SSID</string>
     <string name="wifi_grouped_meta">Seskupeno podle SSID · všechna pásma</string>
-    <string name="wifi_group_ap_count">%1$d AP</string>
-    <string name="wifi_group_channels">k. %1$s</string>
+    <string name="wifi_group_ap_count">%1$d AP</string>
+    <string name="wifi_group_channels">k. %1$s</string>
     <string name="wifi_group_expand">Zobrazit AP této sítě</string>
     <!-- Export skenu -->
     <string name="wifi_export_action">Exportovat sken</string>
@@ -30,8 +30,8 @@
     <!-- Záznam obchůzky (Přehled) -->
     <string name="walk_title">Záznam obchůzky</string>
     <string name="walk_intro">Projděte prostor s telefonem: každou sekundu se zapíše signál, AP (BSSID), kanál, rychlost linky a ping brány, k tomu roamingy a změny kanálu. Data zůstávají jen v paměti, dokud je neexportujete.</string>
-    <string name="walk_precision">Přesnost je 1 s, délku handoveru z toho přesně určit nedá.</string>
-    <string name="walk_limits">Nejvýš %1$s h nebo %2$s vzorků. Při odchodu z Přehledu nebo z aplikace se záznam zastaví, na pozadí neběží.</string>
+    <string name="walk_precision">Přesnost je 1 s, délku handoveru z toho přesně určit nedá.</string>
+    <string name="walk_limits">Nejvýš %1$s h nebo %2$s vzorků. Při odchodu z Přehledu nebo z aplikace se záznam zastaví, na pozadí neběží.</string>
     <string name="walk_start">Spustit záznam</string>
     <string name="walk_stop">Zastavit</string>
     <string name="walk_mark">Značka</string>
@@ -52,7 +52,7 @@
     <string name="walk_summary_channel_changes">Změny kanálu</string>
     <string name="walk_summary_min_rssi">Nejslabší signál</string>
     <string name="walk_summary_ping_loss">Ztracené pingy brány</string>
-    <string name="walk_summary_ping_loss_value">%1$d z %2$d</string>
+    <string name="walk_summary_ping_loss_value">%1$d z %2$d</string>
     <string name="walk_summary_marks">Značky</string>
     <string name="walk_stopped_user">Záznam je ukončený.</string>
     <string name="walk_stopped_paused">Záznam se zastavil při odchodu z Přehledu nebo z aplikace.</string>
@@ -65,9 +65,9 @@
     <string name="walk_export_note">CSV má jednu tabulku vzorků a událostí, souhrn je jen v JSON.</string>
     <string name="walk_value_unknown">—</string>
     <!-- Regionální rastr 2,4 GHz -->
-    <string name="wifi_region_raster">Region %1$s (%2$s): kanály 2,4 GHz %3$d–%4$d.</string>
-    <string name="wifi_region_dsss_only">Jen 802.11b: kanál %1$d.</string>
-    <string name="wifi_region_outside">Kanál %1$d v tomto regionu není povolen.</string>
+    <string name="wifi_region_raster">Region %1$s (%2$s): kanály 2,4 GHz %3$d–%4$d.</string>
+    <string name="wifi_region_dsss_only">Jen 802.11b: kanál %1$d.</string>
+    <string name="wifi_region_outside">Kanál %1$d v tomto regionu není povolen.</string>
     <string name="wifi_region_note">Informativně podle kódu země mobilní sítě. Skóre a doporučení se nemění.</string>
     <string name="wifi_region_eu">EU</string>
     <string name="wifi_region_us">USA</string>

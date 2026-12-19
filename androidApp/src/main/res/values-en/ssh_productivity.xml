@@ -26,10 +26,10 @@
     <string name="ssh_log_start">Record to file</string>
     <string name="ssh_log_stop">Stop recording</string>
     <string name="ssh_log_title">Session log</string>
-    <string name="ssh_log_warning">The file receives plain text output of this session (no colours or control sequences) from now until you stop, the session ends or 50 MiB. The log may contain sensitive data (configurations, passwords printed by the server). You choose the file in the next step.</string>
+    <string name="ssh_log_warning">The file receives plain text output of this session (no colours or control sequences) from now until you stop, the session ends or 50 MiB. The log may contain sensitive data (configurations, passwords printed by the server). You choose the file in the next step.</string>
     <string name="ssh_log_choose">Choose file</string>
     <string name="ssh_log_active">Recording to file</string>
-    <string name="ssh_log_stopped_limit">Recording stopped: 50 MiB limit reached.</string>
+    <string name="ssh_log_stopped_limit">Recording stopped: 50 MiB limit reached.</string>
     <string name="ssh_log_stopped_failed">Recording stopped: the file cannot be written.</string>
     <string name="ssh_log_stopped_overflow">Recording stopped: output was faster than the file write.</string>
     <string name="ssh_log_stopped">Log saved.</string>
@@ -43,7 +43,7 @@
     <string name="ssh_delete_profile_jump_warning">This profile is the jump host for: %1$s. They will then connect directly.</string>
 
     <string name="ssh_forwards">Port forwarding</string>
-    <string name="ssh_forward_hint">-L listens only on 127.0.0.1 of this phone and only during the session. The SSH server resolves the target host. Ports 1024–65535.</string>
+    <string name="ssh_forward_hint">-L listens only on 127.0.0.1 of this phone and only during the session. The SSH server resolves the target host. Ports 1024–65535.</string>
     <string name="ssh_forward_local_port">Local port</string>
     <string name="ssh_forward_host">Target host</string>
     <string name="ssh_forward_port">Target port</string>
@@ -58,7 +58,7 @@
     <string name="ssh_forward_copy">Copy %1$s</string>
     <string name="ssh_forward_socks">SOCKS5 %1$s</string>
     <string name="ssh_forward_invalid">Invalid rule or the port is already used.</string>
-    <string name="ssh_import_snippets">Snippets: new %1$d · changed %2$d</string>
+    <string name="ssh_import_snippets">Snippets: new %1$d · changed %2$d</string>
     <string name="ssh_snippet_duplicate">A snippet with this name already exists for the same scope. Choose another name — otherwise the profile export would fail.</string>
     <string name="ssh_import_snippets_enter">New and changed snippets are saved without “Send Enter”. Enable Enter manually in Snippets after checking the command.</string>
     <string name="ssh_import_snippet_before">before: %1$s</string>

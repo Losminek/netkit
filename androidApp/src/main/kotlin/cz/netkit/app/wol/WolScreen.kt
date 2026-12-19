@@ -112,6 +112,8 @@ import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.Panel
 import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.ScreenHeader
+import cz.netkit.app.ui.SettingsHeaderButton
+import cz.netkit.app.ui.SettingsMenuItem
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
@@ -185,7 +187,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
         Column(modifier) {
             val addLabel = stringResource(R.string.add_device)
             Box(Modifier.padding(start = Spacing.normal, end = Spacing.normal, top = Spacing.normal)) {
-                ScreenHeader(stringResource(R.string.wol_title), stringResource(R.string.wol_authorized), trailing = if (!showManage) null else ({
+                ScreenHeader(stringResource(R.string.wol_title), stringResource(R.string.wol_authorized), trailing = if (!showManage) ({ SettingsHeaderButton() }) else ({
                     NeutralButton(stringResource(R.string.wol_add_compact), onClick = viewModel::add, enabled = manageEnabled, small = true,
                         icon = NetKitIcons.Plus, modifier = Modifier.testTag("wol_add").semantics { contentDescription = addLabel })
                     Box {
@@ -205,6 +207,7 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
                             DropdownMenuItem(text = { MenuText(stringResource(R.string.wol_export_csv)) }, onClick = {
                                 menuOpen = false; viewModel.clearTransferMessage(); exportConfirm = WolExportFormat.WEBB_CSV
                             })
+                            SettingsMenuItem { menuOpen = false }
                         }
                     }
                 }))
@@ -329,6 +332,10 @@ fun WolScreen(viewModel: WolViewModel, modifier: Modifier = Modifier, highlightI
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                         Text(stringResource(R.string.wol_import_preview, incoming.size - overwritten, overwritten),
                             style = NetKitType.body, color = colors.text)
+                        val vpnCount = incoming.count { it.allowVpn }
+                        if (vpnCount > 0) {
+                            Text(stringResource(R.string.wol_import_vpn_count, vpnCount), style = NetKitType.body, color = colors.text)
+                        }
                         val duplicates = cz.netkit.shared.wol.duplicateMacCount(state.devices.filterNot { old -> incoming.any { it.id == old.id } } + incoming)
                         if (duplicates > 0) StatusBanner(pluralStringResource(R.plurals.wol_import_duplicate_mac, duplicates, duplicates), StatusKind.WARNING)
                         // CSV from Wake On Lan (Mike Webb): rejected rows and dropped SecureOn passwords are disclosed, never silent.
@@ -488,7 +495,7 @@ private fun wolState(sending: Boolean, probing: Boolean, probe: WakeProbeStatus?
         SendFailure.CANCELLED -> WolCardState(stringResource(R.string.wol_chip_cancelled), Tone.NEUTRAL, detail = R.string.send_cancelled)
         else -> WolCardState(stringResource(R.string.wol_state_failed), Tone.ERR, detail = sendFailure(outcome.reason))
     }
-    val sent = stringResource(R.string.sent)
+    val sent = stringResource(if (outcome.viaVpn) R.string.wol_sent_vpn else R.string.wol_sent_wifi)
     val (suffix, tone) = if (waiting) stringResource(R.string.wol_chip_checking) to Tone.INFO else when (probe) {
         null -> stringResource(R.string.wol_state_unverified) to Tone.ACCENT
         WakeProbeStatus.RESPONDS -> (if (probePort != null) stringResource(R.string.wol_state_responds_port, probePort)
@@ -509,6 +516,8 @@ private fun sendFailure(reason: SendFailure?) = when (reason) {
     SendFailure.NETWORK_LOST -> R.string.send_network_lost
     SendFailure.IO -> R.string.send_io
     SendFailure.CANCELLED -> R.string.send_cancelled
+    SendFailure.NO_VPN -> R.string.wol_no_vpn
+    SendFailure.NO_VPN_ROUTE -> R.string.wol_no_vpn_route
     SendFailure.NO_WIFI -> R.string.no_wifi
     SendFailure.NO_BROADCAST -> R.string.no_broadcast
     SendFailure.SECURE_ON_UNAVAILABLE -> R.string.wol_secureon_unavailable
@@ -599,7 +608,7 @@ private fun WolForm(
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(NetKitShape.nested).testTag("target_mode_${modeTag(mode)}")
                     .selectable(selected = draft.targetMode == mode, enabled = !saving,
-                        role = Role.RadioButton, onClick = { controller.updateDraft(draft.copy(targetMode = mode)) })
+                        role = Role.RadioButton, onClick = { controller.updateDraft(draft.copy(targetMode = mode, allowVpn = mode == TargetMode.CUSTOM && draft.allowVpn)) })
                     .padding(horizontal = Spacing.tiny),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
@@ -611,6 +620,15 @@ private fun WolForm(
         }
         if (draft.targetMode == TargetMode.CUSTOM) item {
             DeviceTextField(draft.customTarget, { controller.updateDraft(draft.copy(customTarget = it)) }, R.string.custom_target, "custom_target", DeviceField.CUSTOM_TARGET in errors, saving)
+        }
+        if (draft.targetMode == TargetMode.CUSTOM) item {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = draft.allowVpn, enabled = !saving,
+                role = Role.Checkbox, onValueChange = { controller.updateDraft(draft.copy(allowVpn = it)) }),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                Checkbox(checked = draft.allowVpn, onCheckedChange = null, enabled = !saving)
+                Text(stringResource(R.string.wol_allow_vpn), style = NetKitType.body, color = colors.text)
+            }
+            Text(stringResource(R.string.wol_allow_vpn_hint), style = NetKitType.label, color = colors.muted)
         }
         item { DeviceTextField(draft.port, { controller.updateDraft(draft.copy(port = it)) }, R.string.device_port, "device_port", DeviceField.PORT in errors, saving, KeyboardType.Number) }
         item { FormSection(R.string.wol_secureon_section) }

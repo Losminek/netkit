@@ -1,6 +1,7 @@
 package cz.netkit.app.backup
 
 import android.content.Context
+import cz.netkit.shared.lan.INVENTORY_BYTES
 import cz.netkit.app.ssh.readBytesBounded
 import cz.netkit.shared.settings.AppLanguage
 import java.io.File
@@ -15,7 +16,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 internal enum class ConfigFile(val filename: String) {
-    SSH("ssh.json"), WOL("wol-devices.json"), LAN("lan-tools.json"), SPEED("speedtest.json"), SETTINGS("settings.json");
+    SSH("ssh.json"), WOL("wol-devices.json"), LAN("lan-tools.json"), SPEED("speedtest.json"), SETTINGS("settings.json"),
+    INVENTORY("lan-inventory.json");
 
     fun resolve(context: Context): File = RestoreFiles(context).resolve(this)
 }
@@ -83,7 +85,9 @@ internal class RestoreFiles(private val files: File, private val privateDir: Fil
 
     fun stamp(bytes: ByteArray?) = bytes?.let(::digest) ?: "absent"
     fun contents(key: ConfigFile): ByteArray? = resolve(key).let { file ->
-        if (!file.exists()) null else file.inputStream().use { it.readBoundedConfig() }
+        if (!file.exists()) null else file.inputStream().use { stream ->
+            if (key == ConfigFile.INVENTORY) stream.readBytesBounded(INVENTORY_BYTES) else stream.readBoundedConfig()
+        }
     }
 
     private fun syncDirectory(dir: File) = FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }

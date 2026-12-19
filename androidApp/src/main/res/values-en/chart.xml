@@ -3,9 +3,9 @@
     <string name="chart_close">Close chart</string>
     <string name="chart_hint">Drag one finger over the chart to read values. Use two fingers to zoom and pan through history.</string>
     <string name="chart_now">now</string>
-    <string name="chart_minutes_ago">−%1$d min</string>
-    <string name="chart_seconds_ago">−%1$d s</string>
-    <string name="chart_window_minutes">%1$d min</string>
+    <string name="chart_minutes_ago">−%1$d min</string>
+    <string name="chart_seconds_ago">−%1$d s</string>
+    <string name="chart_window_minutes">%1$d min</string>
     <string name="chart_zoom_value">%1$s×</string>
     <string name="chart_zoom_in">Zoom in</string>
     <string name="chart_pan_older">Move back in history</string>

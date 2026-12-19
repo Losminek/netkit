@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.netkit.app.R
+import cz.netkit.app.overview.signed
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.SectionCard
 import cz.netkit.app.ui.Spacing
@@ -149,17 +151,17 @@ internal fun BandSpectrum.strongestTrace(): SpectrumTrace? = traces.maxByOrNull 
     val hiddenName = stringResource(R.string.wifi_hidden_network)
     val traceLines = drawn.mapIndexed { index, trace ->
         val line = stringResource(R.string.wifi_spectrum_trace_description, index + 1, trace.accessPoint.ssid ?: hiddenName,
-            spectrumChannelText(trace, axis), trace.peakDbm)
+            spectrumChannelText(trace, axis), signed(trace.peakDbm))
         val marked = if (trace.key in pinnedKeys) "$line · ${stringResource(R.string.wifi_pinned_tag)}" else line
         if (trace.accessPoint.isCurrent) stringResource(R.string.wifi_spectrum_trace_connected, marked) else marked
     }
     val missingLines = missingPins.map { stringResource(R.string.wifi_pin_missing, it.ssid ?: hiddenName) }
     val outOfBand = if (axis.ticks.any { it.outOfBand && it.channel == 14 }) stringResource(R.string.wifi_spectrum_channel14_out_of_band) else null
     val strongest = spectrum.strongestTrace()?.let { trace ->
-        stringResource(R.string.a11y_strongest, trace.accessPoint.ssid ?: hiddenName, trace.primaryChannel, trace.accessPoint.rssiDbm)
+        stringResource(R.string.a11y_strongest, trace.accessPoint.ssid ?: hiddenName, trace.primaryChannel, signed(trace.accessPoint.rssiDbm))
     }
     val description = (listOfNotNull(stringResource(R.string.wifi_spectrum_description, bandName, spectrum.traces.size, drawn.size,
-        SPECTRUM_FLOOR_DBM, SPECTRUM_CEILING_DBM), strongest, outOfBand) + traceLines + missingLines).joinToString("\n")
+        signed(SPECTRUM_FLOOR_DBM), signed(SPECTRUM_CEILING_DBM)), strongest, outOfBand) + traceLines + missingLines).joinToString("\n")
     SectionCard(stringResource(R.string.wifi_spectrum_chart_title),
         meta = stringResource(R.string.wifi_spectrum_chart_meta, spectrum.traces.size)) {
         SpectrumCanvas(axis, drawn, connectedIndex, palette,
@@ -229,13 +231,14 @@ internal fun BandSpectrum.strongestTrace(): SpectrumTrace? = traces.maxByOrNull 
     // docs/design.md §6: axis labels `muted` 11.
     val labelStyle = NetKitType.label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.muted)
     // Out-of-band channel (2.4 GHz channel 14): same label, muted further.
+    val peakStyle = NetKitType.label.copy(color = colors.text)
     val outOfBandLabelStyle = labelStyle.copy(color = colors.dim)
     val tickColor = Color(palette.axis)
     Canvas(modifier) {
-        val yLabels = SPECTRUM_DBM_TICKS.associateWith { measurer.measure(it.toString(), labelStyle) }
+        val yLabels = SPECTRUM_DBM_TICKS.associateWith { measurer.measure(signed(it), labelStyle) }
         val sample = measurer.measure("000", labelStyle)
         val left = (yLabels.values.maxOf { it.size.width }).toFloat() + 8.dp.toPx()
-        val top = 8.dp.toPx()
+        val top = 8.dp.toPx() + measurer.measure("M", peakStyle).size.height
         val right = size.width
         val bottom = size.height - sample.size.height - 8.dp.toPx()
         val plotWidth = (right - left).coerceAtLeast(1f)
@@ -278,6 +281,23 @@ internal fun BandSpectrum.strongestTrace(): SpectrumTrace? = traces.maxByOrNull 
                     drawWifiMarker(index, color, Offset(x(shape.centerMhz), peak), if (connected) 4.dp.toPx() else 3.dp.toPx())
                 }
             }
+        }
+
+        val labelsByKey = traces.mapNotNull { trace ->
+            val ssid = trace.accessPoint.ssid?.takeIf { it.isNotBlank() && it.none(Char::isISOControl) } ?: return@mapNotNull null
+            trace.key to measurer.measure(ssid, peakStyle, maxLines = 1, softWrap = false)
+        }.toMap()
+        val candidates = traces.mapNotNull { trace ->
+            val layout = labelsByKey[trace.key] ?: return@mapNotNull null
+            val peak = trace.shapes.firstOrNull() ?: return@mapNotNull null
+            val labelX = x(peak.centerMhz) - layout.size.width / 2f
+            val labelBottom = y(trace.peakDbm) - 5.dp.toPx()
+            PeakLabel(trace.key, trace.accessPoint.rssiDbm, Rect(labelX, labelBottom - layout.size.height,
+                labelX + layout.size.width, labelBottom))
+        }
+        visiblePeakLabels(candidates, Rect(left, 0f, right, bottom), 3.dp.toPx()).forEach { label ->
+            drawRect(colors.surface, label.bounds.topLeft, label.bounds.size)
+            drawText(labelsByKey.getValue(label.key), topLeft = label.bounds.topLeft)
         }
 
         axis.ticks.forEach { tick ->

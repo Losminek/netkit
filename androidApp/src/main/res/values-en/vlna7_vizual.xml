@@ -1,0 +1,25 @@
+<resources>
+    <string name="visual_reach">Reachability</string>
+    <string name="visual_dns">DNS and names</string>
+    <string name="visual_net">Network</string>
+    <string name="visual_web">Web and registry</string>
+    <string name="visual_calc">Calculators</string>
+    <string name="visual_ping_desc">ICMP round trip</string>
+    <string name="visual_tcp_ping_desc">TCP port latency</string>
+    <string name="visual_trace_desc">Hops along the route</string>
+    <string name="visual_dns_desc">Resolve a name</string>
+    <string name="visual_records_desc">Query a chosen server</string>
+    <string name="visual_mdns_desc">Local services</string>
+    <string name="visual_discovery_desc">Hosts in a subnet</string>
+    <string name="visual_neighbors_desc">MikroTik and Ubiquiti</string>
+    <string name="visual_ports_desc">Open TCP ports</string>
+    <string name="visual_web_desc">HTTP and certificate</string>
+    <string name="visual_rdap_desc">Address registration</string>
+    <string name="visual_subnet_desc">IP mask and range</string>
+    <string name="visual_mac_vendor_desc">Vendor by MAC</string>
+    <string name="visual_recent">Recently used</string>
+    <string name="visual_directory">All tools</string>
+    <string name="visual_running">Running</string>
+    <string name="visual_last_speed">Last test · %1$s · %2$s</string>
+    <string name="visual_history_axis">Mbit/s · peak per interval\n↓ Download (solid) · ↑ Upload (hollow)</string>
+</resources>

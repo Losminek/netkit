@@ -74,6 +74,7 @@ import kotlin.math.ceil
 data class ChartMetric(
     val key: String, val title: String, val subtitle: String, val lines: List<ChartLine>,
     val range: ClosedFloatingPointRange<Float>?, val ticks: List<Float>?, val unitLabel: String, val decimals: Int,
+    val qualityThresholds: Triple<Int, Int, Int>? = null,
 )
 
 private val ChartViewportSaver = listSaver<ChartViewport, Any>(
@@ -215,7 +216,7 @@ fun FullscreenChart(
                                 lines = metric?.lines.orEmpty(), capacity = capacity, sampleIntervalMs = sampleIntervalMs,
                                 range = metric?.range, ticks = metric?.ticks, unitLabel = metric?.unitLabel.orEmpty(),
                                 description = stringResource(R.string.chart_description, metric?.title.orEmpty()),
-                                events = events, viewport = shown, scrubFraction = scrubFraction, large = true,
+                                qualityThresholds = metric?.qualityThresholds, events = events, viewport = shown, scrubFraction = scrubFraction, large = true,
                                 modifier = Modifier.fillMaxSize().testTag("chart_plot")
                                     .pointerInput(leftInset, rightInset, metric?.key) {
                                         fun fraction(x: Float): Float = plotFraction(x, size.width.toFloat(), leftInset, rightInset)
@@ -272,7 +273,7 @@ fun FullscreenChart(
                                         }
                                         MinAvgMax(listOf(R.string.chart_min to stats?.min, R.string.chart_avg to stats?.avg,
                                             R.string.chart_max to stats?.max).map { (label, value) ->
-                                            stringResource(label) to (value?.let(numberFormat::format) ?: noValue)
+                                            stringResource(label) to (value?.let(numberFormat::chartReading) ?: noValue)
                                         })
                                     }
                                 }

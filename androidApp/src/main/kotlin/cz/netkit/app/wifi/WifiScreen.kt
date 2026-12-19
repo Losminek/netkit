@@ -72,6 +72,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import cz.netkit.app.ui.chart.seriesDescription
 import cz.netkit.app.R
+import cz.netkit.app.overview.signed
+import cz.netkit.app.ui.motion.MINUS_SIGN
 import cz.netkit.app.ui.*
 import cz.netkit.app.ui.motion.MotionToken
 import cz.netkit.app.ui.motion.rememberNetKitTween
@@ -133,6 +135,7 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
             viewModel.setScreenActive(true)
             try {
                 refreshIssue()
+                viewModel.onSpectrumOpened(issue)
                 viewModel.refreshCurrent()
                 countryCode = networkCountryIso(context)
                 while (isActive) {
@@ -196,13 +199,15 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
     // No list-wide spacing: the networks card is split into one lazy item per row, and those
     // segments must touch. Every other item gets the 16 dp gap above itself ([gap]).
     val gap = Modifier.padding(top = Spacing.normal)
-    LazyColumn(modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(Spacing.normal)) {
-        item {
-            ScreenHeader(stringResource(R.string.wifi_spectrum_title), headerSubtitle(counts.all, datasetAge, scanning)) {
-                PrimaryButton(stringResource(R.string.wifi_scan), ::onScanAction, Modifier.testTag("wifi_scan_action"),
-                    icon = NetKitIcons.Refresh, enabled = !scanning, small = true)
-            }
-        }
+    cz.netkit.app.ui.AdaptiveLists(modifier.fillMaxSize().imePadding(), PaddingValues(Spacing.normal), header = { compact ->
+        AdaptiveHeader(stringResource(R.string.wifi_spectrum_title), Spacing.tiny, compact = compact, subtitle = {
+            Text(headerSubtitle(counts.all, datasetAge, scanning), style = NetKitType.subtitle, color = NetKitTheme.colors.muted)
+        }, trailing = {
+            PrimaryButton(stringResource(R.string.wifi_scan), ::onScanAction, Modifier.testTag("wifi_scan_action"),
+                icon = NetKitIcons.Refresh, enabled = !scanning, small = true)
+            SettingsHeaderButton()
+        })
+    }, first = {
         item { WifiScanBudgetNotice(budget, Modifier.padding(top = Spacing.small)) }
         exportNotice?.let { value -> item(key = "export_notice") {
             Box(gap.testTag("wifi_export_notice")) {
@@ -237,6 +242,7 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
             SpectrumPanel(value, bandLabel(band), drawn, selection?.pinnedKeys.orEmpty(), selection?.missingPins.orEmpty(),
                 onUnpin = viewModel::unpin)
         } } }
+    }) {
         item {
             Box(gap) {
                 SegmentedTabs(listOf(stringResource(R.string.wifi_spectrum_tab_networks), stringResource(R.string.wifi_channel_health_title)),
@@ -452,7 +458,7 @@ private fun scanNotice(state: WifiAnalyzerState, age: WifiDatasetAge): Pair<Int,
     Column(modifier.widthIn(min = RSSI_COLUMN_MIN), horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(rssiDbm.toString(), Modifier.alignByBaseline(), style = NetKitType.value, color = ink, maxLines = 1, softWrap = false)
+            Text(signed(rssiDbm), Modifier.alignByBaseline(), style = NetKitType.value, color = ink, maxLines = 1, softWrap = false)
             Text(stringResource(R.string.wifi_spectrum_dbm_unit), Modifier.alignByBaseline().padding(start = 2.dp),
                 style = NetKitType.unit, color = colors.muted, maxLines = 1, softWrap = false)
         }
@@ -793,14 +799,14 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                     Text(current.ssid ?: stringResource(R.string.wifi_hidden_network), style = NetKitType.panelTitle, color = colors.text)
                     Text(listOfNotNull(stringResource(R.string.wifi_current_connection),
                         channel?.let { stringResource(R.string.wifi_spectrum_channel_short, it) },
-                        current.rssiDbm?.let { stringResource(R.string.wifi_dbm_value, it) }).joinToString(" · "),
+                        current.rssiDbm?.let { stringResource(R.string.wifi_dbm_value, signed(it)) }).joinToString(" · "),
                         style = NetKitType.label, color = colors.muted)
                 }
                 Icon(NetKitIcons.ChevronRight, null, Modifier.size(18.dp).rotate(chevron), tint = colors.dim)
             }
             if (expanded) KeyValueRows(listOf(
                 KeyValue(stringResource(R.string.wifi_bssid_label), current.bssid ?: unknown, monospace = true),
-                KeyValue(stringResource(R.string.wifi_label_signal), current.rssiDbm?.let { stringResource(R.string.wifi_dbm_value, it) } ?: unknown),
+                KeyValue(stringResource(R.string.wifi_label_signal), current.rssiDbm?.let { stringResource(R.string.wifi_dbm_value, signed(it)) } ?: unknown),
                 KeyValue(stringResource(R.string.wifi_label_frequency), current.frequencyMhz?.let { stringResource(R.string.wifi_width_mhz, it) } ?: unknown),
                 KeyValue(stringResource(R.string.wifi_label_channel), listOfNotNull(current.frequencyMhz?.let { bandLabel(bandForFrequency(it)) },
                     channel?.toString()).joinToString(" · ").ifBlank { unknown }),
@@ -908,14 +914,14 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
             else stringResource(R.string.wifi_health_no_neighbours)),
         KeyValue(stringResource(R.string.wifi_health_state), healthLabel(entry.health), healthTone(entry.health)),
         KeyValue(stringResource(R.string.wifi_health_pressure_label), entry.pressureDbm?.let {
-            stringResource(R.string.wifi_health_pressure, String.format(Locale.getDefault(), "%.1f", it))
+            stringResource(R.string.wifi_health_pressure, String.format(Locale.getDefault(), "%.1f", it).replace('-', MINUS_SIGN))
         } ?: stringResource(R.string.wifi_health_pressure_none)),
         KeyValue(stringResource(R.string.wifi_health_utilization_label), entry.maxUtilizationPercent?.let {
             stringResource(R.string.wifi_health_utilization, it)
         } ?: stringResource(R.string.wifi_health_utilization_unknown)),
     ) + aps.map { ap ->
         val name = ap.ssid ?: hiddenName
-        KeyValue(if (isOwnAccessPoint(ap, state)) "$name · $excludedTag" else name, stringResource(R.string.wifi_dbm_value, ap.rssiDbm))
+        KeyValue(if (isOwnAccessPoint(ap, state)) "$name · $excludedTag" else name, stringResource(R.string.wifi_dbm_value, signed(ap.rssiDbm)))
     })
 }
 
@@ -948,7 +954,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
                     style = NetKitType.label, color = colors.muted)
                 val labels = networks.mapIndexed { index, ap -> stringResource(R.string.wifi_graph_legend_numbered, index + 1,
                     ap.ssid ?: stringResource(R.string.wifi_hidden_network),
-                    ap.bssid.ifBlank { stringResource(R.string.wifi_unknown) }, ap.rssiDbm) }
+                    ap.bssid.ifBlank { stringResource(R.string.wifi_unknown) }, signed(ap.rssiDbm)) }
                 val accessibleDescription = description + "\n" + labels.joinToString("\n")
                 val range = when (band) {
                     WifiBand.GHZ_2_4 -> 2400.0 to 2500.0
@@ -995,14 +1001,14 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
 
 @Composable private fun RssiAxis() {
     Column(Modifier.height(128.dp).padding(end = Spacing.small), verticalArrangement = Arrangement.SpaceBetween) {
-        listOf(-30, -65, -100).forEach { Text(stringResource(R.string.wifi_dbm_value, it), style = NetKitType.label, color = NetKitTheme.colors.muted) }
+        listOf(-30, -65, -100).forEach { Text(stringResource(R.string.wifi_dbm_value, signed(it)), style = NetKitType.label, color = NetKitTheme.colors.muted) }
     }
 }
 
 @Composable private fun AxisLabels(start: String, middle: String, end: String) {
     Row(Modifier.fillMaxWidth()) {
         // Same measured label as the widest Y-axis value; no fixed pixel/font assumptions.
-        Text(stringResource(R.string.wifi_dbm_value, -100), Modifier.padding(end = Spacing.small).alpha(0f).clearAndSetSemantics { },
+        Text(stringResource(R.string.wifi_dbm_value, signed(-100)), Modifier.padding(end = Spacing.small).alpha(0f).clearAndSetSemantics { },
             style = NetKitType.label)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(start, style = NetKitType.label, color = NetKitTheme.colors.muted)

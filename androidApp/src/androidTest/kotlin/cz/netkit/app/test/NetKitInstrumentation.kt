@@ -117,7 +117,7 @@ class NetKitInstrumentation : Instrumentation() {
         hideIme()
         tapFormTag("device_cancel")
         awaitTag("draft_discard_confirm"); tapTag("draft_discard_confirm")
-        tapTag("tab_lan"); awaitTag("lan_segment_tools"); tapTag("lan_segment_tools")
+        tapTag("tab_lan"); awaitTag("lan_segment_tools"); tapTag("lan_segment_tools"); tapTag("tool_PING")
         awaitCondition("LAN editable control") { root -> findNodes(root).any { it.isEditable && it.isVisibleToUser } }
         matrixTap("f", null)
         status("PASS: single WoL IME diagnostic matrix completed")
@@ -443,7 +443,7 @@ class NetKitInstrumentation : Instrumentation() {
 
     private fun verifyFeatureTab(tabTag: String, control: Int, marker: String) {
         tapTag(tabTag)
-        if (tabTag == "tab_lan") { awaitTag("lan_segment_tools"); tapTag("lan_segment_tools") }
+        if (tabTag == "tab_lan") { awaitTag("lan_segment_tools"); tapTag("lan_segment_tools"); tapTag("tool_PING") }
         awaitText(targetContext.getString(control))
         status(marker)
     }

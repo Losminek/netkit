@@ -15,7 +15,7 @@ package cz.netkit.shared.wol
  */
 
 /** [SECURE_ON_UNAVAILABLE]: the device has a SecureOn password that cannot be used; nothing was sent (zadání 39). */
-enum class WolWidgetStatus { UNCONFIGURED, READY, SENDING, SENT, NO_WIFI, NO_BROADCAST, FAILED, DELETED, SECURE_ON_UNAVAILABLE }
+enum class WolWidgetStatus { UNCONFIGURED, READY, SENDING, SENT, NO_WIFI, NO_BROADCAST, FAILED, DELETED, SECURE_ON_UNAVAILABLE, SENT_VPN, NO_VPN, NO_VPN_ROUTE, NETWORK_LOST }
 
 data class WolWidgetState(
     val deviceId: String? = null,
@@ -62,11 +62,12 @@ fun wolDeviceKey(device: WolDevice): String {
 
 /**
  * Opaque fingerprint of a device's wake configuration: 64-bit FNV-1a over [secureOnBinding] (MAC, target
- * mode, custom target, port), 16 hex digits. Stored by the widget instead of the target itself.
+ * mode, custom target, port), with an extra suffix only for VPN opt-in to preserve existing widget bindings.
  */
 fun wolDeviceBindingKey(device: WolDevice): String {
     var hash = 0xcbf29ce484222325uL
-    for (byte in secureOnBinding(device).encodeToByteArray()) hash = (hash xor byte.toUByte().toULong()) * 0x100000001b3uL
+    val binding = secureOnBinding(device) + if (device.allowVpn) "|vpn" else ""
+    for (byte in binding.encodeToByteArray()) hash = (hash xor byte.toUByte().toULong()) * 0x100000001b3uL
     return hash.toString(16).padStart(16, '0')
 }
 
@@ -87,8 +88,11 @@ fun configuredWolWidgetState(device: WolDevice, previous: WolWidgetState = WolWi
 
 /** Status shown after a send; a caller timeout (null result) is a failure. */
 fun wolWidgetStatus(result: WolWakeResult?): WolWidgetStatus = when (result) {
-    is WolWakeResult.Sent -> WolWidgetStatus.SENT
+    is WolWakeResult.Sent -> if (result.network.handle is WolVpnHandle) WolWidgetStatus.SENT_VPN else WolWidgetStatus.SENT
     is WolWakeResult.Failed -> when (result.reason) {
+        SendFailure.NO_VPN -> WolWidgetStatus.NO_VPN
+        SendFailure.NO_VPN_ROUTE -> WolWidgetStatus.NO_VPN_ROUTE
+        SendFailure.NETWORK_LOST -> WolWidgetStatus.NETWORK_LOST
         SendFailure.NO_WIFI -> WolWidgetStatus.NO_WIFI
         SendFailure.NO_BROADCAST -> WolWidgetStatus.NO_BROADCAST
         SendFailure.SECURE_ON_UNAVAILABLE -> WolWidgetStatus.SECURE_ON_UNAVAILABLE
@@ -195,10 +199,11 @@ fun wolWidgetView(state: WolWidgetState, nowMillis: Long): WolWidgetView {
     return WolWidgetView(
         title = state.name.takeIf { state.deviceId != null },
         status = status,
-        showTime = status == WolWidgetStatus.SENT && state.atMillis != null,
+        showTime = (status == WolWidgetStatus.SENT || status == WolWidgetStatus.SENT_VPN) && state.atMillis != null,
         wakeEnabled = canStartWolWidgetWake(state, nowMillis),
         opensDevice = opensDevice,
-        error = status in setOf(WolWidgetStatus.NO_WIFI, WolWidgetStatus.NO_BROADCAST, WolWidgetStatus.FAILED, WolWidgetStatus.DELETED,
+        error = status in setOf(WolWidgetStatus.NO_VPN, WolWidgetStatus.NO_VPN_ROUTE, WolWidgetStatus.NETWORK_LOST,
+            WolWidgetStatus.NO_WIFI, WolWidgetStatus.NO_BROADCAST, WolWidgetStatus.FAILED, WolWidgetStatus.DELETED,
             WolWidgetStatus.SECURE_ON_UNAVAILABLE),
         tap = if (opensDevice) WolWidgetTap(requireNotNull(state.deviceKey), state.revision) else null,
     )

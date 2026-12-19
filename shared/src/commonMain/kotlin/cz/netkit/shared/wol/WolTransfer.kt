@@ -15,12 +15,12 @@ const val WOL_TRANSFER_LIMIT = 1_048_576
 private val transferJson = Json { encodeDefaults = true }
 enum class WolImportFailure { SIZE, UTF8, FORMAT, SCHEMA, UNKNOWN_FIELD, DUPLICATE_ID, INVALID_DEVICE }
 class WolImportException(val reason: WolImportFailure) : IllegalArgumentException(reason.name)
-private val importDeviceFields = setOf("id", "name", "mac", "targetMode", "customTarget", "port", "probeHost", "secureOnRequired",
+private val importDeviceFields = setOf("id", "name", "mac", "targetMode", "customTarget", "port", "probeHost", "secureOnRequired", "allowVpn",
     "probePort", "note", "createdAt", "updatedAt", "repeatCount", "repeatIntervalMs", "probeEnabled", "probeDelaySeconds")
 
 /** Untrusted imports never inherit the persisted-store grandfathering exception. */
 fun validateImportedDevices(devices: List<WolDevice>): Boolean = devices.all {
-    it.id.matches(Regex("[A-Za-z0-9._-]{1,64}")) && it.name.length <= 100 &&
+    (!it.allowVpn || it.targetMode == TargetMode.CUSTOM) && it.id.matches(Regex("[A-Za-z0-9._-]{1,64}")) && it.name.length <= 100 &&
         (it.note?.length ?: 0) <= 1000 && (it.customTarget?.length ?: 0) <= 253 &&
         (it.probeHost?.length ?: 0) <= 253 && it.createdAt >= 0 && it.updatedAt >= 0 &&
         validateDevice(it.toDraft()).isValid

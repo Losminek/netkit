@@ -5,6 +5,7 @@ import cz.netkit.shared.wol.SendFailure
 import cz.netkit.shared.wol.GuardedPacketSender
 import cz.netkit.shared.wol.PacketWriteGuard
 import cz.netkit.shared.wol.WifiNetworkHandle
+import cz.netkit.shared.wol.WolVpnHandle
 import cz.netkit.shared.wol.parseIpv4
 import java.io.Closeable
 import java.io.IOException
@@ -47,8 +48,15 @@ internal interface UdpSocket : Closeable {
 }
 internal interface UdpPlatform {
     fun isWifi(network: WifiNetworkHandle): Boolean
+    fun isActiveVpn(network: WolVpnHandle): Boolean = false
+    fun checkVpnRoute(network: WolVpnHandle, address: InetAddress) = Unit
     suspend fun resolve(network: WifiNetworkHandle, host: String): InetAddress
     fun openSocket(): UdpSocket
+}
+
+internal fun UdpPlatform.checkNetwork(network: WifiNetworkHandle) {
+    val valid = if (network is WolVpnHandle) isActiveVpn(network) else isWifi(network)
+    if (!valid) throw PacketSendException(SendFailure.NETWORK_LOST)
 }
 
 /** Testable orchestration; the Android adapter alone owns binder/DNS/socket API calls. */
@@ -72,25 +80,37 @@ internal class BoundPacketSender(
         try {
             val completed = withTimeoutOrNull(timeoutMillis) {
                 withContext(io) {
-                    if (!platform.isWifi(network)) throw PacketSendException(SendFailure.NETWORK_LOST)
+                    platform.checkNetwork(network)
                     val target = ipv4Literal(host) ?: try {
                         platform.resolve(network, host)
                     } catch (error: CancellationException) { throw error
-                    } catch (error: Exception) { throw PacketSendException(SendFailure.DNS, error) }
+                    } catch (error: Exception) {
+                        platform.checkNetwork(network)
+                        throw PacketSendException(SendFailure.DNS, error)
+                    }
                     val socket = prepare(network)
                     try {
                         coroutineScope {
                             // Cancellation (timeout, stop) closes the socket, which aborts a blocked write.
                             // UNDISPATCHED: registered before the write starts, so it can never miss a cancellation.
                             val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { socket.close() } }
-                            try { written = guard { socket.send(target, port, payload) } } finally { closer.cancel() }
+                            try {
+                                written = guard {
+                                    platform.checkNetwork(network)
+                                    if (network is WolVpnHandle) platform.checkVpnRoute(network, target)
+                                    socket.send(target, port, payload)
+                                }
+                            } finally { closer.cancel() }
                         }
                     } finally { socket.close() }
                 }
                 true
             }
             if (completed != true) throw PacketSendException(SendFailure.TIMEOUT)
-        } catch (error: IOException) { throw PacketSendException(SendFailure.IO, error) }
+        } catch (error: IOException) {
+            platform.checkNetwork(network)
+            throw PacketSendException(SendFailure.IO, error)
+        }
         return written
     }
 
@@ -104,7 +124,7 @@ internal class BoundPacketSender(
                 try {
                     if (!cont.isActive) return@dispatch
                     socket = platform.openSocket().also(current::set)
-                    if (!platform.isWifi(network)) throw PacketSendException(SendFailure.NETWORK_LOST)
+                    platform.checkNetwork(network)
                     socket.enableBroadcast()
                     socket.bind(network)
                     val ready = socket

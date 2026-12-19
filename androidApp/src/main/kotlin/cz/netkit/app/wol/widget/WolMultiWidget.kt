@@ -61,6 +61,7 @@ import cz.netkit.app.widget.WidgetStyles
 import cz.netkit.app.widget.WidgetSurface
 import cz.netkit.app.widget.WidgetTheme
 import cz.netkit.app.widget.WidgetType
+import cz.netkit.app.widget.widgetListMore
 import cz.netkit.app.widget.widgetPalette
 import cz.netkit.app.widget.widgetText
 import cz.netkit.app.wol.AndroidNetworkInfoProvider
@@ -263,7 +264,7 @@ private fun WolMultiContent(slots: List<WolWidgetState>, palette: WidgetPalette,
             }
             val left = size.height.value - 16 - layout.rows * 50 - (if (layout.header) 40 else 0)
             if (layout.overflow > 0 && left >= 14) {
-                Text(context.getString(R.string.widget_list_more, layout.overflow), maxLines = 1,
+                Text(widgetListMore(context, layout.overflow), maxLines = 1,
                     style = widgetText(palette.muted, WidgetType.small, FontWeight.Medium),
                     modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp).let { m -> openList?.let { m.clickable(it) } ?: m })
             }

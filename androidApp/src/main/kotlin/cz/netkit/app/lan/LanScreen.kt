@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.R
+import cz.netkit.app.ui.ScrollingHeaderColumn
 import cz.netkit.app.net.netKindLabel
 import cz.netkit.app.ui.motion.animateListItem
 import cz.netkit.app.ui.EmptyState
@@ -101,6 +102,7 @@ import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.Panel
 import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.SectionCard
+import cz.netkit.app.ui.SettingsHeaderButton
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatTile
 import cz.netkit.app.ui.StatTiles
@@ -145,10 +147,15 @@ private const val PING_VISIBLE = 120
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
+fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier, onSsh: (String) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Zadání 46 §4: a running ping (with a count or continuous) keeps the display on.
     KeepScreenOn(state.keepsScreenOn)
+    androidx.compose.runtime.DisposableEffect(viewModel) {
+        onDispose {
+            if (viewModel.state.value.tool == LanTool.NEIGHBORS && viewModel.state.value.busy) viewModel.cancelActive()
+        }
+    }
     val colors = NetKitTheme.colors
     // Register at screen scope: closing the export sheet must not dispose its SAF result callback.
     val saveText=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain"),viewModel::saveExport)
@@ -178,80 +185,90 @@ fun LanScreen(viewModel: LanViewModel, modifier: Modifier = Modifier) {
         LanExportSheet(state.results,state.exportFormat,state.error,viewModel) { launchSave(); closeExport() }
     }
 
-    val listState = rememberLazyListState()
+    androidx.activity.compose.BackHandler(state.navigation.detail) { viewModel.showDirectory() }
+    val listState = androidx.compose.runtime.key(state.navigation.detail, state.tool) { rememberLazyListState() }
     OffscreenRunSummary(state.runStatus == LanRunStatus.RUNNING, lanSummary(state).spoken(), listState, "status")
-    LazyColumn(modifier.fillMaxSize().imePadding(),state=listState,contentPadding=PaddingValues(Spacing.normal),
-        verticalArrangement=Arrangement.spacedBy(Spacing.medium)) {
-        item(key="header") {
-            LanHeader(stringResource(R.string.lan_header),wifiSubtitle(state.wifiAddress)) {
-                Box {
-                    HeaderIconButton(NetKitIcons.More,stringResource(R.string.lan_more),{ menuOpen = true })
-                    DropdownMenu(expanded=menuOpen,onDismissRequest={ menuOpen = false },containerColor=colors.surface2) {
-                        DropdownMenuItem(text={ Text(stringResource(R.string.lan_export_open),style=NetKitType.body) },enabled=hasResults,
-                            leadingIcon={ Icon(NetKitIcons.Download,null) },onClick={ menuOpen = false; exportOpen = true })
-                        DropdownMenuItem(text={ Text(stringResource(R.string.lan_refresh),style=NetKitType.body) },enabled=!state.busy,
-                            leadingIcon={ Icon(NetKitIcons.Refresh,null) },onClick={ menuOpen = false; viewModel.refreshNetwork() })
-                    }
+    ScrollingHeaderColumn(modifier.fillMaxSize().imePadding(), listState, header = { compact ->
+        LanHeader(stringResource(if (state.navigation.detail) toolLabel(state.tool) else R.string.lan_header), wifiSubtitle(state.wifiAddress),
+            compact = compact, leading = {
+                if (state.navigation.detail) HeaderIconButton(NetKitIcons.ChevronLeft,
+                    stringResource(R.string.visual_directory), viewModel::showDirectory, Modifier.testTag("tool_directory"))
+            }) {
+            Box {
+                HeaderIconButton(NetKitIcons.More,stringResource(R.string.lan_more),{ menuOpen = true })
+                DropdownMenu(expanded=menuOpen,onDismissRequest={ menuOpen = false },containerColor=colors.surface2) {
+                    DropdownMenuItem(text={ Text(stringResource(R.string.lan_export_open),style=NetKitType.body) },enabled=hasResults,
+                        leadingIcon={ Icon(NetKitIcons.Download,null) },onClick={ menuOpen = false; exportOpen = true })
+                    DropdownMenuItem(text={ Text(stringResource(R.string.lan_refresh),style=NetKitType.body) },enabled=!state.busy,
+                        leadingIcon={ Icon(NetKitIcons.Refresh,null) },onClick={ menuOpen = false; viewModel.refreshNetwork() })
                 }
             }
+            SettingsHeaderButton()
         }
-        // Legal scope remains visible on first use; it is never hidden inside the technical note.
-        item(key="safety") { SafetyLine() }
-        item(key="tools") {
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(Spacing.small)) {
-                LanTool.entries.forEach { tool -> ChoiceChip(stringResource(toolLabel(tool)),state.tool==tool) { viewModel.tool(tool) } }
+    }) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(Spacing.normal),
+            verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+            // Legal scope remains visible on first use; it is never hidden inside the technical note.
+            item(key="safety") { SafetyLine() }
+            if (!state.navigation.detail) {
+                item("directory") { ToolDirectory(state, viewModel::openTool) }
+                return@LazyColumn
             }
-        }
-        if (state.tool == LanTool.SUBNET) {
-            subnetCalculator(state.subnetInput ?: state.wifiCidr, state.maskInterpretation, viewModel::subnetInput, splitPrefix) { splitPrefix = it }
-            return@LazyColumn
-        }
-        if (state.tool == LanTool.MAC_VENDOR) {
-            macVendorTool(state, viewModel)
-            return@LazyColumn
-        }
-        if (state.tool.diagnostic) {
-            item("diagnostic") { DiagnosticPanel(state, viewModel) }
-            if (state.tool == LanTool.RECORDS && state.runStatus != LanRunStatus.IDLE) item("status") { RunStatus(state) }
-            state.error?.let { item("error") { StatusBanner(stringResource(it), StatusKind.ERROR) } }
-            state.notice?.let { item("notice") { StatusBanner(stringResource(it)) } }
-            items(state.results.size) { i ->
-                val row = state.results[i]
-                SectionCard(row.address, meta = row.method, heading = false) { Text(listOf(row.name, row.detail).filter(String::isNotEmpty).joinToString(" · ")) }
+            if (state.tool == LanTool.NEIGHBORS) {
+                neighborTool(state, viewModel, onSsh)
+                return@LazyColumn
             }
-            items(state.diagnosticLines.size) { i ->
-                val (label, value) = state.diagnosticLines[i]
-                SectionCard(label, heading = false) { Text(value, style = NetKitType.body, color = colors.text) }
+            if (state.tool == LanTool.SUBNET) {
+                subnetCalculator(state.subnetInput ?: state.wifiCidr, state.maskInterpretation, viewModel::subnetInput, splitPrefix) { splitPrefix = it }
+                return@LazyColumn
             }
-            return@LazyColumn
-        }
-        item(key="target") { TargetPanel(state,viewModel) }
-        if (state.runStatus!=LanRunStatus.IDLE || state.busy) item(key="status") { Box(animateListItem()) { RunStatus(state) } }
-        state.error?.let { resource -> item(key="error") { Box(animateListItem()) { val message = if (resource == R.string.lan_dns_rcode) {
-            val code = requireNotNull(state.dnsRcode)
-            stringResource(resource, code, cz.netkit.shared.lan.dnsRcodeName(code) ?: stringResource(R.string.lan_dns_unknown))
-        } else stringResource(resource)
-        StatusBanner(message, StatusKind.ERROR) } } }
-        state.notice?.let { resource -> item(key="notice") { Box(animateListItem()) { StatusBanner(stringResource(resource)) } } }
-        if (state.awaitingTrace) item("continue_trace") {
-            PrimaryButton(stringResource(R.string.lan_trace_continue), viewModel::continueTrace)
-        }
-        if (state.traceRouteWarning) item(key="route") { Box(animateListItem()) { StatusBanner(stringResource(R.string.lan_trace_outside_wifi),StatusKind.WARNING) } }
-        state.mtuPayload?.let { size -> item("mtu_payload") {
-            StatusBanner(stringResource(R.string.lan_mtu_result, size, size + 28))
-        } }
-        if (state.tool.pingLike && state.samples.isNotEmpty()) item(key="ping") { Box(animateListItem()) { PingSummary(state) } }
-        if (hasResults) {
-            if (state.tool==LanTool.TRACE) item(key="trace") { Box(animateListItem()) { TracePanel(state.results) } }
-            else item(key="results") { Box(animateListItem()) { ResultsPanel(state.results,state.tool,viewModel) } }
-        } else if(!state.busy && state.error==null && !state.mtuSweep) item(key="empty") {
-            Box(animateListItem()) {
-                EmptyState(stringResource(R.string.lan_empty),if(state.tool==LanTool.TRACE) NetKitIcons.Route else NetKitIcons.Devices)
+            if (state.tool == LanTool.MAC_VENDOR) {
+                macVendorTool(state, viewModel)
+                return@LazyColumn
             }
-        }
-        item(key="info") {
-            InfoNote(stringResource(R.string.lan_network_note),
-                stringResource(R.string.lan_transport)+"\n\n"+stringResource(R.string.lan_ping_window))
+            if (state.tool.diagnostic) {
+                item("diagnostic") { DiagnosticPanel(state, viewModel) }
+                if (state.tool == LanTool.RECORDS && state.runStatus != LanRunStatus.IDLE) item("status") { RunStatus(state) }
+                state.error?.let { item("error") { StatusBanner(stringResource(it), StatusKind.ERROR) } }
+                state.notice?.let { item("notice") { StatusBanner(stringResource(it)) } }
+                items(state.results.size) { i ->
+                    val row = state.results[i]
+                    SectionCard(row.address, meta = row.method, heading = false) { Text(listOf(row.name, row.detail).filter(String::isNotEmpty).joinToString(" · ")) }
+                }
+                items(state.diagnosticLines.size) { i ->
+                    val (label, value) = state.diagnosticLines[i]
+                    SectionCard(label, heading = false) { Text(value, style = NetKitType.body, color = colors.text) }
+                }
+                return@LazyColumn
+            }
+            item(key="target") { TargetPanel(state,viewModel) }
+            if (state.runStatus!=LanRunStatus.IDLE || state.busy) item(key="status") { Box(animateListItem()) { RunStatus(state) } }
+            state.error?.let { resource -> item(key="error") { Box(animateListItem()) { val message = if (resource == R.string.lan_dns_rcode) {
+                val code = requireNotNull(state.dnsRcode)
+                stringResource(resource, code, cz.netkit.shared.lan.dnsRcodeName(code) ?: stringResource(R.string.lan_dns_unknown))
+            } else stringResource(resource)
+            StatusBanner(message, StatusKind.ERROR) } } }
+            state.notice?.let { resource -> item(key="notice") { Box(animateListItem()) { StatusBanner(stringResource(resource)) } } }
+            if (state.awaitingTrace) item("continue_trace") {
+                PrimaryButton(stringResource(R.string.lan_trace_continue), viewModel::continueTrace)
+            }
+            if (state.traceRouteWarning) item(key="route") { Box(animateListItem()) { StatusBanner(stringResource(R.string.lan_trace_outside_wifi),StatusKind.WARNING) } }
+            state.mtuPayload?.let { size -> item("mtu_payload") {
+                StatusBanner(stringResource(R.string.lan_mtu_result, size, size + 28))
+            } }
+            if (state.tool.pingLike && state.samples.isNotEmpty()) item(key="ping") { Box(animateListItem()) { PingSummary(state) } }
+            if (hasResults) {
+                if (state.tool==LanTool.TRACE) item(key="trace") { Box(animateListItem()) { TracePanel(state.results) } }
+                else item(key="results") { Box(animateListItem()) { ResultsPanel(state.results,state.tool,viewModel) } }
+            } else if(!state.busy && state.error==null && !state.mtuSweep) item(key="empty") {
+                Box(animateListItem()) {
+                    EmptyState(stringResource(R.string.lan_empty),if(state.tool==LanTool.TRACE) NetKitIcons.Route else NetKitIcons.Devices)
+                }
+            }
+            item(key="info") {
+                InfoNote(stringResource(R.string.lan_network_note),
+                    stringResource(R.string.lan_transport)+"\n\n"+stringResource(R.string.lan_ping_window))
+            }
         }
     }
 }
@@ -263,6 +280,7 @@ internal val LanUiState.keepsScreenOn get() = runStatus == LanRunStatus.RUNNING 
 internal val LanTool.pingLike get() = this == LanTool.PING || this == LanTool.TCP_PING
 
 internal fun toolLabel(tool: LanTool): Int = when (tool) {
+    LanTool.NEIGHBORS -> R.string.lan73_neighbors
     LanTool.DISCOVERY -> R.string.lan_discovery
     LanTool.PING -> R.string.lan_ping
     LanTool.TCP_PING -> R.string.tools48_tcp_ping
@@ -348,7 +366,7 @@ private fun TargetPanel(state: LanUiState, viewModel: LanViewModel) {
         Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(Spacing.small)) {
             val field=Modifier.weight(1f)
             when(state.tool) {
-                LanTool.SUBNET, LanTool.MAC_VENDOR, LanTool.RECORDS, LanTool.WEB, LanTool.RDAP -> Unit
+                LanTool.NEIGHBORS, LanTool.SUBNET, LanTool.MAC_VENDOR, LanTool.RECORDS, LanTool.WEB, LanTool.RDAP -> Unit
                 LanTool.DISCOVERY -> Field(state.cidr,viewModel::cidr,R.string.lan_cidr,!state.busy,field,mono=true)
                 LanTool.MDNS -> Field(state.serviceType,viewModel::serviceType,R.string.lan_service_type,!state.busy,field,mono=true)
                 LanTool.PING,LanTool.TCP_PING,LanTool.TRACE,LanTool.PORTS,LanTool.DNS ->

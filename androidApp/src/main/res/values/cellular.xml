@@ -19,7 +19,7 @@
     <string name="cellular_quality_none">Bez signálu</string>
 
     <!-- SIM a stavy -->
-    <string name="cellular_sim">SIM %1$d</string>
+    <string name="cellular_sim">SIM %1$d</string>
     <string name="cellular_sim_unknown">SIM</string>
     <string name="cellular_data">Data</string>
     <string name="cellular_roaming">Roaming</string>
@@ -32,9 +32,9 @@
     <string name="cellular_rsrp" translatable="false">RSRP</string>
     <string name="cellular_rsrq" translatable="false">RSRQ</string>
     <string name="cellular_sinr" translatable="false">SINR</string>
-    <string name="cellular_value_dbm" translatable="false">%1$s dBm</string>
+    <string name="cellular_value_dbm" translatable="false">%1$s dBm</string>
     <string name="cellular_unit_db" translatable="false">dB</string>
-    <string name="cellular_chart_signal">Graf mobilního signálu za posledních %1$d min, aktuálně %2$s dBm, kvalita %3$s</string>
+    <string name="cellular_chart_signal">Graf mobilního signálu za posledních %1$d min, aktuálně %2$s dBm, kvalita %3$s</string>
 
     <!-- Oprávnění (READ_PHONE_STATE, docs/bezpecnost.md) -->
     <string name="cellular_permission_action">Zobrazit obě SIM</string>
@@ -51,14 +51,14 @@
     <string name="cell_detail_allow_phone">Povolit telefon</string>
     <string name="cell_detail_app_settings">Nastavení aplikace</string>
     <string name="cell_detail_loading">Načítám buňky…</string>
-    <string name="cell_detail_failed">Modem buňky nevrátil, další pokus za 5 s.</string>
+    <string name="cell_detail_failed">Modem buňky nevrátil, další pokus za 5 s.</string>
     <string name="cell_detail_empty">Systém nevrátil žádné buňky. Bez zapnuté polohy (služby určování polohy) je Android nevydá.</string>
     <string name="cell_detail_other_rat">Připojeno přes %1$s – detail je jen pro LTE a 5G.</string>
-    <string name="cell_detail_local_note">Jen v zařízení: ID buňky a TAC prozrazují přibližnou polohu, proto se neukládají, neexportují, nesdílejí ani neodesílají. Obnova nejvýš jednou za 5 s, jen při otevřeném detailu.</string>
+    <string name="cell_detail_local_note">Jen v zařízení: ID buňky a TAC prozrazují přibližnou polohu, proto se neukládají, neexportují, nesdílejí ani neodesílají. Obnova nejvýš jednou za 5 s, jen při otevřeném detailu.</string>
     <string name="cell_detail_primary">Hlavní</string>
     <string name="cell_detail_secondary">Sekundární</string>
     <string name="cell_detail_nr" translatable="false">5G NR</string>
-    <string name="cell_detail_mhz" translatable="false">%1$s MHz</string>
+    <string name="cell_detail_mhz" translatable="false">%1$s MHz</string>
     <string name="cell_detail_band_estimate">%1$s (odhad)</string>
     <string name="cell_detail_earfcn" translatable="false">EARFCN</string>
     <string name="cell_detail_nrarfcn" translatable="false">NR-ARFCN</string>
@@ -71,8 +71,8 @@
     <string name="cell_detail_ta">Timing advance</string>
     <string name="cell_detail_neighbors">Sousední buňky (%1$d)</string>
     <string name="cell_detail_no_neighbors">Modem nehlásí žádné sousední buňky.</string>
-    <string name="cell_detail_pci_value" translatable="false">PCI %1$d</string>
-    <string name="cell_detail_arfcn_value" translatable="false">ARFCN %1$d</string>
+    <string name="cell_detail_pci_value" translatable="false">PCI %1$d</string>
+    <string name="cell_detail_arfcn_value" translatable="false">ARFCN %1$d</string>
     <string name="cell_detail_nr_measurement">5G NR – měření signálu (buňka neurčena)</string>
     <string name="cellular_not_reported">neuvedeno</string>
 </resources>

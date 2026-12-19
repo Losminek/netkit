@@ -1,0 +1,18 @@
+<resources>
+    <string name="wol_allow_vpn">Allow VPN</string>
+    <string name="wol_allow_vpn_hint">Targets in the Wi-Fi subnet use Wi-Fi. Other targets require a VPN. Automatic broadcasts do not cross the tunnel. The remote router must allow directed broadcasts. To send directly to the IP of a powered-off device, the router needs a static ARP entry.</string>
+    <string name="wol_no_vpn">VPN is not connected</string>
+    <string name="wol_no_vpn_route">VPN has no route to the target</string>
+    <string name="wol_sent_vpn">sent via VPN</string>
+    <string name="wol_sent_wifi">sent via Wi-Fi</string>
+    <string name="wol_widget_sent_vpn_at">Sent via VPN %1$s</string>
+    <string name="wol_import_vpn_count">Imported devices that allow VPN: %1$d</string>
+    <string name="wol_widget_sent_at">Sent via Wi-Fi %1$s</string>
+    <string name="send_network_lost">The selected network disconnected.</string>
+    <string name="wol_network_note">Packet route</string>
+    <string name="wol_vpn_notice">By default, the packet and DNS use Wi-Fi outside the VPN. For a custom target with Allow VPN enabled, the active VPN resolves the name, or Wi-Fi if no VPN is connected. The wake check uses the same network as the packet. Sending does not confirm a wake-up, and no response does not prove that the device is off.</string>
+    <string name="wol_export_csv_note">Wake On Lan CSV omits notes, repeat count, check duration and the Allow VPN setting. A “Group: …” note supplies the group name. Other devices use the NetKit group.</string>
+    <string name="probe_hint">The check polls for a reply on the network used to send the packet. Enter a port for TCP or leave it empty for ICMP. A reply confirms reachability. The system may still be starting.</string>
+    <string name="send_dns">The selected network could not resolve the target name.</string>
+    <string name="send_failed">Sending failed. Check the connection and the packet target.</string>
+</resources>

@@ -193,7 +193,7 @@ internal suspend fun landscapeMloEvidence(test: Instrumentation, app: M1TestAppl
                     }
                 }
             }
-            check(tag("mlo_link_0").text.toString().let { it.contains("80 MHz") && it.contains("-55") && it.contains(activity.getString(R.string.wifi_mlo_active)) })
+            check(tag("mlo_link_0").text.toString().let { it.contains(activity.getString(R.string.wifi_width_mhz, 80)) && it.contains("-55") && it.contains(activity.getString(R.string.wifi_mlo_active)) })
             check(tag("mlo_link_1").text.toString().let { it.contains("—") && it.contains("-63") && it.contains(activity.getString(R.string.wifi_mlo_idle)) })
             ui.await { it.text?.contains(mld) == true }
             save("mlo-synthetic")

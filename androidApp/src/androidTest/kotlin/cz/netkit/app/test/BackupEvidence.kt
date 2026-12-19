@@ -51,7 +51,16 @@ internal suspend fun backupEvidence(test: Instrumentation, app: M1TestApplicatio
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             current = activity
             check(activity.resources.configuration.locales[0].language == language)
-            ui.clickTag("overview_menu"); ui.clickTag("overview_menu_settings"); ui.clickTag("settings_backup")
+            ui.clickTag("overview_menu"); ui.clickTag("overview_menu_settings")
+            // Zadání 74: the backup is a row of its own section below the histories.
+            ui.await { it.viewIdResourceName == "settings_screen" }
+            repeat(10) {
+                if (ui.all().none { it.viewIdResourceName == "settings_backup" && it.isVisibleToUser }) {
+                    ui.all().firstOrNull { it.isScrollable }?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    kotlinx.coroutines.delay(300)
+                }
+            }
+            ui.clickTag("settings_backup")
             ui.await { it.viewIdResourceName == "backup_password" }
             screenshot("backup-export-$language.png")
             ui.clickText(activity.getString(R.string.backup_encrypt))
@@ -152,6 +161,8 @@ private suspend fun rotatedPicker(test: Instrumentation, app: M1TestApplication,
     app.registerActivityLifecycleCallbacks(tracker)
     try {
         ui.clickTag("backup_export")
+        // Window-size changes are handled in place. Also exercise actual recreation during preparation.
+        test.runOnMainSync { activity.recreate() }
         check(shell("wm user-rotation lock 1").isEmpty())
         withTimeout(30_000) { while (!pickerShown()) delay(200) }
         // The composition that started PBKDF2 is gone; the picker came from its successor.
@@ -165,6 +176,6 @@ private suspend fun rotatedPicker(test: Instrumentation, app: M1TestApplication,
     } finally {
         try { shell("wm user-rotation $rotation") } finally { app.unregisterActivityLifecycleCallbacks(tracker) }
     }
-    delay(1000) // The restored rotation recreates the activity once more.
+    delay(1000) // Allow the restored window dimensions to settle.
     return checkNotNull(resumed.get())
 }

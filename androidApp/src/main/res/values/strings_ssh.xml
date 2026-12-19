@@ -42,7 +42,7 @@
     <string name="ssh_add_key_first">Nejdříve vytvořte nebo importujte klíč v sekci Klíče.</string>
     <string name="ssh_startup_command">Startovací příkaz (volitelný, jeden řádek)</string>
     <string name="ssh_keepalive">Keepalive v sekundách (0–300; 0 vypnuto)</string>
-    <string name="ssh_profile_validation">Vyplňte název, host a uživatele. Port 1–65535; bez řídicích znaků. Startovací příkaz se po potvrzení připojení provede automaticky.</string>
+    <string name="ssh_profile_validation">Vyplňte název, host a uživatele. Port 1–65535; bez řídicích znaků. Startovací příkaz se po potvrzení připojení provede automaticky.</string>
     <string name="ssh_save">Uložit</string>
     <string name="ssh_back">Zpět</string>
     <string name="ssh_discard">Zahodit rozepsané změny?</string>
@@ -52,14 +52,14 @@
     <string name="ssh_protection_unknown">Úroveň ochrany Keystore nelze zjistit.</string>
     <string name="ssh_key_name">Název klíče</string>
     <string name="ssh_ed25519">Ed25519</string>
-    <string name="ssh_rsa">RSA 3072</string>
+    <string name="ssh_rsa">RSA 3072</string>
     <string name="ssh_ecdsa">ECDSA P-256</string>
     <string name="ssh_generate">Vygenerovat klíč</string>
     <string name="ssh_choose_key">Vybrat OpenSSH / PEM soubor</string>
     <string name="ssh_file_selected">Soubor vybrán</string>
     <string name="ssh_passphrase">Passphrase importovaného klíče</string>
     <string name="ssh_import">Importovat klíč</string>
-    <string name="ssh_key_policy">Podporovány Ed25519, ECDSA a RSA od 3072 bitů. Privátní klíče se ukládají pouze šifrovaně; passphrase se neukládá. Používaný klíč nelze smazat, dokud jej neodeberete z profilů.</string>
+    <string name="ssh_key_policy">Podporovány Ed25519, ECDSA a import RSA od 2048 bitů (generování 3072 bitů). Privátní klíče se ukládají pouze šifrovaně; passphrase se neukládá. Používaný klíč nelze smazat, dokud jej neodeberete z profilů.</string>
     <string name="ssh_copy_public">Kopírovat veřejný klíč</string>
     <string name="ssh_delete_key">Smazat privátní klíč %1$s? Tuto akci nelze vrátit.</string>
     <string name="ssh_clipboard">NetKit SSH</string>
@@ -100,7 +100,6 @@
     <string name="ssh_ctrl_c">Ctrl-C</string>
     <string name="ssh_input_hint">Poslat text neodesílá Enter. Ctrl/Alt použijte s jedním znakem; Enter a další klávesy mají vlastní tlačítko.</string>
     <string name="ssh_paste_confirm">Zkontrolujte vložený text</string>
-    <string name="ssh_paste_warning">Řídicí znaky a nové řádky budou nahrazeny mezerami. Text se vloží do vstupu; příkaz odešlete sami samostatným Enter.</string>
     <string name="ssh_insert">Vložit do vstupu</string>
     <string name="ssh_auth_identity">Přihlašujete se k: %1$s</string>
     <string name="ssh_server_prompts">Následující text výzev poskytuje tento server:</string>

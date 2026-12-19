@@ -1,0 +1,18 @@
+<resources>
+    <string name="wol_allow_vpn">Povolit VPN</string>
+    <string name="wol_allow_vpn_hint">Cíl v podsíti Wi-Fi použije Wi-Fi. Ostatní cíle vyžadují VPN. Automatický broadcast tunelem neprojde. Směrovaný broadcast musí povolit vzdálený router. Pro přímé odeslání na IP vypnutého stroje potřebuje router statický záznam ARP.</string>
+    <string name="wol_no_vpn">VPN není připojená</string>
+    <string name="wol_no_vpn_route">VPN nemá trasu k cíli</string>
+    <string name="wol_sent_vpn">odesláno přes VPN</string>
+    <string name="wol_sent_wifi">odesláno přes Wi-Fi</string>
+    <string name="wol_widget_sent_vpn_at">Odesláno přes VPN %1$s</string>
+    <string name="wol_import_vpn_count">Zařízení s povolenou VPN: %1$d</string>
+    <string name="wol_widget_sent_at">Odesláno přes Wi-Fi %1$s</string>
+    <string name="send_network_lost">Vybraná síť se odpojila.</string>
+    <string name="wol_network_note">Kudy jde paket</string>
+    <string name="wol_vpn_notice">Výchozí cesta pro paket i DNS je Wi-Fi mimo VPN. U vlastního cíle s povolenou VPN překládá jméno aktivní VPN, jinak Wi-Fi. Kontrola probuzení používá stejnou síť jako paket. Odeslání neprokazuje probuzení a chybějící odpověď neprokazuje vypnutí zařízení.</string>
+    <string name="wol_export_csv_note">CSV pro Wake On Lan nepřenáší poznámky, počet opakování, dobu kontroly ani volbu Povolit VPN. Skupina se převezme z poznámky „Skupina: …“, jinak se použije NetKit.</string>
+    <string name="probe_hint">Kontrola hledá odpověď přes síť použitou k odeslání paketu. Vyplněný port zvolí TCP, prázdný port ICMP. Odpověď potvrzuje dosažitelnost. Start systému může ještě probíhat.</string>
+    <string name="send_dns">Jméno cíle se na vybrané síti nepodařilo přeložit.</string>
+    <string name="send_failed">Odeslání selhalo. Zkontrolujte připojení a cíl paketu.</string>
+</resources>

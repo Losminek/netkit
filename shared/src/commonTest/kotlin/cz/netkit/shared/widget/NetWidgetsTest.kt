@@ -211,6 +211,122 @@ class NetWidgetsTest {
         assertEquals(CellWidgetState.FRESH, large.state)
     }
 
+    @Test fun freshnessFollowsTheShownSims() {
+        // Revize 69 V4: an outdated data SIM next to a fresh second SIM.
+        val both = cellWidgetData(state(sim(1, true, CellRat.LTE, lte(-85)), sim(0, false, CellRat.LTE, lte(-112))),
+            now, elapsed, CellWidgetSource.FOREGROUND, false)
+        val d = both.copy(sims = both.sims.map { if (it.dataSim) it.copy(atMs = now - CELL_WIDGET_STALE_AFTER_MS - 10_000) else it })
+        val small = cellWidgetView(d, now, WidgetSizeClass.SMALL)
+        assertEquals(listOf(1), small.sims.map { it.slot })
+        assertEquals(CellWidgetState.STALE, small.state, "2×1 shows only the outdated data SIM")
+        val large = cellWidgetView(d, now, WidgetSizeClass.LARGE)
+        assertEquals(CellWidgetState.FRESH, large.state)
+        assertEquals(listOf(CellQuality.NONE, CellQuality.POOR), large.sims.map { it.quality }, "no quality for the outdated SIM")
+        assertEquals(WidgetTone.NEUTRAL, large.sims.first().tone)
+        // All shown SIMs outdated: STALE keeps their quality, as before.
+        val old = both.copy(sims = both.sims.map { it.copy(atMs = now - CELL_WIDGET_STALE_AFTER_MS - 10_000) })
+        assertEquals(CellWidgetState.STALE, cellWidgetView(old, now, WidgetSizeClass.LARGE).state)
+        assertEquals(CellQuality.GOOD, cellWidgetView(old, now, WidgetSizeClass.LARGE).sims.first().quality)
+    }
+
+    // --- Zadání 74 (69 P4): a registered SIM without a signal value stays visible ---
+
+    private fun snapshot(vararg sims: CellularSim, airplane: Boolean = false) =
+        cellWidgetData(state(*sims, airplane = airplane), now, elapsed, CellWidgetSource.FOREGROUND, false)
+
+    private fun assertUnavailable(sim: CellWidgetSimView, standard: String, operator: String) {
+        assertEquals(listOf<Any?>(standard, operator, null, null, null, null),
+            listOf(sim.standard, sim.operator, sim.dbm, sim.rsrqDb, sim.sinrDb, sim.metric))
+        assertEquals(CellQuality.NONE, sim.quality)
+        assertEquals(WidgetTone.NEUTRAL, sim.tone)
+    }
+
+    @Test fun oneRegisteredSimWithoutValueIsShownAsUnavailable() {
+        // An RSRQ without RSRP must not give the row a quality or metrics either.
+        for (signal in listOf(null, CellSignal(null, -11, 12, null, null, CellRat.LTE))) {
+            val d = snapshot(sim(0, true, CellRat.LTE, signal, ageMs = 3_600_000))
+            for (size in WidgetSizeClass.entries) {
+                val view = cellWidgetView(d, now, size)
+                assertEquals(CellWidgetState.FRESH, view.state, "$size")
+                assertUnavailable(view.sims.single(), "4G", "Operator 0")
+                assertEquals(now, view.sims.single().atMs, "known as of the read, not since the registration")
+                assertEquals(0, view.moreSims)
+            }
+        }
+    }
+
+    @Test fun twoRegisteredSimsWithoutValues() {
+        val d = snapshot(sim(0, false, CellRat.LTE, null), sim(1, true, CellRat.NR_NSA, null))
+        val small = cellWidgetView(d, now, WidgetSizeClass.SMALL)
+        assertUnavailable(small.sims.single(), "5G NSA", "Operator 1")
+        assertEquals(1, small.moreSims)
+        val large = cellWidgetView(d, now, WidgetSizeClass.LARGE)
+        assertEquals(listOf(1, 0), large.sims.map { it.slot }, "data SIM first")
+        assertEquals(CellWidgetState.FRESH, large.state)
+        assertEquals(0, large.moreSims)
+    }
+
+    @Test fun dataSimWithoutValueKeepsItsPlaceBeforeAMeasuredSim() {
+        val d = snapshot(sim(0, false, CellRat.LTE, lte(-80)), sim(1, true, CellRat.NR_SA, null))
+        val small = cellWidgetView(d, now, WidgetSizeClass.SMALL)
+        assertUnavailable(small.sims.single(), "5G SA", "Operator 1")
+        assertEquals(CellWidgetState.FRESH, small.state)
+        assertEquals(1, small.moreSims, "the measured SIM did not fit")
+        val large = cellWidgetView(d, now, WidgetSizeClass.LARGE)
+        assertEquals(listOf<Int?>(null, -80), large.sims.map { it.dbm })
+        assertEquals(listOf(WidgetTone.NEUTRAL, WidgetTone.GOOD), large.sims.map { it.tone })
+        assertEquals(0, large.moreSims)
+    }
+
+    @Test fun onlyUnregisteredSimsAreNotInTheNetwork() {
+        // The operator name comes from the SIM itself, so it does not prove a registration.
+        val none = snapshot(sim(0, true, CellRat.UNKNOWN, null), sim(1, false, CellRat.UNKNOWN, null))
+        for (size in listOf(WidgetSizeClass.SMALL, WidgetSizeClass.LARGE)) {
+            val view = cellWidgetView(none, now, size)
+            assertEquals(CellWidgetState.NO_SIGNAL, view.state)
+            assertEquals(emptyList(), view.sims)
+            assertEquals(0, view.moreSims)
+        }
+        // One registered SIM is enough; the other is neither shown nor counted.
+        val one = cellWidgetView(snapshot(sim(0, true, CellRat.UNKNOWN, null), sim(1, false, CellRat.LTE, null)), now, WidgetSizeClass.SMALL)
+        assertEquals(CellWidgetState.FRESH, one.state)
+        assertEquals(listOf(1), one.sims.map { it.slot })
+        assertEquals(0, one.moreSims)
+    }
+
+    @Test fun airplaneHidesSimsWithAndWithoutValues() {
+        val d = snapshot(sim(0, true, CellRat.LTE, null), sim(1, false, CellRat.LTE, lte(-80)), airplane = true)
+        for (size in listOf(WidgetSizeClass.SMALL, WidgetSizeClass.LARGE)) {
+            val view = cellWidgetView(d, now, size)
+            assertEquals(CellWidgetState.AIRPLANE, view.state)
+            assertEquals(emptyList(), view.sims)
+            assertEquals(0, view.moreSims)
+        }
+    }
+
+    @Test fun smallTapRefreshesUnlessItShowsAValue() {
+        val value = snapshot(sim(0, true, CellRat.LTE, lte(-80)))
+        // The data SIM has no value; the measured second SIM is not in the 2×1, so it does not decide there.
+        val noValue = snapshot(sim(0, false, CellRat.LTE, lte(-80)), sim(1, true, CellRat.LTE, null))
+        fun refreshes(data: CellWidgetData?, size: WidgetSizeClass, at: Long = now) = cellWidgetTapRefreshes(cellWidgetView(data, at, size))
+        assertFalse(refreshes(value, WidgetSizeClass.SMALL))
+        assertTrue(refreshes(noValue, WidgetSizeClass.SMALL))
+        assertTrue(refreshes(value, WidgetSizeClass.SMALL, now + CELL_WIDGET_STALE_AFTER_MS + 10_000), "stale")
+        assertTrue(refreshes(null, WidgetSizeClass.SMALL), "no data")
+        assertTrue(refreshes(snapshot(sim(0, true, CellRat.UNKNOWN, null)), WidgetSizeClass.SMALL), "not in the network")
+        // Larger sizes have their own refresh icon; the body opens Přehled.
+        for (size in WidgetSizeClass.entries - WidgetSizeClass.SMALL) for (data in listOf(value, noValue, null))
+            assertFalse(refreshes(data, size), "$size")
+    }
+
+    @Test fun oldReadWithoutValueIsStaleNotFresh() {
+        val d = snapshot(sim(0, true, CellRat.LTE, null))
+        assertEquals(CellWidgetState.STALE, cellWidgetView(d, now + CELL_WIDGET_STALE_AFTER_MS + 10_000, WidgetSizeClass.SMALL).state)
+        // A file of 2.1.1 (no new field) gets the same view after the update.
+        val old = CellWidgetCodec.decode("""{"schema":1,"atMs":$now,"source":"FOREGROUND","sims":[{"slot":0,"dataSim":true,"operator":"Operator","rat":"LTE","atMs":$now}]}""")!!
+        assertUnavailable(cellWidgetView(old, now, WidgetSizeClass.SMALL).sims.single(), "4G", "Operator")
+    }
+
     @Test fun emptyStates() {
         assertEquals(CellWidgetState.NO_DATA, cellWidgetView(null, now, WidgetSizeClass.LARGE).state)
         assertEquals(CellWidgetState.AIRPLANE,

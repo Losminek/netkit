@@ -178,6 +178,10 @@ class AndroidSecretStore(private val context: Context, namespace: String = "ssh"
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { throw SecretUnavailableException() }
     } }
-    override suspend fun delete(id: String) = withContext(Dispatchers.IO) { mutex.withLock { android.util.AtomicFile(file(id)).delete() } }
+    override suspend fun delete(id: String) = withContext(Dispatchers.IO) { mutex.withLock {
+        val target = file(id)
+        android.util.AtomicFile(target).delete()
+        if (target.exists()) throw java.io.IOException("Secret deletion failed")
+    } }
     private companion object { val processMutex = Mutex() }
 }

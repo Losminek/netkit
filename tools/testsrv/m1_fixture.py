@@ -477,6 +477,7 @@ class FixtureAuth(paramiko.ServerInterface):
 
     def check_channel_request(self, kind: str, chanid: int) -> int:
         if kind == "session":
+            print("SSH_SESSION_CHANNEL", flush=True)
             return OPEN_SUCCEEDED
         return OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
 

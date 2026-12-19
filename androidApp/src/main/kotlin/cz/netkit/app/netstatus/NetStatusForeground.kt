@@ -41,9 +41,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * options that are on. Nothing here runs in the background, periodically or without a tap.
  */
 
-/** Longest public IP lookup after a tap (two traces + Cymru DNS run in parallel with 5 s steps). */
-internal const val NET_STATUS_IP_LOOKUP_MS = 12_000L
-
 internal object NetStatusForeground {
     private fun fineLocation(context: Context) =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -77,9 +74,8 @@ internal object NetStatusForeground {
             else -> NetKind.OTHER
         }
         val info = try {
-            withTimeoutOrNull(NET_STATUS_IP_LOOKUP_MS) {
-                PublicIpRepository(context).fetch(network, publicIpNetworkKey(kind, null, null, network.networkHandle))
-            }
+            // Limited inside to PUBLIC_IP_LOOKUP_MS; a second limit here would discard an IP without its provider.
+            PublicIpRepository(context).fetch(network, publicIpNetworkKey(kind, null, null, network.networkHandle))
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return@withContext null
         info to kind
     }

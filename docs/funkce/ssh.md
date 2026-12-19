@@ -32,14 +32,14 @@ i UX; implementuje se poslední.
 
 - Hesla a privátní klíče **jen** přes `SecretStore` ([architektura.md](../architektura.md) §6),
   nikdy v databázi/JSON, logu ani v `savedInstanceState`.
-- Politika algoritmů: zakázat DSA a `ssh-rsa` se SHA-1, slabé šifry (CBC, RC4, 3DES) a KEX
-  (`diffie-hellman-group1`); preferovat curve25519 a AES-GCM před chacha20-poly1305.
-  Přesný seznam závisí na zvolené knihovně a zapíše se do `bezpecnost.md`.
+- Výchozí profil používá uzavřenou nabídku. Volba pro starší zařízení je lokální pro každý
+  hop a vyžaduje výslovné zapnutí. Přesná nabídka a rizika jsou v [bezpečnostní politice](../bezpecnost.md#5-politika-ssh-algoritmů).
 - Žádné automatické přijetí neznámého ani změněného host key.
 - Nelogovat vstup uživatele ani obsah terminálu; ladicí logy jen bez tajemství a vypnuté
   v release.
 - Schránka: při kopírování z terminálu nepřidávat automatiku; vkládání neprovádí příkaz
-  automaticky bez Enter (ochrana před paste-jackingem — vícerádkové vložení potvrdit).
+  bez potvrzení (ochrana před paste-jackingem). Víceřádkový text ukáže dialog s počtem řádků a
+  náhledem; teprve volba „Po řádcích“ pošle řádky s Enter (§17).
 - `FLAG_SECURE` v SSH je přepínatelný; podle D-3 výchozí release zapnuto, debug vypnuto.
   Na API 33+ se při stejné volbě vypne i náhled v přehledu aplikací.
 - Volitelný zámek SSH vyžaduje ověření uživatele při přístupu k chráněným funkcím (zadání 50, viz níže).
@@ -78,12 +78,12 @@ ani na správcově telefonu.
 | Oblast | Implementace | Zbývající rozdíl / ověření |
 |---|---|---|
 | Profily | DataStore + JSON, CRUD, host/port/uživatel, heslo/klíč/keyboard-interactive, keepalive, jednorádkový startovací příkaz; export profilů bez tajemství i bez secret/key referencí | Import/export celého úložiště klíčů není součástí; výchozí příkaz se vykoná po explicitním potvrzení připojení |
-| Klíče | Generování Ed25519, ECDSA P-256 a RSA 3072; import OpenSSH/PEM s passphrase; veřejný klíč lze zobrazit/kopírovat | Import RSA je konzervativně omezen také na nejméně 3072 bitů; privátní export není v UI |
+| Klíče | Generování Ed25519, ECDSA P-256 a RSA 3072; import OpenSSH/PEM s passphrase; veřejný klíč lze zobrazit/kopírovat | Import RSA od 2048 bitů, do 3071 bitů včetně štítek „slabší“; privátní export není v UI |
 | Host key | SHA256 fingerprint, explicitní TOFU, atomické vložení nového klíče, přesné připnutí veřejného klíče pro `[host]:port` | Změněný klíč nelze přijmout v připojovacím dialogu. Po nezávislém ověření lze starý záznam explicitně zapomenout; tím se zavřou relace |
 | Autentizace | JSch password, publickey, keyboard-interactive; dialog identifikuje lokální profil a `uživatel@endpoint` odděleně od textu serveru | Interoperabilita vendorů a skutečného MFA zůstává fyzickému testu |
 | Terminál | Vlastní parser podmnožiny xterm (zadání 43, oddíl „Terminál xterm-256color“ níže): `xterm-256color`, SGR 16/256/truecolor a atributy, alternativní obrazovka, scroll region, DECOM, vkládání/mazání znaků a řádků, široké a kombinující znaky, DEC čárová grafika, titulek OSC 0/2 (jen zobrazení), bracketed paste; PTY resize s debounce, nastavení písma, max. 5000 řádků a 8 MiB kompaktní historie | **Není úplný xterm:** myš, sixel/obrázky, OSC 52, dotazy na barvy/titulek, VT52, levý/pravý okraj (DECLRMM), dvojitá šířka/výška řádku a 8bitové C1 nejsou implementované; ZWJ emoji sekvence se kreslí po složkách. Skutečné `vim`/`htop`/`mc`/`tmux` ověřuje fyzický checklist |
 | Vstup | Přímý `InputConnection` bez lokálního echa; Enter, Backspace, Tab, Ctrl/Alt, DECCKM šipky, Home/End, PgUp/PgDn, Insert/Delete, F1–F12, Shift-Tab a Ctrl+šipky. Maskované pole „Text pro terminál“ zůstává jako rozbalitelná záloha | Nová přímá IME cesta musí projít instrumentací s reálným fokusem a viditelnou klávesnicí; interaktivní aplikace ověří správce |
-| Schránka | Výběr/kopírování a explicitní kopie výpisu; vložení nejprve do vstupního pole, potvrzení a nahrazení řídicích znaků/nových řádků mezerami | Vícerádkový skript nelze jedním vložením automaticky spustit; uživatel musí jednotlivé příkazy odeslat vědomě |
+| Schránka | Výběr/kopírování a explicitní kopie výpisu; vložení vždy přes potvrzovací dialog (od zadání 72, §17): po řádcích s Enter, nebo jako jeden řádek do vstupního pole | Řídicí znaky se nahrazují mezerou. „Po řádcích“ příkazy opravdu spustí, dialog to řekne předem |
 | Relace | Nejvýše čtyři aktivní relace, zavření jednotlivě/všech, reconnect; standardní Android route včetně VPN; `NetworkCallback` upozorní na možnou ztrátu spojení | Pozadí max. 5 minut bez oznámení; s oznámeními služba na popředí `specialUse` (zadání 42, §11); stav „nejspíš ztraceno“ je varování podle změny sítě, nikoli důkaz TCP disconnect |
 | Soukromí obrazovky | `FLAG_SECURE` + recents API33, no-learning/no-suggestions, bez ukládání vstupu do saved state | IME příznaky jsou žádost vůči klávesnici. Biometrika zůstává M2 |
 
@@ -151,7 +151,7 @@ Přímý vstup je vlastní `DirectTerminalInput` (`TextView` + `BaseInputConnect
 Dotyk výslovně žádá fokus a soft keyboard; `commitText` posílá text ihned, Enter
 samostatný řídicí bajt. Kompozice je dočasná do potvrzení, není ukládána do zařízení;
 IME nedostává okolní text terminálu. Víceřádkové/řídicí vložení se potvrzuje a
-sanitizuje do záložního pole, nikdy samo nespustí příkaz. Klávesová lišta podporuje
+sanitizuje; bez potvrzení nespustí příkaz (volby popisuje §17). Klávesová lišta podporuje
 stejné mapování jako hardware klávesnice. DECCKM `?1h/l` mění šipky i Home/End.
 
 Veškeré aplikační textové a resize zápisy sdílejí `TerminalWritePump`, FIFO s 32
@@ -226,7 +226,7 @@ aliasy z `~/.ssh/config` na importní soubor `netkit-ssh-profiles` v1 (formát j
 popsaný v interní pracovní záznam) a volitelně rozdá veřejný klíč telefonu.
 Spouští se na vlastním PC, ne v repozitáři ani v CI.
 
-Při změně hostu, portu nebo uživatele existujícího profilu import odpojí uložené heslo a po úspěšném zápisu ho smaže; při dalším připojení ho uživatel zadá znovu. Pokud smazání šifrovaného souboru selže nebo proces skončí mezi zápisem profilů a smazáním, zůstane soubor bez reference: nic ho nepoužije, ale ani neuklidí (stejně jako dnes při selhání mazání u úpravy nebo smazání profilu). Úklid osiřelých tajemství je otevřený bod pro další milník.
+Při změně hostu, portu nebo uživatele existujícího profilu import odpojí uložené heslo a po úspěšném zápisu ho smaže; při dalším připojení ho uživatel zadá znovu. Pokud smazání šifrovaného souboru selže nebo proces skončí mezi zápisem profilů a smazáním, zůstane soubor bez reference: nic ho nepoužije, ale ani neuklidí (toto omezení importu trvá i po zadání 71; editor při odpojení hesla ukládá lokální požadavek na dokončení úklidu). Úklid osiřelých tajemství je otevřený bod pro další milník.
 
 ### Doporučený postup
 
@@ -447,7 +447,8 @@ a oznámení.
 přihlášení). Výpis (složky první, symlinky jako odkazy), navigace do složky/odkazu na složku a o
 úroveň výš, stažení do SAF, nahrání ze SAF, nová složka, přejmenování, smazání s potvrzením (složka jen
 prázdná, u odkazu jen odkaz). Průběh s velikostí, zrušení; přenos pokračuje na pozadí, dokud žije
-relace. Limit 2 GiB, výpis max. 5000 položek, jména s `/`, řídicími znaky nebo `.`/`..` se skryjí.
+relace. Limit 2 GiB, výpis max. 5000 položek. Jména s `/`, C0 či DEL a položky `.` a `..` se skryjí.
+V zobrazených jménech prohlížeč nahradí zbývající rizikové znaky ze stejné množiny jako při vkládání (§17) otazníkem.
 
 - Cesty: zobrazený adresář je vždy odpověď serveru na `realpath`; `..` jde jen do `realpath`.
 - Nahrání a přejmenování nikdy nepřepíše existující položku: dočasný `.netkit-upload-*.part` +
@@ -486,6 +487,7 @@ ConnectBotu ani Termuxu se nečetl. PTY hlásí `xterm-256color`, změna mříž
   128 znaků. Titulek se nikdy neposílá zpět (`CSI 21 t` ignorováno).
 - **Bracketed paste (`?2004`)** obalí běžné odeslání ze záložního pole značkami
   `ESC[200~ … ESC[201~`. Řídicí znaky včetně ESC a nových řádků se před odesláním nahradí mezerou.
+  Víceřádkové vložení „Po řádcích“ pošle v tomto režimu jeden blok (§17).
   Při zapnutém Ctrl nebo Alt odešle pole odpovídající klávesovou sekvenci i v režimu `?2004`.
 - **Limity a bezpečnost:** escape sekvence nejvýše 256 znaků (delší se zahodí bez účinku,
   OSC/DCS se dočtou do ST/BEL), CAN/SUB ruší sekvenci, nejvýše 32 parametrů po 65535; neznámé
@@ -497,7 +499,7 @@ ConnectBotu ani Termuxu se nečetl. PTY hlásí `xterm-256color`, změna mříž
   tmavý povrch terminálu (kontrast ≥ 4,5:1, šedá 8 ≥ 3:1, test). Terminál je tmavý ve světlém
   i tmavém režimu aplikace (design.md §2); dim = poloviční míchání s pozadím, hidden = barva pozadí.
 - **Klávesová lišta:** Esc/Tab/Ctrl/Alt/šipky/Enter/Backspace, rozšíření Home/End/PgUp/PgDn/
-  Insert/Delete/Shift-Tab/F1–F12 (beze změny proti zadání 41). Myš záměrně není.
+  Insert/Delete/Shift-Tab/F1–F12. Zadání 72 přidalo `?`, `|`, Ctrl+C a Ctrl+Z a opakování (§17). Myš záměrně není.
 
 Ověření: `TerminalXtermTest` (JVM), emulátorová fáze `ssh-xterm` proti loopback fixture a fyzický
 checklist SSH43 v [testování](../testovani.md). iOS UI zatím nové atributy (dim/italic/underline,
@@ -537,17 +539,97 @@ SSH, Telnet a USB konzole sdílejí seznam. Hledání odpovídá části aliasu,
   detail z veřejných getterů JSch 2.28 (`getAlgorithmName`, `getJSchProposal`, `getServerProposal`):
   - nadpis s kategorií: výměna klíčů (KEX), klíč serveru (host key), šifra, integrita (MAC), komprese,
     u šifry/MAC/komprese i směr (klient → server / server → klient);
-  - po rozbalení „Server nabízí“ a „NetKit povoluje“ a věta, že politika se neoslabuje; tlačítko
+  - po rozbalení „Server nabízí“ a „NetKit povoluje“ a poznámka k možnostem řešení; tlačítko
     **Kopírovat** dá totéž jako prostý text do schránky (pro správce serveru nebo tiket).
 - Návrh serveru je text řízený serverem: `shared/ssh/SshAlgorithmMismatch.kt` ponechá jen tokeny ze znaků
   názvů algoritmů (`[A-Za-z0-9][A-Za-z0-9@._+-]`, max. 64 znaků), nejvýš 40 položek, ostatní spočítá jako
   vynechané; značky `ext-info-*` a `kex-strict-*` se nevypisují. Zpráva výjimky se nezobrazuje ani neloguje.
   Testy: `SshAlgorithmMismatchTest` (commonTest), `SshRevisionTest.algorithmMismatchUsesOnlyJschGettersAndIsSanitized` (JVM).
-- **Politika algoritmů se nemění** (`SshAlgorithms`, `bezpecnost.md` §5); detail nenabízí „povolit
-  přesto“. Legacy algoritmy v profilu zůstávají otevřenou otázkou pro správce (audit 66).
+- Při shodě nabídky serveru v neúspěšné kategorii se slabou sadou vysvětlí detail možnost
+  ručního zapnutí v konkrétním profilu (§16). Další pokus spouští uživatel.
 - **Předvyplnění z detailu zařízení (F1).** Port 22 otevře formulář nového SSH profilu s hostem
   a portem, port 23 formulář nové Telnet konzole s hostem a portem. Nic se neuloží ani nepřipojí bez
   potvrzení uživatele; dosavadní „Otevřít SSH“ v detailu zůstává (port 22).
 - Ověření v aplikaci (banner s detailem proti serveru jen se slabými algoritmy, Kopírovat, předvyplnění):
   NOT RUN v emulátoru, fyzický checklist `docs/testovani.md`.
 
+## 16. SSH profily v terénu (Android, D36)
+
+- **Povolit slabé algoritmy** přidává kompatibilní nabídku až za moderní algoritmy.
+  Zapnutý profil má štítek „slabé“ v seznamu i editoru. Tento souhlas platí pouze na zařízení.
+  Samostatný import i obnova sekce SSH nastaví přijaté profily na výchozí přísnou sadu.
+- **Změna cíle** s uloženým heslem zobrazí původní a nový cíl. Při prázdném poli hesla a zapnutém
+  zapamatování se čeká na výslovnou volbu. Hlavní tlačítko „Smazat heslo“ uloží změnu bez hesla. „Ponechat heslo“ a „Zrušit“ jsou neutrální.
+- **Jen tunel** vyžaduje alespoň jedno platné přesměrování `-L` nebo `-D`. Po autentizaci
+  profil otevře nakonfigurované listenery na IPv4 loopbacku. Shell, PTY a startovací příkaz vynechá.
+  Panel obsahuje dobu připojení, stav a adresy jednotlivých pravidel ke kopírování. Obsazený port
+  má vlastní chybu. Zobrazení přihlášení SOCKS používá obvyklé odemčení.
+  Životní cyklus relace, zámek, odpojení i opětovné připojení používají stejné ovládání jako SSH.
+  Konec transportu se sleduje i bez čtení terminálu. Nulový interval v profilu vypíná keepalive.
+- Přenos režimu „Jen tunel“ vyžaduje konfigurační zálohu se sekcí přesměrování.
+  Samostatný export v2 přenáší startovací příkaz podle svého dosavadního formátu.
+  Po importu nového profilu se při připojení použije běžný shell.
+- Prázdný adresář nabízí „Přidat SSH profil“ a „Importovat“. Otevření editoru z detailu zařízení
+  pro nečíselný název používá název „Zařízení“ z textů SSH.
+
+Význam `-N`, `-L` a `-D` podle [manuálu OpenSSH](https://man.openbsd.org/ssh).
+Interval a počet neúspěšných odpovědí používá [JSch Session](https://github.com/mwiede/jsch/blob/jsch-2.28.0/src/main/java/com/jcraft/jsch/Session.java).
+Doba připojení se počítá z monotónních hodin včetně spánku zařízení. [Android SystemClock](https://developer.android.com/reference/android/os/SystemClock#elapsedRealtime()). Ověřeno 2026-12-18.
+
+## 17. Víceřádkové vložení, klávesy CLI a konzole (zadání 72, 2026-12-18)
+
+Platí pro SSH, Telnet i sériovou linku na Androidu. Logika je v `shared/.../ssh/TerminalPaste.kt`,
+`TerminalPasteRun.kt`, `TerminalKeyRepeat.kt` a `ConsoleText.kt`; iOS ji zatím nepoužívá.
+
+**Dialog.** Víceřádkový text ze schránky, z klávesnice i ze záložního pole vždy nejdřív ukáže počet řádků a náhled
+(přes 8 řádků prvních 5 a poslední 3). CR, LF i CR LF je jeden konec řádku, prázdné řádky zůstanou.
+
+| Volba | Co se stane |
+|---|---|
+| **Po řádcích** (výchozí) | Každý řádek odejde s Enter a zařízení ho hned provede. Prodleva mezi řádky 0, 50 (výchozí), 200 nebo 500 ms. Poslední řádek dostane Enter, jen když text končil koncem řádku. |
+| **Po řádcích** při zapnutém bracketed paste (`?2004`) | Jeden blok `ESC[200~ … ESC[201~` bez prodlev, konce řádků uvnitř jako CR. Kdy se provede, určuje vzdálená strana; shell obvykle čeká na ruční Enter. |
+| **Jako jeden řádek** | Konce řádků se nahradí mezerami, text jde do vstupního pole a neodešle se. |
+
+**Řídicí znaky.** Kódy 0–31 a 127–159 kromě konce řádku se ve všech volbách nahradí mezerou, i tabulátor (v CLI
+prvků spouští doplňování). Stejné pravidlo platí pro U+00AD, U+061C, U+180E, U+200B, U+200E, U+200F,
+U+2028–U+202E, U+2060–U+206F, U+FEFF a U+FFF9–U+FFFB. U+2028 a U+2029 tedy nevyvolají Enter.
+U+200C a U+200D zůstávají kvůli tvarování písma a spojeným emoji. Dialog oznámí náhradu a zobrazí náhled
+z očištěných řádků, ze kterých se sestaví i přenos. Ukončovací značku bracketed paste přidává aplikace.
+
+**Limity.** 64 KiB v UTF-8 a 2000 řádků, měřeno na původním textu. Delší text se odmítne s vysvětlením,
+nic se neuřízne ani neodešle.
+
+**Průběh a zastavení.**
+
+- Nad vstupem je „řádek 12 z 80“ a **Zastavit**. Klávesnice, lišta, snippety, záložní pole i BREAK jsou mezitím vypnuté;
+  automatické odpovědi terminálu (např. poloha kurzoru) odcházejí dál.
+- Ve frontě zápisu je vždy nejvýš jeden vkládaný řádek. Další se zařadí, až transport ten předchozí zapíše. Plná fronta
+  tedy znamená čekání a pořadí se nemění. Počítadlo ukazuje řádky, které transport převzal, ne které prvek zpracoval.
+- Zastavení, odpojení, zavření relace a reconnect stáhnou i řádek čekající ve frontě. Zbytek se neodešle nikdy později:
+  vložení patří konkrétnímu spojení, ne záložce. Nad vstupem zůstane počet potvrzeně odeslaných řádků.
+- Část, kterou transport právě zapisuje (nejvýš 1024 znaků), vrátit nejde. U bloku se po zastavení ještě pošle
+  `ESC[201~`, jinak by vzdálená strana zůstala v režimu vkládání.
+- Přechod aplikace do pozadí vkládání nezastaví; platí stejná pravidla života relace jako jindy (§11).
+- Text se neloguje, neukládá do `savedInstanceState` a nepřežije proces. Otočení displeje dialog zavře.
+
+**Lišta kláves.** Hlavní řada: Ctrl, Alt, Esc, Tab, `?`, `|`, Ctrl+C, Ctrl+Z, šipky, Enter, Backspace, další klávesy.
+Klepnutí odešle klávesu při zvednutí prstu, posun řady tedy nic nenapíše. Podržená šipka nebo Backspace se
+začne opakovat po 400 ms a pak každých 60 ms; skončí uvolněním, odpojením, posunem řady i odchodem z obrazovky.
+Ctrl a Alt zapnuté při stisku platí pro celé podržení. Každá klávesa má slovní popis pro TalkBack.
+
+**Konzolové profily.**
+
+- Sériová linka: **Enter odesílá** CR (výchozí), LF nebo CR LF. Platí pro klávesnici, lištu, snippety i vkládání.
+- Telnet posílá vždy CR LF (RFC 854), nově i na konci celého řádku odeslaného najednou.
+- **Lokální echo** (výchozí vypnuto) ukáže psané znaky, Enter a Backspace. Řídicí sekvence kláves neopakuje a Backspace
+  maže lokálně napsané znaky i na pravém okraji a přes automatické zalomení. Pokud vzdálený výstup
+  přepíše řádek nebo přesune kurzor, echo přestane tento text mazat. Rozdělené vzdálené escape sekvence
+  se dokončí i při souběžném psaní. Vidět budou i hesla, proto echo nejde do logu relace.
+- Zápis na sériovou linku se dělí po 256 bajtech, aby se dlouhý řádek vešel do pětisekundového limitu ovladače i při 1200 Bd.
+- Zrušení formuláře se změnami se zeptá na zahození. Starší profily a zálohy se načtou beze změny. Profil s novým
+  nastavením ale starší verze NetKitu ze zálohy nenačte.
+
+Zdroje (ověřeno 2026-12-18): [xterm ctlseqs](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html),
+[RFC 854](https://www.rfc-editor.org/rfc/rfc854.txt),
+[Compose: gesta a spotřebování událostí](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures),
+[Channel a nedoručené prvky](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.channels/-channel/).

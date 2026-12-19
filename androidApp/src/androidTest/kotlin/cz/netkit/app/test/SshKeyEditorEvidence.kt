@@ -95,6 +95,10 @@ suspend fun sshKeyEditorEvidence(
     } finally { test.runOnMainSync { activity.finish() } }
 }
 
+// Compose may expose the merged role or description on a virtual accessibility child.
+internal fun AccessibilityNodeInfo.containsNode(matches: (AccessibilityNodeInfo) -> Boolean): Boolean =
+    matches(this) || (0 until childCount).any { getChild(it)?.containsNode(matches) == true }
+
 internal class SshEvidenceUi(private val test: Instrumentation) {
     fun all(): List<AccessibilityNodeInfo> {
         // Same cache discipline as M1Instrumentation.freshRoot: refresh() alone retains stale Compose children on API 34+.

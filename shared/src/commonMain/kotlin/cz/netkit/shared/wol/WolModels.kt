@@ -1,5 +1,7 @@
 package cz.netkit.shared.wol
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -29,12 +31,25 @@ data class WolDevice(
      * Cleared only by the owner's explicit "remove password".
      */
     val secureOnRequired: Boolean = false,
-)
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val allowVpn: Boolean = false,
+) {
+    // Swift calls the complete original initializer without Kotlin default arguments.
+    constructor(id: String, name: String, mac: String, targetMode: TargetMode, customTarget: String?, port: Int,
+        probeHost: String?, probePort: Int?, note: String?, createdAt: Long, updatedAt: Long, repeatCount: Int,
+        repeatIntervalMs: Int, probeEnabled: Boolean, probeDelaySeconds: Int, secureOnRequired: Boolean) :
+        this(id, name, mac, targetMode, customTarget, port, probeHost, probePort, note, createdAt, updatedAt,
+            repeatCount, repeatIntervalMs, probeEnabled, probeDelaySeconds, secureOnRequired, false)
+}
 
 interface WifiNetworkHandle
 
 data class WifiNetworkInfo(val handle: WifiNetworkHandle, val ipv4: String?, val prefixLength: Int?)
-interface NetworkInfoProvider { suspend fun currentWifi(): WifiNetworkInfo? }
+interface NetworkInfoProvider {
+    suspend fun currentWifi(): WifiNetworkInfo?
+    val vpnRouting: WolVpnRouting? get() = null
+}
 interface PacketSender {
     suspend fun sendUdp(network: WifiNetworkHandle, host: String, port: Int, payload: ByteArray)
 }
@@ -52,9 +67,9 @@ enum class StoreFailure { IO, CORRUPT, UNSUPPORTED_SCHEMA }
 class StoreReadException(val kind: StoreFailure, val schema: Int? = null, cause: Throwable? = null, val archivePath: String? = null) : Exception(kind.name, cause)
 data class StoreRecovery(val archivePath: String?, val devices: List<WolDevice>)
 /** [SECURE_ON_UNAVAILABLE]: the device has a SecureOn password that cannot be used now; nothing was sent (revize 39/2). */
-enum class SendFailure { DNS, TIMEOUT, NETWORK_LOST, IO, CANCELLED, NO_WIFI, NO_BROADCAST, SECURE_ON_UNAVAILABLE }
+enum class SendFailure { DNS, TIMEOUT, NETWORK_LOST, IO, CANCELLED, NO_WIFI, NO_BROADCAST, SECURE_ON_UNAVAILABLE, NO_VPN, NO_VPN_ROUTE }
 class PacketSendException(val reason: SendFailure, cause: Throwable? = null) : Exception(reason.name, cause)
-data class WolSendOutcome(val sent: Boolean, val reason: SendFailure?, val timestamp: Long)
+data class WolSendOutcome(val sent: Boolean, val reason: SendFailure?, val timestamp: Long, val viaVpn: Boolean = false)
 
 
 data class WolDeviceDraft(
@@ -79,6 +94,7 @@ data class WolDeviceDraft(
     val secureOnRemove: Boolean = false,
     /** A stored password belongs to another MAC/target/port of this ID; sending is blocked until it is entered again. */
     val secureOnStale: Boolean = false,
+    val allowVpn: Boolean = false,
 ) {
     /** The typed password must not leak through logs or crash reports. */
     override fun toString(): String = "WolDeviceDraft(id=$id, name=$name, mac=$mac, targetMode=$targetMode, port=$port, " +

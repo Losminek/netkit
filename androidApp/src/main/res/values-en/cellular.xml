@@ -10,7 +10,7 @@
     <string name="cellular_quality_poor">Poor</string>
     <string name="cellular_quality_none">No signal</string>
 
-    <string name="cellular_sim">SIM %1$d</string>
+    <string name="cellular_sim">SIM %1$d</string>
     <string name="cellular_sim_unknown">SIM</string>
     <string name="cellular_data">Data</string>
     <string name="cellular_roaming">Roaming</string>
@@ -19,7 +19,7 @@
     <string name="cellular_no_sim">No SIM</string>
     <string name="cellular_no_service">No service</string>
 
-    <string name="cellular_chart_signal">Mobile signal chart for the last %1$d min, now %2$s dBm, quality %3$s</string>
+    <string name="cellular_chart_signal">Mobile signal chart for the last %1$d min, now %2$s dBm, quality %3$s</string>
 
     <string name="cellular_permission_action">Show both SIMs</string>
     <string name="cellular_permission_denied">Without the phone permission only the data SIM is shown</string>
@@ -35,10 +35,10 @@
     <string name="cell_detail_allow_phone">Allow phone</string>
     <string name="cell_detail_app_settings">App settings</string>
     <string name="cell_detail_loading">Reading cells…</string>
-    <string name="cell_detail_failed">The modem returned no cells, retrying in 5 s.</string>
+    <string name="cell_detail_failed">The modem returned no cells, retrying in 5 s.</string>
     <string name="cell_detail_empty">The system returned no cells. Android withholds them while location services are off.</string>
     <string name="cell_detail_other_rat">Connected over %1$s – the detail covers LTE and 5G only.</string>
-    <string name="cell_detail_local_note">On this device only: cell ID and TAC reveal an approximate location, so they are never stored, exported, shared or sent. Refreshed at most every 5 s, only while the detail is open.</string>
+    <string name="cell_detail_local_note">On this device only: cell ID and TAC reveal an approximate location, so they are never stored, exported, shared or sent. Refreshed at most every 5 s, only while the detail is open.</string>
     <string name="cell_detail_primary">Primary</string>
     <string name="cell_detail_secondary">Secondary</string>
     <string name="cell_detail_band_estimate">%1$s (estimate)</string>

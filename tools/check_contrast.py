@@ -155,6 +155,11 @@ def checks_for(theme: str, t: dict[str, RGBA]) -> list[Check]:
         soft = SOFT[fg]
         fill = composite(t[soft], t["surface"])
         add("tag text", fg, f"{soft}/surface", TEXT_MIN, fill)
+    for band in ("ok", "accent", "warn", "err"):
+        red, green, blue, _ = t[band]
+        fill = composite((red, green, blue, 0.06), t["surface"])
+        for fg in ("accent", "info", "warn", "err"):
+            add("signal or event", fg, f"{band}@6%/surface", GRAPHIC_MIN, fill)
     add("button", "accentInk", "accent", TEXT_MIN)
     add("terminal", "terminalText", "terminalBackground", TEXT_MIN)
     return out

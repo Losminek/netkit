@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 72: víceřádkové vložení -->
+    <plurals name="terminal_paste_lines">
+        <item quantity="one">%1$d řádek</item>
+        <item quantity="few">%1$d řádky</item>
+        <item quantity="many">%1$d řádku</item>
+        <item quantity="other">%1$d řádků</item>
+    </plurals>
+    <plurals name="terminal_paste_omitted">
+        <item quantity="one">… vynechán %1$d řádek …</item>
+        <item quantity="few">… vynechány %1$d řádky …</item>
+        <item quantity="many">… vynecháno %1$d řádku …</item>
+        <item quantity="other">… vynecháno %1$d řádků …</item>
+    </plurals>
+    <string name="terminal_paste_by_lines">Po řádcích</string>
+    <string name="terminal_paste_one_line">Jako jeden řádek</string>
+    <string name="terminal_paste_one_line_hint">Konce řádků se nahradí mezerami. Text se vloží do vstupu, odešlete ho sami.</string>
+    <string name="terminal_paste_insert_hint">Text se vloží do vstupu, odešlete ho sami.</string>
+    <string name="terminal_paste_replaced">Tabulátory a další řídicí, směrové nebo skryté formátovací znaky ve vloženém textu jsme nahradili mezerami.</string>
+    <string name="terminal_paste_runs_warning">Zařízení každý řádek hned provede.</string>
+    <string name="terminal_paste_last_enter">Enter dostane i poslední řádek.</string>
+    <string name="terminal_paste_last_open">Poslední řádek se odešle bez Enteru.</string>
+    <string name="terminal_paste_block_hint">Vzdálená strana přijímá vložení jako jeden blok. Dostane ho najednou bez prodlev a sama určí, kdy ho provede.</string>
+    <string name="terminal_paste_delay">Prodleva mezi řádky</string>
+    <string name="terminal_paste_delay_value">%1$d ms</string>
+    <string name="terminal_paste_send">Odeslat řádky</string>
+    <string name="terminal_paste_rejected">Text nelze vložit</string>
+    <string name="terminal_paste_too_large">Text je delší než %1$d KiB. Nic se nevložilo. Rozdělte ho na menší části.</string>
+    <string name="terminal_paste_too_many_lines">Počet řádků překračuje limit %1$d. Nic se nevložilo. Rozdělte text na menší části.</string>
+    <string name="terminal_paste_running">Vkládání: řádek %1$d z %2$d</string>
+    <plurals name="terminal_paste_running_block">
+        <item quantity="one">Vkládání bloku: %1$d řádek</item>
+        <item quantity="few">Vkládání bloku: %1$d řádky</item>
+        <item quantity="many">Vkládání bloku: %1$d řádku</item>
+        <item quantity="other">Vkládání bloku: %1$d řádků</item>
+    </plurals>
+    <string name="terminal_paste_stop">Zastavit</string>
+    <string name="terminal_paste_stopped">Vkládání skončilo předčasně. Potvrzeně odesláno řádků: %1$d z %2$d.</string>
+    <string name="terminal_paste_stopped_block">Vkládání bloku skončilo předčasně. Zařízení mohlo dostat jen část textu.</string>
+    <!-- Zadání 72: lišta kláves, popisy pro TalkBack -->
+    <string name="terminal_question">\?</string>
+    <string name="terminal_ctrl_c">Ctrl+C</string>
+    <string name="terminal_ctrl_z">Ctrl+Z</string>
+    <string name="terminal_key_ctrl">Control pro další klávesu</string>
+    <string name="terminal_key_alt">Alt pro další klávesu</string>
+    <string name="terminal_key_esc">Escape</string>
+    <string name="terminal_key_tab">Tabulátor, doplnění příkazu</string>
+    <string name="terminal_key_question">Otazník, nápověda</string>
+    <string name="terminal_key_pipe">Svislá čára</string>
+    <string name="terminal_key_ctrl_c">Control C, přerušit</string>
+    <string name="terminal_key_ctrl_z">Control Z, pozastavit nebo opustit konfiguraci</string>
+    <string name="terminal_key_up">Šipka nahoru</string>
+    <string name="terminal_key_down">Šipka dolů</string>
+    <string name="terminal_key_left">Šipka vlevo</string>
+    <string name="terminal_key_right">Šipka vpravo</string>
+    <string name="terminal_key_enter">Enter, odeslat řádek</string>
+    <string name="terminal_key_backspace">Backspace, smazat předchozí znak</string>
+    <string name="terminal_key_home">Home, začátek řádku</string>
+    <string name="terminal_key_end">End, konec řádku</string>
+    <string name="terminal_key_page_up">Page Up, o stránku nahoru</string>
+    <string name="terminal_key_page_down">Page Down, o stránku dolů</string>
+    <string name="terminal_key_insert">Insert</string>
+    <string name="terminal_key_delete">Delete, smazat následující znak</string>
+    <string name="terminal_key_shift_tab">Shift a tabulátor</string>
+    <string name="terminal_key_tilde">Vlnovka</string>
+    <string name="terminal_key_slash">Lomítko</string>
+    <string name="terminal_key_function">Funkční klávesa F%1$d</string>
+    <!-- Zadání 72: konzolové profily -->
+    <string name="console_baud_range">Rozsah 1200–921600</string>
+    <string name="console_line_ending">Enter odesílá</string>
+    <string name="console_ending_cr">CR</string>
+    <string name="console_ending_lf">LF</string>
+    <string name="console_ending_crlf">CR LF</string>
+    <string name="console_local_echo">Lokální echo</string>
+    <string name="console_local_echo_hint">Pro zařízení, která psaný text neopakují. Na displeji budou vidět i hesla.</string>
+</resources>

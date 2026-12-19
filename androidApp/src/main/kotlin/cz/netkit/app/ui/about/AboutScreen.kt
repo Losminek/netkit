@@ -108,7 +108,7 @@ fun AboutScreen(update: UpdateViewModel, onBack: () -> Unit, onOpenLicenses: () 
 
 /** Back (ChevronLeft on a 40 dp `surface2` tile) + title, the subscreen header of WoL and SSH. */
 @Composable
-internal fun SubscreenHeader(title: String, backTag: String, onBack: () -> Unit) {
+internal fun SubscreenHeader(title: String, backTag: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
     val colors = NetKitTheme.colors
     val back = stringResource(R.string.about_back)
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
@@ -119,6 +119,7 @@ internal fun SubscreenHeader(title: String, backTag: String, onBack: () -> Unit)
             Icon(NetKitIcons.ChevronLeft, null, Modifier.size(20.dp), tint = colors.text)
         }
         Text(title, Modifier.weight(1f), style = NetKitType.screenTitle, color = colors.text)
+        action()
     }
 }
 

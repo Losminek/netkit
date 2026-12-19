@@ -12,7 +12,7 @@
     <string name="settings_scheme_netkit_detail">Default, teal accent</string>
     <string name="settings_scheme_dynamic">Dynamic</string>
     <string name="settings_scheme_dynamic_detail">Colours from the wallpaper (Material You)</string>
-    <string name="settings_scheme_dynamic_unsupported">Needs Android 12 or later</string>
+    <string name="settings_scheme_dynamic_unsupported">Needs Android 12 or later</string>
     <string name="settings_scheme_ocean">Ocean</string>
     <string name="settings_scheme_ocean_detail">Navy blue, cyan accent</string>
     <string name="settings_scheme_orchid">Orchid</string>
@@ -29,7 +29,7 @@
     <string name="settings_language_open">System language settings</string>
     <string name="settings_language_open_detail">App language in Android</string>
     <string name="settings_language_open_failed">The system language settings could not be opened.</string>
-    <string name="settings_language_unsupported">Choosing the app language needs Android 13 or later. Here NetKit follows the system language: English for an English system, Czech otherwise.</string>
+    <string name="settings_language_unsupported">Choosing the app language needs Android 13 or later. Here NetKit follows the system language: English for an English system, Czech otherwise.</string>
     <string name="settings_measure">Measurements</string>
     <string name="settings_keep_screen">Keep the display on during measurements</string>
     <string name="settings_keep_screen_detail">Walk log, speed and iperf3, ping, TCP ping, traceroute, port scans and a connected terminal. When the display turns off, NetKit ends the measurement; it does not run in the background.</string>
@@ -52,7 +52,7 @@
     </plurals>
     <string name="settings_iperf_target">Last iperf3 server</string>
     <string name="settings_iperf_target_none">None</string>
-    <string name="settings_target_history">Clear target history</string>
+    <string name="settings_target_history">Tool target history</string>
     <string name="settings_confirm_targets">Delete %1$s from target history? Favourites will be kept.</string>
     <string name="settings_delete">Delete</string>
     <string name="settings_confirm_delete_title">Delete history?</string>

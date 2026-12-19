@@ -1,5 +1,7 @@
 package cz.netkit.app.wol
 
+import cz.netkit.shared.wol.Ipv4Address
+import cz.netkit.shared.wol.WolVpnHandle
 import cz.netkit.shared.wol.WifiNetworkHandle
 import cz.netkit.shared.wol.PacketSendException
 import cz.netkit.shared.wol.SendFailure
@@ -59,7 +61,7 @@ class UdpTransportTest {
     @Test fun literalSkipsDnsAndBindsBeforeSendingOnOriginalHandle() = runTest {
         val fake = FakePlatform()
         BoundPacketSender(fake, StandardTestDispatcher(testScheduler)).sendUdp(Wifi, "192.0.2.9", 9009, payload)
-        assertEquals(listOf("wifi", "open", "wifi", "broadcast", "bind", "send", "close"), fake.events.distinctUntilDoubleClose())
+        assertEquals(listOf("wifi", "open", "wifi", "broadcast", "bind", "wifi", "send", "close"), fake.events.distinctUntilDoubleClose())
         assertSame(Wifi, fake.bound)
         assertEquals(0, fake.dnsCount)
         assertContentEquals(payload, fake.sentPayload)
@@ -118,6 +120,35 @@ class UdpTransportTest {
         assertFalse("send" in fake.events)
     }
 
+    @Test fun wifiOnlyHandleCannotUseVpnOrMobileTransportForDnsOrUdp() = runTest {
+        val fake = FakePlatform().apply { wifiAvailable = false }
+        val sender = BoundPacketSender(fake, StandardTestDispatcher(testScheduler))
+        for (host in listOf("private.example", "192.0.2.9")) {
+            val error = assertFailsWith<PacketSendException> { sender.sendUdp(Wifi, host, 9, payload) }
+            assertEquals(SendFailure.NETWORK_LOST, error.reason)
+        }
+        assertEquals(0, fake.dnsCount)
+        assertFalse("open" in fake.events)
+    }
+
+    @Test fun vpnMustStillBeActiveAtWriteAndHaveARoute() = runTest {
+        val vpn = object : WolVpnHandle { override fun covers(address: Ipv4Address) = true }
+        val fake = FakePlatform().apply { wifiAvailable = false }
+        val sender = BoundPacketSender(fake, StandardTestDispatcher(testScheduler))
+        fake.vpnRoute = false
+        assertEquals(SendFailure.NO_VPN_ROUTE, assertFailsWith<PacketSendException> {
+            sender.sendUdp(vpn, "192.0.2.9", 9, payload)
+        }.reason)
+        fake.vpnRoute = true
+        fake.onBind = { fake.vpnActive = false }
+        assertEquals(SendFailure.NETWORK_LOST, assertFailsWith<PacketSendException> {
+            sender.sendUdp(vpn, "192.0.2.9", 9, payload)
+        }.reason)
+        assertSame(vpn, fake.bound)
+        assertNull(fake.sentPayload)
+        assertEquals(0, fake.dnsCount)
+    }
+
     @Test fun cancellingDnsPropagatesCancellationAndNeverOpensSocket() = runTest {
         val fake = FakePlatform().apply { stallDns = true }
         val job = launch { BoundPacketSender(fake, StandardTestDispatcher(testScheduler)).sendUdp(Wifi, "host.example", 9009, payload) }
@@ -174,6 +205,13 @@ class UdpTransportTest {
 
     private inner class FakePlatform : UdpPlatform {
         val events = mutableListOf<String>()
+        var wifiAvailable = true
+        var vpnActive = true
+        var vpnRoute = true
+        override fun isActiveVpn(network: WolVpnHandle) = vpnActive
+        override fun checkVpnRoute(network: WolVpnHandle, address: InetAddress) {
+            if (!vpnRoute) throw PacketSendException(SendFailure.NO_VPN_ROUTE)
+        }
         var dnsCount = 0
         var dnsFailure = false
         var socketFailure = false
@@ -189,7 +227,7 @@ class UdpTransportTest {
         private var checks = 0
         override fun isWifi(network: WifiNetworkHandle): Boolean {
             events += "wifi"
-            return !disconnectOnSecondCheck || ++checks < 2
+            return wifiAvailable && (!disconnectOnSecondCheck || ++checks < 2)
         }
         override suspend fun resolve(network: WifiNetworkHandle, host: String): InetAddress {
             resolved = network; dnsCount++

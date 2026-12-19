@@ -24,7 +24,6 @@
     <string name="target_custom">Custom IPv4 or hostname</string>
     <string name="custom_target">Target IPv4 or hostname</string>
     <string name="device_port">UDP port (1–65535)</string>
-    <string name="probe_hint">The check polls for a reply during the selected interval over the same Wi-Fi. A port selects TCP; no port selects ICMP. A reply proves reachability, not a completed system boot.</string>
     <string name="probe_host">Wake check host (optional)</string>
     <string name="probe_port">TCP check port (empty = ICMP)</string>
     <string name="device_note">Note (optional)</string>
@@ -32,7 +31,6 @@
     <string name="invalid_value">Check the entered value.</string>
     <string name="load_failed">Saved data could not be loaded. It was not deleted or replaced.</string>
     <string name="save_failed">Changes could not be saved. Try again.</string>
-    <string name="send_failed">Sending failed. Check Wi-Fi and the packet target.</string>
     <string name="no_wifi">The phone is not connected to Wi-Fi.</string>
     <string name="no_broadcast">The current Wi-Fi has no usable IPv4 broadcast address. Choose another target.</string>
     <string name="sent">sent</string>
@@ -48,15 +46,12 @@
     <string name="recover_question">The original file will be preserved unchanged in a private app archive. The active list will be empty. This version cannot import the archive; do not uninstall the app or clear its data.</string>
     <string name="recovery_archive">Original data preserved in internal archive: %1$s</string>
     <string name="cancel_sending">Cancel sending</string>
-    <string name="send_dns">Sending failed: the target name could not be resolved through Wi-Fi DNS.</string>
     <string name="send_timeout">Sending exceeded the time limit.</string>
-    <string name="send_network_lost">Sending failed: the selected Wi-Fi network disconnected.</string>
     <string name="send_io">Sending failed: network socket error.</string>
     <string name="send_cancelled">Sending was cancelled. The packet may already have been sent.</string>
     <string name="name_too_long">Name must be at most 100 characters.</string>
     <string name="note_too_long">Note must be at most 1000 characters.</string>
     <string name="host_too_long">Target must be at most 253 characters.</string>
-    <string name="wol_vpn_notice">The magic packet and DNS queries always use Wi-Fi outside the VPN; target names are resolved by this Wi-Fi network’s DNS. A sent packet does not prove a wake-up. The wake check then repeatedly tries the chosen port or ping: “no response” does not mean the device is off, and “already up” does not prove it was woken.</string>
     <string name="update_dialog_close">Close</string>
     <string name="update_dialog_dismiss_version">Do not remind me about this version</string>
 </resources>

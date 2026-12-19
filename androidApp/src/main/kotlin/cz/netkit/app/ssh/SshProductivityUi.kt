@@ -182,7 +182,7 @@ internal fun SessionForwards(session: SshSessionState, access: SshAccess, expand
 }
 
 @Composable
-private fun ForwardDetail(forward: SshForwardStatus, context: android.content.Context, access: SshAccess) {
+internal fun ForwardDetail(forward: SshForwardStatus, context: android.content.Context, access: SshAccess) {
     val colors = NetKitTheme.colors
     val (stateText, tone) = when (forward.state) {
         SshForwardState.ACTIVE -> R.string.ssh_forward_active to Tone.OK

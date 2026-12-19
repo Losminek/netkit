@@ -8,7 +8,7 @@
     <string name="widget_style_light">Světlý</string>
     <string name="widget_style_glass">Průhledný</string>
     <string name="widget_style_glass_detail">Sklo přes tapetu, krytí nastavíte níže</string>
-    <string name="widget_style_opacity">Krytí pozadí: %1$d %%</string>
+    <string name="widget_style_opacity">Krytí pozadí: %1$d %%</string>
     <string name="widget_style_preview">Náhled</string>
     <string name="widget_error">Widget teď nejde zobrazit. Klepněte a otevřete NetKit.</string>
 </resources>

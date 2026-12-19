@@ -1,11 +1,14 @@
 package cz.netkit.shared.backup
 
+import cz.netkit.shared.lan.LanInventory
+import cz.netkit.shared.lan.mergeInventory
 import cz.netkit.shared.lan.FavoriteTarget
 import cz.netkit.shared.ssh.*
 import cz.netkit.shared.wol.*
 
 data class ConfigurationState(val ssh: SshData, val devices: List<WolDevice>, val tools: BackupTools,
-    val favorites: List<FavoriteTarget>, val servers: BackupServers, val settings: BackupSettings)
+    val favorites: List<FavoriteTarget>, val servers: BackupServers, val settings: BackupSettings,
+    val inventory: LanInventory = LanInventory.empty)
 
 data class SectionChanges(val added: Int = 0, val changed: Int = 0, val skipped: Int = 0)
 /** [keyless]: aliases of restored key-authenticated profiles that end up without a local key (revize 51, kolo 2). */
@@ -74,7 +77,7 @@ fun planRestore(current: ConfigurationState, backup: ValidatedBackup, selected: 
             val local = aliases[forward.profile]?.singleOrNull() ?: return@mapNotNull null
             val endpoint = destinations.getValue(forward.profile)
             if (local.host != endpoint.host || local.port != endpoint.port || local.username != endpoint.username) return@mapNotNull null
-            local.id to local.copy(localForwards = forward.local, dynamicForwardPort = forward.dynamicPort, dynamicForwardNoAuth = false)
+            local.id to local.copy(localForwards = forward.local, dynamicForwardPort = forward.dynamicPort, dynamicForwardNoAuth = false, tunnelOnly = forward.tunnelOnly)
         }.toMap()
         changes[BackupSection.FORWARDS] = SectionChanges(changed = ssh.profiles.count { it.id in accepted && accepted[it.id] != it },
             skipped = file.forwards.size - accepted.size)
@@ -104,8 +107,15 @@ fun planRestore(current: ConfigurationState, backup: ValidatedBackup, selected: 
         changes[section] = SectionChanges(changed = if (before == after) 0 else 1)
         return after
     }
+    val inventory = if (BackupSection.INVENTORY in selected && file.inventory != null) {
+        val merged = mergeInventory(current.inventory, file.inventory)
+        val before = current.inventory.networks.associateBy { it.id }
+        changes[BackupSection.INVENTORY] = SectionChanges(added = merged.networks.count { it.id !in before },
+            changed = merged.networks.count { it.id in before && it != before[it.id] })
+        merged
+    } else current.inventory
     return RestorePlan(ConfigurationState(ssh, devices, replace(BackupSection.TOOLS, current.tools, file.tools),
         replace(BackupSection.FAVORITES, current.favorites, file.favorites),
         replace(BackupSection.SERVERS, current.servers, file.servers),
-        replace(BackupSection.SETTINGS, current.settings, file.settings)), changes, forgetSecureOn, keyless)
+        replace(BackupSection.SETTINGS, current.settings, file.settings), inventory), changes, forgetSecureOn, keyless)
 }

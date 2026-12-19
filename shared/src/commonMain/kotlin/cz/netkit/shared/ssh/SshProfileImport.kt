@@ -236,7 +236,7 @@ fun planSshProfileImport(current: SshData, incoming: SshProfileImport, keyRef: S
             val targetChanged = before.host != row.host || before.port != row.port || before.username != row.username
             val authentication = row.authentication ?: before.authentication
             val authenticationChanged = authentication != before.authentication
-            before.copy(group = row.group ?: before.group, host = row.host, port = row.port, username = row.username,
+            before.copy(legacyAlgorithms = false, group = row.group ?: before.group, host = row.host, port = row.port, username = row.username,
                 authentication = authentication,
                 startupCommand = if (row.authentication == null) before.startupCommand else row.startupCommand,
                 keepaliveSeconds = if (row.authentication == null) before.keepaliveSeconds else row.keepaliveSeconds,

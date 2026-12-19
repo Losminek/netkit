@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,6 +38,7 @@ internal val BackupSection.title: Int get() = when (this) {
     BackupSection.TOOLS -> R.string.backup_tools
     BackupSection.FAVORITES -> R.string.backup_favorites
     BackupSection.SERVERS -> R.string.backup_servers
+    BackupSection.INVENTORY -> R.string.inventory_title
     BackupSection.SETTINGS -> R.string.settings_title
 }
 
@@ -59,7 +61,8 @@ internal fun BackupScreen(ssh: SshViewModel, canClose: () -> Boolean, onBack: ()
 private fun BackupContent(model: BackupViewModel, access: SshAccess, canClose: () -> Boolean, onBack: () -> Unit,
     modifier: Modifier, close: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
-    var encrypt by remember { mutableStateOf(true) }
+    var encrypt by rememberSaveable { mutableStateOf(true) }
+    var includeInventory by rememberSaveable(encrypt) { mutableStateOf(encrypt) }
     var password by remember { mutableStateOf("") } // Never save to a Bundle, logs or preferences.
     var warning by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -91,6 +94,7 @@ private fun BackupContent(model: BackupViewModel, access: SshAccess, canClose: (
                 Text(stringResource(R.string.backup_preview), Modifier.testTag("backup_preview"))
             }
             for (section in BackupSection.entries) {
+                if (section == BackupSection.INVENTORY && model.document?.inventory == null) continue
                 val selected = section in state.selected
                 val changes = state.plan?.changes?.get(section)
                 item(key = section.name) {
@@ -143,6 +147,9 @@ private fun BackupContent(model: BackupViewModel, access: SshAccess, canClose: (
                             row.dynamicPort?.let { Text("${row.profile} · SOCKS5 · $it") }
                         } }
                     }
+                    BackupSection.INVENTORY -> model.document?.inventory?.let { networks -> items(networks.size) { i ->
+                        Text(stringResource(R.string.inventory_count, networks[i].label, networks[i].devices.size))
+                    } }
                     BackupSection.TOOLS, BackupSection.SETTINGS -> Unit
                 }
             }
@@ -152,6 +159,7 @@ private fun BackupContent(model: BackupViewModel, access: SshAccess, canClose: (
             if (!state.needsPassword) item {
                 Text(stringResource(R.string.backup_contents))
                 CheckRow(encrypt, stringResource(R.string.backup_encrypt)) { if (!it) warning = true else encrypt = true }
+                CheckRow(includeInventory, stringResource(R.string.inventory_title)) { includeInventory = it }
                 if (!encrypt) StatusBanner(stringResource(R.string.backup_plain_warning), StatusKind.WARNING)
             }
             if (encrypt || state.needsPassword) item {
@@ -166,7 +174,7 @@ private fun BackupContent(model: BackupViewModel, access: SshAccess, canClose: (
                 }, enabled = !state.busy && password.isNotEmpty())
             } else item {
                 PrimaryButton(stringResource(R.string.backup_export), { access.protect {
-                    model.prepare(if (encrypt) password.toCharArray() else null)
+                    model.prepare(if (encrypt) password.toCharArray() else null, includeInventory)
                 } }, Modifier.testTag("backup_export"), enabled = !state.busy && (!encrypt || password.isNotEmpty()))
                 NeutralButton(stringResource(R.string.backup_open), {
                     password = ""

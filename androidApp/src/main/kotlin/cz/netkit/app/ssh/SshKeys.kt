@@ -2,7 +2,8 @@ package cz.netkit.app.ssh
 
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.KeyPair
-import cz.netkit.shared.ssh.SshKeyInfo
+import java.nio.ByteBuffer
+import java.math.BigInteger
 import cz.netkit.shared.ssh.SshFailure
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -20,10 +21,31 @@ object SshCrypto {
     }
     fun fingerprint(blob: ByteArray): String = "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(blob))
     fun publicText(pair: KeyPair): String = ByteArrayOutputStream().also { pair.writePublicKey(it, "NetKit") }.toString("UTF-8").trim()
+    // RFC 4253 §6.6: string "ssh-rsa", mpint e, mpint n. Bound each length before allocation.
+    private fun rsaBits(blob: ByteArray): Int? {
+        if (blob.size !in 1..16384) return null
+        val input = ByteBuffer.wrap(blob)
+        fun field(): ByteArray? {
+            if (input.remaining() < Int.SIZE_BYTES) return null
+            val length = input.int
+            if (length !in 1..input.remaining()) return null
+            return ByteArray(length).also { input.get(it) }
+        }
+        if (field()?.decodeToString() != "ssh-rsa" || field() == null) return null
+        val modulus = field() ?: return null
+        if (input.hasRemaining() || modulus[0] < 0) return null
+        return BigInteger(1, modulus).bitLength()
+    }
+    fun weakerRsa(publicKey: String): Boolean {
+        if (publicKey.length > 16384 || !publicKey.startsWith("ssh-rsa ")) return false
+        val blob = try { Base64.getDecoder().decode(publicKey.substringAfter(' ').substringBefore(' ')) }
+            catch (_: IllegalArgumentException) { return false }
+        return rsaBits(blob) in 1..3071
+    }
     fun validate(pair: KeyPair) {
         if (pair.keyType == KeyPair.DSA) throw SshImportException(SshFailure.IMPORT_DSA)
         if (pair.keyType !in listOf(KeyPair.ED25519, KeyPair.ECDSA, KeyPair.RSA)) throw SshImportException(SshFailure.IMPORT_FORMAT)
-        if (pair.keyType == KeyPair.RSA && pair.keySize < 3072) throw SshImportException(SshFailure.IMPORT_RSA_SMALL)
+        if (pair.keyType == KeyPair.RSA && (rsaBits(pair.publicKeyBlob) ?: throw SshImportException(SshFailure.IMPORT_FORMAT)) < 2048) throw SshImportException(SshFailure.IMPORT_RSA_SMALL)
     }
     fun generate(type: Int): Pair<ByteArray, String> {
         configure(); require(type in listOf(KeyPair.ED25519, KeyPair.ECDSA, KeyPair.RSA))

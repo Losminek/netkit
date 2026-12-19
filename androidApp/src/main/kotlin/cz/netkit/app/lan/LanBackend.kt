@@ -29,7 +29,6 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -78,12 +77,14 @@ internal class LanBackend(context: Context) {
 
     fun observeWifi() = wifiChanges().map { withContext(Dispatchers.IO) { wifi() } }.distinctUntilChanged()
 
-    fun wifiChanges() = callbackFlow<Unit> {
+    fun wifiChanges(includeCapabilities: Boolean = true) = callbackFlow<Unit> {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { trySend(Unit) }
             override fun onLost(network: Network) { trySend(Unit) }
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) { trySend(Unit) }
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { trySend(Unit) }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (includeCapabilities) trySend(Unit)
+            }
         }
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
@@ -91,20 +92,6 @@ internal class LanBackend(context: Context) {
         trySend(Unit)
         awaitClose { connectivity.unregisterNetworkCallback(callback) }
     }
-
-    /**
-     * Every LinkProperties change of a non-VPN Wi-Fi, also when [observeWifi] stays the same (same
-     * address/prefix/interface): new IPv6 address, DNS or domain from DHCP/RA (revize 39/1).
-     */
-    fun linkPropertiesChanges() = callbackFlow<Network> {
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) { trySend(network) }
-        }
-        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-        connectivity.registerNetworkCallback(request, callback)
-        awaitClose { connectivity.unregisterNetworkCallback(callback) }
-    }.conflate()
 
     fun checkWifi(wifi: LanWifi) {
         val caps = connectivity.getNetworkCapabilities(wifi.network)
@@ -155,7 +142,7 @@ internal class LanBackend(context: Context) {
         checkRoute(route)
         // IPv6 (zadání 39): ICMPv6 ping socket; DF does not exist there, the MTU sweep stays IPv4 (ipv6Refusal).
         if (isIpv6Target(address)) return WifiIcmp6.echo(route.network, toolInetAddress(address, route.interfaceName) as java.net.Inet6Address,
-            timeoutMs, payload.coerceAtMost(1452))
+            timeoutMs, payload.also { require(it <= IPV6_PING_PAYLOAD_MAX) }) // ipv6Refusal rejects more (revize 69 V6)
         return WifiIcmp.echo(route.network, address, timeoutMs, payload, df)
     }
     suspend fun ping(route: ToolRoute, address: String, timeoutMs: Int, ttl: Int? = null): PingReply {

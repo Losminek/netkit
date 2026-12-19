@@ -35,6 +35,12 @@ class SftpTest {
         assertEquals(SFTP_MAX_NAME, displaySftpName("a".repeat(400)).length)
     }
 
+    @Test fun displayReplacesEveryUnsafeFormatCharacterButKeepsJoiners() {
+        for (code in unsafeFormatCodes)
+            assertEquals("a?b", displaySftpName("a${code.toChar()}b"), "code $code")
+        assertEquals("a\u200Cb\u200Dc", displaySftpName("a\u200Cb\u200Dc"))
+    }
+
     @Test fun directoriesFirstThenName() {
         val sorted = sortSftpEntries(listOf(
             SftpEntry("b.txt", SftpEntryKind.FILE, 1, 0), SftpEntry("Zeta", SftpEntryKind.DIRECTORY, 0, 0),

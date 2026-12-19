@@ -2,7 +2,7 @@
 <resources>
     <string name="ssh_import_profiles">Import SSH profiles</string>
     <string name="ssh_import_title">Import SSH profiles</string>
-    <string name="ssh_import_summary">New: %1$d · changed: %2$d · unchanged: %3$d · skipped: %4$d</string>
+    <string name="ssh_import_summary">New: %1$d · changed: %2$d · unchanged: %3$d · skipped: %4$d</string>
     <string name="ssh_import_source">Source: %1$s</string>
     <string name="ssh_import_new">New profiles</string>
     <string name="ssh_import_updated">Profiles to update</string>
@@ -25,7 +25,7 @@
     <string name="ssh_import_io">The file could not be read or saved.</string>
     <string name="ssh_import_timeout">Reading the file took too long.</string>
     <string name="ssh_import_key_unavailable">The selected key is no longer on the phone. Choose another one.</string>
-    <string name="ssh_import_size">The file is larger than 256 KiB.</string>
+    <string name="ssh_import_size">The file is larger than 256 KiB.</string>
     <string name="ssh_import_utf8">The file is not valid UTF-8.</string>
     <string name="ssh_import_schema">Unsupported file version. Create it again with the current script.</string>
     <string name="ssh_import_unknown_field">The file contains an unknown field. Create it with netkit_ssh_export.py.</string>
@@ -43,7 +43,7 @@
     <string name="ssh_import_startup_warning">The startup command runs after you confirm the connection. Check its contents.</string>
     <string name="ssh_create_key">Create key</string>
     <string name="ssh_export_duplicates">Cannot export profiles: multiple profiles share these names (%1$s). Rename them before exporting.</string>
-    <string name="ssh_export_size">Cannot export profiles: the file exceeds 256 KiB. Shorten startup commands or reduce the number of profiles.</string>
+    <string name="ssh_export_size">Cannot export profiles: the file exceeds 256 KiB. Shorten startup commands or reduce the number of profiles.</string>
     <string name="ssh_profile_unavailable">The profile was deleted. Cannot reconnect.</string>
     <string name="ssh_edit_profile">Edit profile %1$s</string>
     <string name="ssh_delete_profile_action">Delete profile %1$s</string>

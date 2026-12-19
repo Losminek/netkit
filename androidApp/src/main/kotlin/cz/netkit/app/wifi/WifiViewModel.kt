@@ -93,6 +93,14 @@ class WifiViewModel(application: Application) : AndroidViewModel(application) {
     private var passiveAfterMs = 0L
     private val passiveObserver = ForegroundScanObserver(WifiScanEvents(app, wifi)::subscribe, ::readPassiveResults)
 
+    private val firstVisit = FirstSpectrumVisit()
+
+    internal fun onExternalSpectrumOpen() = firstVisit.consume()
+
+    internal fun onSpectrumOpened(issue: WifiAccessIssue) {
+        if (firstVisit.shouldScan(issue, scanBudget().remaining)) scan()
+    }
+
     internal fun scanBudget(): WifiScanBudget = scanWindow.budget()
 
     // --- Zadání 38: pins and scan export ------------------------------------------------------

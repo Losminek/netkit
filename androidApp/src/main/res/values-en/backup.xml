@@ -10,7 +10,7 @@
     <string name="backup_open">Open backup to restore</string>
     <string name="backup_unlock">Decrypt and preview</string>
     <string name="backup_preview">Select sections to restore. Preferences, favorites, servers and settings will be replaced. Profiles and devices will be merged.</string>
-    <string name="backup_changes">Added %1$d · changed %2$d · skipped %3$d</string>
+    <string name="backup_changes">Added %1$d · changed %2$d · skipped %3$d</string>
     <string name="backup_restore">Restore selected sections</string>
     <string name="backup_restart_note">NetKit will prepare the changes and close. All changes will take effect together on the next launch. If an affected store changes before then, the restore will be canceled.</string>
     <string name="backup_restart">Confirm and close NetKit</string>

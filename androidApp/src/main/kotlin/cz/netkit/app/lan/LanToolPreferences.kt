@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import cz.netkit.shared.backup.TOOL_DEFAULT_PORTS
 import cz.netkit.shared.lan.MaskInterpretation
 import cz.netkit.shared.lan.ToolTargets
 import java.io.InputStream
@@ -19,10 +20,14 @@ import kotlinx.serialization.json.Json
 internal data class LanToolPreferences(
     val ping: PingFields = PingFields(),
     val subnetInput: String? = null,
-    val ports: String = "22,80,443,445,3389,8080",
+    val ports: String = TOOL_DEFAULT_PORTS,
     val maskInterpretation: MaskInterpretation = MaskInterpretation.NETMASK,
     /** Zadání 48: shared history and favourite targets of the single-target tools (only on this device). */
     val targets: ToolTargets = ToolTargets(),
+    /** Local navigation history, outside the configuration backup. Contains tool names only. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val recentTools: List<String> = emptyList(),
 )
 
 internal object LanPreferencesSerializer : Serializer<LanToolPreferences> {

@@ -1,0 +1,21 @@
+<resources>
+    <string name="ssh_prefill_device">Device</string>
+    <string name="ssh_empty_add">Add SSH profile</string>
+    <string name="ssh_empty_import">Import</string>
+    <string name="ssh_legacy_option">Allow weak algorithms</string>
+    <string name="ssh_legacy_tag">weak</string>
+    <string name="ssh_legacy_warning">This profile can use SHA-1 key exchange and RSA signatures, AES-CBC encryption and HMAC-SHA1. Stronger algorithms take priority.</string>
+    <string name="ssh_algo_legacy_hint">For this category the server offers an algorithm available under “Allow weak algorithms” in the “%1$s” profile.</string>
+    <string name="ssh_rsa_weaker">weaker</string>
+    <string name="ssh_tunnel_only">Tunnel only</string>
+    <string name="ssh_tunnel_hint">Add at least one -L or -D forward. No shell or PTY will open and the startup command will be skipped.</string>
+    <string name="ssh_tunnel_confirm">Connect the tunnel to %1$s?</string>
+    <string name="ssh_tunnel_elapsed">Connected for %1$d:%2$02d:%3$02d</string>
+    <string name="ssh_tunnel_disconnect">Disconnect</string>
+    <string name="ssh_tunnel_login">Show SOCKS login</string>
+    <string name="ssh_password_target_title">Use the saved password for the new target?</string>
+    <string name="ssh_password_target">Previous target: %1$s\nNew target: %2$s\nIf you keep the password, the app will send it to the new target when connecting.</string>
+    <string name="ssh_password_keep">Keep password</string>
+    <string name="ssh_password_delete">Delete password</string>
+    <string name="ssh_password_cleanup_pending">The profile is saved. Deletion of the previous password will be retried on the next load.</string>
+</resources>

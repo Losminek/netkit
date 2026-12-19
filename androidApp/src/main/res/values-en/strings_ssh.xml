@@ -42,7 +42,7 @@
     <string name="ssh_add_key_first">First create or import a key under Keys.</string>
     <string name="ssh_startup_command">Startup command (optional, single line)</string>
     <string name="ssh_keepalive">Keepalive in seconds (0–300; 0 disables)</string>
-    <string name="ssh_profile_validation">Enter a name, host and username. Port 1–65535; no control characters. The startup command runs automatically after you confirm connection.</string>
+    <string name="ssh_profile_validation">Enter a name, host and username. Port 1–65535; no control characters. The startup command runs automatically after you confirm connection.</string>
     <string name="ssh_save">Save</string>
     <string name="ssh_back">Back</string>
     <string name="ssh_discard">Discard unsaved changes?</string>
@@ -52,14 +52,14 @@
     <string name="ssh_protection_unknown">Keystore protection level is unavailable.</string>
     <string name="ssh_key_name">Key name</string>
     <string name="ssh_ed25519">Ed25519</string>
-    <string name="ssh_rsa">RSA 3072</string>
+    <string name="ssh_rsa">RSA 3072</string>
     <string name="ssh_ecdsa">ECDSA P-256</string>
     <string name="ssh_generate">Generate key</string>
     <string name="ssh_choose_key">Choose OpenSSH / PEM file</string>
     <string name="ssh_file_selected">File selected</string>
     <string name="ssh_passphrase">Imported key passphrase</string>
     <string name="ssh_import">Import key</string>
-    <string name="ssh_key_policy">Ed25519, ECDSA and RSA of at least 3072 bits are supported. Private keys are stored encrypted; passphrases are not saved. Remove a key from profiles before deleting it.</string>
+    <string name="ssh_key_policy">Ed25519, ECDSA and RSA imports of at least 2048 bits (3072 bits for new keys) are supported. Private keys are stored encrypted; passphrases are not saved. Remove a key from profiles before deleting it.</string>
     <string name="ssh_copy_public">Copy public key</string>
     <string name="ssh_delete_key">Delete private key %1$s? This cannot be undone.</string>
     <string name="ssh_clipboard">NetKit SSH</string>
@@ -100,7 +100,6 @@
     <string name="ssh_ctrl_c">Ctrl-C</string>
     <string name="ssh_input_hint">Send text does not send Enter. Use Ctrl/Alt with one character; Enter and other keys have separate buttons.</string>
     <string name="ssh_paste_confirm">Review pasted text</string>
-    <string name="ssh_paste_warning">Control characters and newlines will become spaces. Text goes into the input field; send it and press Enter separately.</string>
     <string name="ssh_insert">Insert into input</string>
     <string name="ssh_auth_identity">You are authenticating to: %1$s</string>
     <string name="ssh_server_prompts">The following prompt text is supplied by this server:</string>

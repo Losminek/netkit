@@ -35,6 +35,10 @@ internal fun DiagnosticPanel(state: LanUiState, model: LanViewModel) {
                 RecordType.entries.forEach { type -> ChoiceChip(type.name, state.recordType == type) { model.recordType(type) } }
             }
         }
+        if (state.tool == LanTool.RECORDS) {
+            Field(state.recordServer, model::recordServer, R.string.lan73_dns_server, !state.busy, mono = true)
+            if (state.recordServer.isNotBlank()) Text(stringResource(R.string.lan73_dns_note))
+        }
         when (state.tool) {
             LanTool.RDAP -> Text(stringResource(R.string.diag_rdap_note))
             LanTool.WEB -> Text(stringResource(R.string.diag_web_note))
@@ -59,20 +63,21 @@ internal fun DiagnosticPanel(state: LanUiState, model: LanViewModel) {
                 NeutralButton(stringResource(R.string.diag_prefill_redirect), { model.diagnosticInput(target) })
             }
             if (state.tool == LanTool.RECORDS && state.canCompare) {
-                Text(stringResource(R.string.diag_split_warning), color = NetKitTheme.colors.muted)
+                Text(stringResource(if (state.recordServer.isBlank()) R.string.diag_split_warning else R.string.lan73_split_disabled), color = NetKitTheme.colors.muted)
                 NeutralButton(stringResource(R.string.diag_split), { model.startDiagnostic(compare = true) },
-                    enabled = state.diagnosticInput.isNotBlank())
+                    enabled = state.diagnosticInput.isNotBlank() && state.recordServer.isBlank())
             }
         }
     }
 }
 
-internal fun RecordReply.rows(query: String, type: RecordType, route: String): List<LanResult> {
+internal fun RecordReply.rows(query: String, type: RecordType, route: String, serverInfo: String? = null): List<LanResult> {
     val bits = listOf("AA" to 0x0400, "TC" to 0x0200, "RD" to 0x0100, "RA" to 0x0080)
     val header = "RCODE=$rcode ${dnsRcodeName(rcode).orEmpty()} · " + bits.joinToString(" ") { (name, mask) ->
         "$name=${if (flags and mask != 0) 1 else 0}"
     }
-    return listOf(LanResult(query, type.name, method = route, detail = header)) + records.map { rr ->
+    val detail = listOfNotNull(serverInfo, header).joinToString("\n")
+    return listOf(LanResult(query, type.name, method = route, detail = detail)) + records.map { rr ->
         val type = RecordType.entries.firstOrNull { it.code == rr.type }?.name ?: "TYPE${rr.type}"
         LanResult(rr.owner, "$type · TTL=${rr.ttl}", route, detail = rr.value)
     }

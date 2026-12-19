@@ -19,7 +19,7 @@
         <item quantity="many">%d neplatné nebo nadbytečné položky serveru vynecháno</item>
         <item quantity="other">%d neplatných nebo nadbytečných položek serveru vynecháno</item>
     </plurals>
-    <string name="ssh_algo_policy">NetKit politiku algoritmů neoslabuje. Na serveru je potřeba povolit některý z algoritmů, které NetKit podporuje.</string>
+    <string name="ssh_algo_policy">NetKit algoritmy automaticky nepřidává. Na serveru je potřeba povolit některý z algoritmů, které NetKit podporuje.</string>
     <string name="ssh_algo_show">Podrobnosti</string>
     <string name="ssh_algo_hide">Skrýt</string>
     <string name="ssh_algo_copy">Kopírovat</string>
@@ -32,7 +32,7 @@
     <string name="lan_port_tcp_ping">TCP ping v Nástrojích</string>
     <string name="lan_port_web_tls">Web/TLS v Nástrojích</string>
     <!-- Vlna 6 F4: čip běžícího pingu v liště -->
-    <string name="lan_run_chip_loss">ztráta %1$d %%</string>
+    <string name="lan_run_chip_loss">ztráta %1$d %%</string>
     <string name="lan_run_chip_open">Zpět do Nástrojů</string>
     <!-- Vlna 6 B6: stav internetu podle systému -->
     <string name="internet_validated_tag">Internet ověřen</string>

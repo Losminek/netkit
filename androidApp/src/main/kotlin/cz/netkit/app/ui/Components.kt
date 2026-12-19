@@ -156,28 +156,30 @@ private val LightShadowInk = Color(0xFF0C2D41)
  */
 @Composable internal fun AdaptiveHeader(
     title: String, titleGap: Dp, subtitle: (@Composable () -> Unit)?, trailing: (@Composable RowScope.() -> Unit)?,
+    compact: Boolean = false,
 ) {
     val colors = NetKitTheme.colors
     val measurer = rememberTextMeasurer()
-    val style = NetKitType.screenTitle
+    val style = if (compact) NetKitType.panelTitle else NetKitType.screenTitle
     val words = remember(title) { headerWords(title) }
     Layout(
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(titleGap)) {
-                Text(title, Modifier.semantics { heading() }, style = style, color = colors.text)
-                subtitle?.invoke()
+                Text(title, Modifier.semantics { heading() }, style = style, color = colors.text,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                if (!compact) subtitle?.invoke()
             }
             if (trailing != null) Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.medium), content = trailing)
         },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = Spacing.tiny),
+        modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 52.dp).padding(top = if (compact) 0.dp else Spacing.tiny),
     ) { measurables, constraints ->
         val gap = Spacing.medium.roundToPx()
         val action = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val longestWord = words.maxOfOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } ?: 0
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth
             else measurables[0].maxIntrinsicWidth(Constraints.Infinity) + (action?.let { it.width + gap } ?: 0)
-        val stacked = action != null && longestWord + gap + action.width > width
+        val stacked = !compact && action != null && longestWord + gap + action.width > width
         val textWidth = if (action != null && !stacked) width - gap - action.width else width
         val text = measurables[0].measure(Constraints(maxWidth = textWidth.coerceAtLeast(0)))
         if (action == null || !stacked) {

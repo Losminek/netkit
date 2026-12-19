@@ -2,7 +2,7 @@
 
 Stav 2026-10-27: **datová vrstva** (M4 A2) a **UI v Přehledu** (M4 A3, větev `claude/m4-a3-prehled`,
 §7) napsané, unit testy a build prošly. Emulátor ani fyzický telefon: NOT RUN (checklist
-[testování §13](../testovani.md#13-fyzický-checklist-m4), M4-10 až M4-19 a M4-20 a dál).
+[testování §13](../testovani.md#13-fyzický-checklist-m4-060-dev), M4-10 až M4-19 a M4-20 a dál).
 Rozhodnutí: interní pracovní záznam F3, F4 a O-4. Oprávnění: [bezpečnost § Mobilní síť](../bezpecnost.md#mobilní-síť-m4-2026-10-27).
 
 ## 1. Co karta ukazuje

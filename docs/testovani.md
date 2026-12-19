@@ -16,8 +16,8 @@ Pravidlo: tvrzení „funguje na telefonu“ bez záznamu fyzického testu se ne
 
 ## 2. Emulátor — přístup a omezení
 
-Vlastní AVD `netkit-api35` bez zámku, port 5556; vytvoření a přesné spuštění viz
-[toolchain.md §6](toolchain.md#6-izolované-avd-netkit-d-2-2026-10-26). Sdílený `rex-api35`
+Vlastní AVD `netkit-api35` bez zámku, port 5556; požadavky na prostředí viz
+[toolchain.md](toolchain.md). Sdílený `rex-api35`
 na 5554 se nepoužívá a jeho PIN ani konfigurace se nemění.
 
 ```bash
@@ -313,7 +313,7 @@ vrať původní testovací nastavení a odstraň dočasný testovací účet vla
 | 115 | SSH — Přihlas se Ed25519 klíčem. | Klíčová autentizace uspěje. | NOT RUN |
 | 116 | SSH — Importuj vlastní šifrovaný klíč se správnou passphrase. | Uloží se pouze šifrovaně. | NOT RUN |
 | 117 | SSH — Importuj s chybnou passphrase. | Rozlišená chyba bez tichého vytvoření nového klíče. | NOT RUN |
-| 118 | SSH — Importuj testovací RSA pod 3072 bitů. | Odmítnuto. | NOT RUN |
+| 118 | SSH — Importuj testovací RSA pod 2048 bitů (od zadání 71; 2048 až 3071 projde se štítkem „slabší“). | Odmítnuto. | NOT RUN |
 | 119 | SSH — Importuj testovací DSA klíč. | Odmítnuto. | NOT RUN |
 | 120 | SSH — Připoj se k testovacímu serveru jen se SHA-1/DSA/CBC. | Odmítnuto bez slabého fallbacku. | NOT RUN |
 | 121 | SSH — Vyvolej DNS chybu vlastním neexistujícím testovacím názvem. | Rozlišená DNS chyba. | NOT RUN |
@@ -354,7 +354,7 @@ vrať původní testovací nastavení a odstraň dočasný testovací účet vla
 | 168 | Wake-on-LAN — Nastavte TCP kontrolu s probeHost/probePort a dobou kontroly 20 s; vlastní cíl předem vypněte a probuďte. | Po prechecku a paketech běží opakované kontroly po nejvýše 20 s; zachycená odpověď se odliší od odeslání. Neodpověď neprokazuje vypnutí. | NOT RUN |
 | 169 | Wake-on-LAN — Nastav ICMP kontrolu s probeHost. | Kontrola jde po stejné Wi-Fi Network nebo hlásí nedostupnost. | NOT RUN |
 | 170 | Wake-on-LAN — Zrušte běžící kontrolu probuzení. | Kontrola se ukončí, další sonda se nespustí a pozdní odpověď nepřepíše stav zrušení. | NOT RUN |
-| 171 | Wake-on-LAN — Probuď zařízení s VPN a mobilními daty. | UDP i DNS a kontrola jdou po Wi-Fi mimo VPN, dolož capturem. | NOT RUN |
+| 171 | Wake-on-LAN — Probuď zařízení bez volby Povolit VPN na Wi-Fi při aktivní VPN a mobilních datech. | UDP i DNS a kontrola jdou po Wi-Fi mimo VPN, dolož capturem. | NOT RUN |
 | 172 | Wake-on-LAN — Vypni Wi-Fi při odeslání. | Žádný fallback na mobilní síť. | NOT RUN |
 | 173 | Wake-on-LAN — Seřaďte názvy s diakritikou a dvojicí H, Ch, I. | České řazení zachová Ch mezi H a I; záznamy ani nastavení se neztratí. | NOT RUN |
 | 174 | Wake-on-LAN — Přesuň zařízení ručně nahoru/dolů. | Pořadí přetrvá restart. | NOT RUN |
@@ -1007,7 +1007,7 @@ Pouze správce na fyzickém telefonu (testovací telefon). Zapsat verzi/commit A
 | SYS46-13 | CS i EN, velké písmo (systém 130 %): celé Nastavení. | Segmenty čitelné, texty se nezalamují do nečitelna, tlačítka dostupná. | NOT RUN |
 | SYS46-14 | Systémový jazyk telefonu English (jen angličtina); v NetKitu Nastavení → Jazyk: Čeština; pak otočit telefon, odejít na plochu a vrátit se, zavřít NetKit zpět z Přehledu a otevřít znovu. | Celá aplikace zůstane česky ve všech krocích (žádné anglické texty po znovuvytvoření obrazovky). | NOT RUN |
 | SYS46-15 | Systémové jazyky Čeština + English (dva jazyky v seznamu), v NetKitu Jazyk: Systém. | NetKit je česky (dřív hrozilo, že druhý jazyk seznamu přebije češtinu). | NOT RUN |
-| SYS46-16 | Uložit dva cíle v Nástrojích, jeden označit jako oblíbený. V Nastavení zvolit Vymazat historii cílů, poprvé zrušit a podruhé potvrdit. | Po zrušení oba cíle zůstanou v historii. Po potvrzení je počet nula a oblíbený cíl zůstane i po opětovném otevření Nástrojů. | NOT RUN |
+| SYS46-16 | Uložit dva cíle v Nástrojích, jeden označit jako oblíbený. V Nastavení u řádku Historie cílů nástrojů zvolit Smazat, poprvé zrušit a podruhé potvrdit. | Po zrušení oba cíle zůstanou v historii. Po potvrzení je počet nula a oblíbený cíl zůstane i po opětovném otevření Nástrojů. | NOT RUN |
 | SYS46-17 | Umístit oba widgety, připojit relaci s názvem shodným s hostem a přepnout jazyk CS ↔ EN při běžící relaci. | Texty widgetů, název a popis kanálu i běžící oznámení včetně akce mají nový jazyk. Místo adresy se zobrazí „Relace 1“ / „Session 1“. | NOT RUN |
 ## 23. SSH na pozadí a SFTP (zadání 42) a opravy kódu 41
 
@@ -1489,3 +1489,159 @@ Stav všech položek **NOT RUN**. Ověří správce na testovacím telefonu (And
 | Náhledy a plocha | WoL má kulaté tlačítko a čitelný stav včetně času, Rychlost ukazuje celé Mb/s, Veřejná IP 4×1 čitelného poskytovatele, Mobilní síť obě SIM. |
 | Vzhled | Zvolit Oceán a postupně světlý, tmavý a čistě černý vzhled. Porovnat konfiguraci widgetů s aplikací. |
 | Kopie IP | Na Androidu 13+ zkopírovat IP z widgetu. Náhled schránky má hodnotu skrýt, vložení má vrátit celou adresu. |
+
+## Revize 69 – opravy po 2.1.1
+
+Stav všech položek **NOT RUN**. Emulátor ověřil V3, V6, V7, V12 a nbsp u kanálu.
+
+| Scénář | Co zapsat |
+|---|---|
+| V1 dlouhý výstup | SSH na prvek, `show run` / `/export` delší než obrazovka: pohled skončí u promptu. Během výpisu posun nahoru zůstane na místě, návrat úplně dolů znovu sleduje konec. |
+| V2 reconnect | Zapnutý log relace a otevřené SFTP, přerušit spojení (Wi-Fi off/on), znovu připojit: log má předěl konce relace, SFTP po reconnectu funguje. |
+| V3 dlaždice | V Přehledu nechat segment Rychlost, odejít, klepnout na dlaždici „Signál Wi-Fi“: otevře se Živě. Ikona aplikace segment nemění. |
+| V4 widget Mobilní síť | 2×1 se dvěma SIM: když datová SIM nemá nové měření a druhá ano, widget ukáže zastaralý stav. 4×2: zastaralá SIM bez barvy kvality, čerstvá s barvou. |
+| V5 záloha | V pingu nechat interval `1e0` a v portech `22,ssh`, udělat zálohu: export projde, po obnově interval 1.0 a výchozí porty. |
+| V11 styl widgetu | Přidat widget bez konfigurace, jinému změnit styl: první widget si styl ponechá. |
+| V12 editor konzole | Telnet editor s rozepsaným názvem, otočit telefon: hodnoty zůstanou. |
+
+## Vlna 7 – ověření v emulátoru
+
+Koordinátor testoval 2026-12-19 na vlastním AVD `netkit-api35` (API 35, port 5556, čeština, debug APK). Řezy 71–75 ověřil na APK z `9477674`, řez 76 na dvou následných APK. V crash logu za celý běh nebyl žádný pád. Fyzický telefon u všech řezů **NOT RUN**.
+
+| Řez | Ověřeno v emulátoru | NOT RUN |
+|---|---|---|
+| 71 · SSH profily | **PASS.** „Jen tunel“ bez pravidla nešel uložit. Otisk při prvním připojení odpovídal otisku testovacího serveru. Tunel `-L 127.0.0.1:8084 → 18084` přenesl 13 bajtů oběma směry, po odpojení port odmítl spojení. Při změně hostu dialog ukázal oba cíle. „Smazat heslo“ uložilo nový cíl bez hesla. | „Ponechat heslo“, „Zrušit“ a slabé algoritmy v UI. |
+| 72 · Terminál | **PASS přes Telnet na vlastní posluchač.** Přímé psaní, Backspace (`0x7f`), zalomení i mazání přes konec řádku. Dialog pro 18 řádků ukázal náhled, varování a prodlevy 0/50/200/500 ms. Při nastavených 200 ms dorazily řádky v pořadí s rozestupy 194–223 ms. Po zastavení hlásil terminál „11 z 18“, další řádek neodešel a šlo hned psát. Klávesy `?` a `\|` odeslaly znak, posun lišty nic. Podržení šipky na 1 s odeslalo 11 znaků s rozestupy přibližně 60 ms, klepnutí jeden. | „Jako jeden řádek“, lokální echo, USB konzole. |
+| 73 · LAN | **PASS.** Hledání sousedů skončilo samo bez výjimky, v síti emulátoru našlo 0 zařízení. DNS dotaz šel na zvolený server `10.0.2.3`. | Odpovědi skutečných zařízení MikroTik a Ubiquiti. |
+| 74 · Nastavení a widgety | **PASS.** Ze Spektra, Zařízení, Terminálu i WoL šlo otevřít Nastavení a vrátit se na stejné místo. | Widgety na ploše. |
+| 75 · Diagnostika | **PASS.** Měření, otevření Nastavení nad diagnostikou, návrat a otočení. Změna Wi-Fi zneplatnila výsledek, na mobilních datech se vynechala brána. | Reálný přihlašovací portál, výpadek Soukromého DNS a další scénáře fyzického checklistu. |
+| 76 · První APK | **PASS.** Mřížka nástrojů, jeden sloupec při písmu 1,6 a naposledy použité nástroje. Ping přežil Zpět, návrat přes dlaždici i otočení. Spektrum a Přehled na šířku měly dva samostatně posuvné sloupce. První otevření Spektra spustilo jeden sken, návrat žádný (zbývaly 3 ze 4). SSID u vrcholu, pásma kvality v grafu, barva jen u nenulové ztráty a obchůzka v jednom řádku. Vlastní iperf3 na loopbacku při limitu 80 Mbit/s naměřil odesílání 79,3 a stahování 80,0 Mbit/s (server 80,2). Po restartu ciferník ukázal poslední měření s časem a sloupce odpovídaly řádkům historie. **FAIL** – sbalená hlavička ve Výrobci MAC při písmu 1,3 bránila posunu na konec. | — |
+| 76 · Po opravách | **PASS po opravě.** Ve Výrobci MAC při písmu 1,3 šlo dojet na konec se sbalenou hlavičkou a tahem dolů ji obnovit. Zpět bylo vlevo před názvem i po sbalení, Nastavení jen jako ikona, dlaždice měly vlastní ikony. Dlaždice pingu hlásila „Probíhá měření“. Ping pokračoval po otočení, ve Spektru (čip se Zastavit) i po návratu. Na šířku zůstala hlavička kompaktní, první řada čitelná a dolní okraj běžícího nástroje na hraně okna. Seznam Spektra zobrazil typografické minus. Kvůli `configChanges` se znovu prošlo i otočení mimo Nástroje: živá SSH relace změnila PTY z 50 na 97 sloupců a zpět a psaní šlo v obou polohách, test rychlosti proti vlastnímu iperf3 otočení za běhu nepřerušilo (79,8 Mbit/s v aplikaci i na serveru) a diagnostika otočená hned po spuštění doběhla. Aktivita se přitom nevytvořila znovu. Z pingu Nastavení a Zpět zachovalo zadaný cíl, druhé Zpět otevřelo rozcestník a čip běžícího pingu ve Spektru vrátil na ping. | Otočení při skenu a obchůzce, instrumentační scénáře (`androidTest` jen přeložené), TalkBack, tablet. |
+
+## Zadání 72 – víceřádkové vložení, klávesy CLI, konzole
+
+Na telefonu jsou všechny položky **NOT RUN**. Vkládat jen do vlastního testovacího prvku a nejdřív neškodné příkazy (`show clock`, `/system identity print`).
+
+| Scénář | Co zapsat |
+|---|---|
+| T72-1 Po řádcích, SSH | 5 řádků `show …` s koncem řádku i bez něj, prodleva 50 ms. Pořadí, provedení posledního řádku, text v dialogu. |
+| T72-2 Zastavit | 80 řádků s prodlevou 500 ms, po pár řádcích **Zastavit**. Na prvek už nic nepřijde, počet odpovídá výpisu (±1 právě zapisovaný řádek). Psaní hned funguje. |
+| T72-3 Odpojení a reconnect | Během vkládání vypnout Wi-Fi, po chvíli připojit stejnou záložku. Zbytek textu se nesmí objevit. |
+| T72-4 Bracketed paste | Linux s bash/zsh: dialog hlásí jeden blok, po odeslání text čeká na Enter. |
+| T72-5 Sériová linka 9600 Bd | 80 řádků konfigurace s prodlevou 0 a 200 ms. Zapsat ztracené znaky. |
+| T72-6 Limity a zdroje | 2001 řádků a text nad 64 KiB se odmítne. Zopakovat ze schránky klávesnice a v záložním poli. |
+| T72-7 Náhled a zápis | Vložit syntetický text s tabulátorem, BOM na začátku, U+202E uvnitř slova a U+2028 na konci. V CS i EN ověřit hlášení o náhradě. V náhledu, v poli i na testovacím příjemci mají být stejné mezery, bez doplnění příkazu a bez Enter za U+2028. |
+| T72-8 Lišta | `?`, svislá čára, Ctrl+C, Ctrl+Z. Posun řady se začátkem na šipce nic neodešle. |
+| T72-9 Opakování | Podržet šipku a Backspace: začátek po 400 ms, konec při uvolnění, odpojení a přepnutí aplikace. Krátké klepnutí pošle jeden znak. |
+| T72-10 TalkBack | Popis každé klávesy v obou řadách, dvojí poklepání pošle šipku jednou. |
+| T72-11 Konec řádku | Sériové zařízení s CR, LF a CR LF: Enter z klávesnice, lišty i vložení provede příkaz jednou. |
+| T72-12 Lokální echo | Zařízení bez echa: dopsat poslední buňku, smazat ji, znovu ji vyplnit a přejít na další řádek. Dvěma stisky Backspace smazat znak na novém řádku i poslední znak předchozího. Ověřit prompt, široký znak, šipky a absenci lokálně psaného textu v logu relace. |
+| T72-13 Formulář konzole | Písmo 1,3 a šířka 411 dp: popisek rychlosti vcelku, předvolba má zaškrtnutí. Zpět se změnou se zeptá, beze změny ne. |
+| T72-14 Jako jeden řádek | Vložit více řádků a zvolit „Jako jeden řádek“. V poli jsou místo konců řádků mezery, příjemci se nic neodešle. |
+
+## LAN nástroje 73 – fyzický checklist
+
+Stav všech položek **NOT RUN**. Zkoušet na vlastní Wi-Fi a vlastních zařízeních.
+
+| Scénář | Očekávaný výsledek |
+|---|---|
+| DNS s prázdným serverem, poté s IP vlastního resolveru | Prázdné pole používá resolver sítě. Přímý dotaz ukáže adresu, UDP, čas, RCODE a příznaky. U odpovědi s TC ověřit TCP na témže serveru. Neodpovídající server skončí do 5 s. |
+| VPN × Wi-Fi, IPv4 a IPv6 | Ověřit trasu pro adresu serveru, případně scope link-local. Porovnání je při vyplněném serveru zakázané. Po vyprázdnění funguje dosavadní porovnání. V historii a záloze není pole serveru. |
+| MikroTik a Ubiquiti | Před spuštěním žádný broadcast. Po spuštění zkontrolovat model, verzi, rozhraní, uptime a zdroj, jediný řádek na MAC, oznámení bez IP a kopii všech formátů MAC. Ping a SSH předvyplní vybranou IP. Seznam Zařízení se hledáním nezmění. |
+| Obsazený UDP 5678, opakovaný běh | Port obsadit jinou lokální aplikací na telefonu. Sousedé hlásí obsazený port a najdou odpovídající Ubiquiti. Po uvolnění portu znovu najdou i MikroTik. |
+| Zrušení a lifecycle | Zopakovat Stop, změnu nástroje, záložky, otočení, zamčení telefonu a vypnutí Wi-Fi. Ověřit uvolnění socketů a zámku, na mobilních datech nelze hledání spustit. |
+| Tabulky MAC | Vložit výpis každého vendora. Ověřit VLAN, port a jejich vynechání při konfliktu. Zkusit všechny tři zápisy také z detailu zařízení. |
+| Administrace brány | V rozbaleném Info o síti a v detailu brány vybrat HTTPS, poté HTTP. Ověřit adresu externího prohlížeče včetně závorek IPv6, chybovou hlášku bez obslužné aplikace a chybějící nabídku u link-local. |
+
+## Zadání 74 – Nastavení ze všech záložek, widgety Mobilní síť a Veřejná IP
+
+Na telefonu jsou všechny položky **NOT RUN**.
+
+| Scénář | Co zapsat |
+|---|---|
+| N74-1 cesta do Nastavení | Spektrum, Zařízení a Nástroje otevřou Nastavení ozubeným kolem v hlavičce. V seznamu Terminálu a ve WoL použít ⋮ → Nastavení. Zpět tlačítkem i gestem vrátí stejnou záložku, u Nástrojů i segment a vybraný nástroj. |
+| N74-2 otočení | Z Nástrojů otevřít Nastavení, otočit telefon, Zpět: vrátí Nástroje. Při návratu neproblikne Přehled. |
+| N74-3 běžící ping | Spustit průběžný ping, otevřít Nastavení: nahoře je čip s pingem, počet odpovědí roste. Po návratu ping běží dál. Klepnutí na čip v Nastavení otevře Nástroje. |
+| N74-4 klepnutí na záložku | Nastavení otevřené ze Spektra, klepnout na Přehled, pak znovu ⋮ → Nastavení a Zpět: zůstane Přehled, ne Spektrum. |
+| N74-5 otevřený terminál | V připojené relaci ani na zamčené záložce Terminál se Nastavení nenabízí. |
+| N74-6 hlavičky | Písmo 130 % a šířka 360 dp: Spektrum (Skenovat + kolo) a Zařízení (tři tlačítka) bez oříznutí, případně akce pod titulkem. |
+| N74-7 záloha | Nastavení → sekce Záloha → řádek otevře zálohu. Po obnově a novém startu je banner s výsledkem nahoře. |
+| N74-8 SIM bez signálu | Místo se slabým signálem nebo SIM, u které modem hlásí síť bez hodnoty: widget ukáže operátora, standard a „signál nedostupný“ šedě, TalkBack totéž. Ve 2×1 text není oříznutý, klepnutí obnoví měření a TalkBack řekne „Klepnutím obnovíte“. |
+| N74-9 SIM mimo síť | Vypnout jednu SIM v systému: zmizí jen ona. Režim letadlo: „Režim letadlo“. |
+| N74-10 veřejná IP | V síti s nefunkční IPv6 nebo blokovaným DNS TXT klepnout na obnovení widgetu: IPv4 se ukáže do 12 s, i když poskytovatel chybí. V běžné síti ho doplní další obnovení nebo otevření Přehledu. |
+| N74-11 sdílení klíče | Terminál → SSH klíče → Sdílet veřejný klíč: systémová nabídka, v e-mailu předmět `<název>.pub`. |
+
+## Vlna 7 – SSH profily (71, telefon)
+
+Všechny kroky čekají na fyzické ověření. Použít vlastní testovací prvky a jednorázové testovací přihlášení.
+
+| Krok | Očekávaný výsledek | Stav |
+|---|---|---|
+| V prázdném adresáři otevřít přidání i import. Z detailu zařízení otevřít SSH s nečíselným hostem. | Obě akce otevřou správný formulář či výběr souboru, předvyplněný název odpovídá jazyku. | NOT RUN |
+| Přímý server a následně ProxyJump s jedním starším hopem, např. jen AES-CBC. | Přísný profil selže, detail odkáže na příslušný profil. Po ručním zapnutí má jen povolený profil štítek „slabé“. Změněný host key se stále odmítne. | NOT RUN |
+| Import RSA 1024, 2048 a 3072, zapnutí slabých algoritmů při autentizaci klíčem. | 1024 odmítnut, 2048 má štítek „slabší“, 3072 jej nemá. Volba algoritmů nemění štítek klíče. | NOT RUN |
+| Změnit host, port či uživatele s uloženým heslem. Vyzkoušet všechny tři volby i přejmenování profilu. | Dialog uvádí oba cíle. Zrušení ponechá editor otevřený, ponechání použije heslo pro nový cíl, smazání vyžádá při připojení nové heslo. Samotné přejmenování proběhne přímo. | NOT RUN |
+| Zapnout Jen tunel s prázdnými pravidly, potom s -L a -D. Vyzkoušet oba listenery a obsazený port. | Bez pravidla nelze uložit. Připojení ukáže stav, dobu a kopírovatelné adresy. Obsazený port má chybu, funkční pravidlo přenáší data. Neotevře se terminál ani klávesnice. | NOT RUN |
+| Za běhu tunelu otočit displej, zamknout SSH, přejít na pozadí s povolenými oznámeními. Ukončit SSH na serveru, potom reconnect a Odpojit. | Doba přežije otočení, zámek skryje obsah, služba drží relaci. Ukončení na serveru se projeví v panelu a oznámení, reconnect obnoví listenery, odpojení uvolní porty. | NOT RUN |
+| Přenést profil pomocí v2 a celé konfigurační zálohy do čisté instalace. | Oba přenosy vyžadují nový souhlas se slabou sadou. Pouze obnova přesměrování obnoví Jen tunel. | NOT RUN |
+
+## Zadání 75 — diagnostika připojení na telefonu
+
+Test provede správce. Pouze na vlastních sítích. Stav při implementaci **NOT RUN**.
+
+- [ ] Na funkční Wi-Fi vyberte v Přehledu vlastní cíl a jméno. Spusťte diagnostiku přes ⋮. Zkontrolujte hodnoty v krocích, RSSI, adresy a pořadí všech šesti kroků. Na bráně, která filtruje echo, ověřte stav „Poznámka“, pokud Android ověřil internet nebo odpověděl vzdálený cíl. Bez obou důkazů má zůstat upozornění.
+- [ ] Na neověřené síti spusťte totéž z karty Připojení. Na vlastním portálu ověřte přednost přihlášení a systémový panel. Na síti s nefunkčním vlastním Soukromým DNS a dostupným IP cílem ověřte doporučení a cestu do systémového nastavení.
+- [ ] Na mobilních datech a VPN ověřte vynechání Wi-Fi a brány a popisek VPN. Přepněte síť během běhu, zopakujte jej a ověřte nové adresy. Běh dále zrušte tlačítkem, návratem, přepnutím záložky a zamknutím telefonu.
+- [ ] Vyzkoušejte Wi-Fi pouze s IPv6, síť s link-local IPv4 a stav bez připojení. Nedostupný výchozí IPv4 cíl na IPv6-only síti s ověřeným internetem nemá vést k diagnóze výpadku za bránou.
+- [ ] Na systémem ověřené síti s funkčním DNS zvolte cíl bez odpovědi na ICMP. Zopakujte s místním cílem a na IPv6-only síti bez cesty ke zvolenému IPv4 cíli. Internet má být „V pořádku“, závěr má uvést ověření Androidem, funkční DNS a chybějící potvrzení ICMP.
+- [ ] Z hotového výsledku přejděte do systémového nastavení Wi-Fi a vraťte se na stejné připojení. Po několika sekundách nechte telefon přejít na jinou síť. Původní výsledek má vystřídat nabídka opakování. Přepněte síť také před návratem a ověřte okamžité zneplatnění.
+- [ ] Otočte displej během měření. Ověřte dokončení stejného běhu. Spusťte měření znovu a přepněte aplikaci do pozadí. Po návratu musí být běh zastavený.
+- [ ] Záhlavím diagnostiky otevřete Nastavení aplikace. Šipka i systémové Zpět vrátí stejnou kartu. Za běhu se měření při otevření Nastavení zastaví. Z diagnostiky i překrytého Nastavení klepněte na záložku (včetně Přehledu), otevřete cíl z widgetu a ze zkratky. Vždy se otevře požadovaný cíl a stará karta se při návratu neobnoví.
+- [ ] V CS i EN při šířce 360 dp a písmu 1,3 ověřte zalomení, posun celé karty a pořadí TalkBack. Po změření má zaznít závěr. Zkontrolujte i dlouhou IPv6 a DNS jméno.
+- [ ] Ve sdíleném textu porovnejte závěr, stavy a soukromou adresu s kartou. Zkontrolujte absenci SSID, BSSID, veřejné IPv4/IPv6, cíle ICMP a jména DNS. Příjemce není třeba potvrzovat.
+
+## Řez 76 – vizuální kolo (koordinátor a telefon)
+
+Na telefonu jsou všechny položky **NOT RUN**.
+
+- [ ] Při písmu 1,3 otevřít Výrobce MAC. Tahem dojet ke konci, počkat na ustálení a dalším tahem k začátku obnovit podtitul. Ve dvou sloupcích vracet seznamy na začátek postupně.
+- [ ] Pod 480 dp výšky zkontrolovat kompaktní hlavičku při otevření Spektra, Zařízení, Nástrojů a detailu. První dlaždice mají celou ikonu vedle názvu. Zpět je vlevo, Nastavení pouze v hlavičce.
+- [ ] S TalkBackem ověřit roli dlaždice i stav obchůzky v klidu a za záznamu. Zkontrolovat tečku u běžícího nástroje, minus v diagnostice a na osách a primární volbu „Smazat heslo“ při změně cíle profilu.
+
+- [ ] V CS i EN otevřít Nástroje. Ověřit pět skupin včetně Sousedů a volby resolveru v DNS záznamech. Při písmu 1,3 ověřit jeden sloupec a dostupné akce. Otevřít čtyři nástroje a ověřit pořadí posledních tří.
+- [ ] Spustit ping na vlastní bránu, vrátit se na rozcestník a přes dlaždici zpět. Zkontrolovat spojitou sekvenci. Přepnout záložku a vrátit se přes čip. Otevřít Nastavení ozubeným kolem v kompaktní hlavičce a vrátit se do téhož nástroje. Vyzkoušet také přímý vstup ze zkratky, widgetu a detailu zařízení.
+- [ ] Na telefonu na výšku, na šířku pod 480 dp a na tabletu od 840 dp zkontrolovat graf a seznam Spektra a měřidlo, cestu, graf a latenci Přehledu. Posun každého sloupce zvlášť, návrat obou na začátek, dostupnost Nastavení v hlavičce, diagnostika z Přehledu a návrat. Vyzkoušet i vypnuté animace a TalkBack.
+- [ ] Odděleně otočit při pingu, skenu vlastní sítě, testu rychlosti a záznamu obchůzky. Po otočení i sbalení hlavičky musí pokračovat stejná operace s původním počítadlem, časem a vzorky. Ověřit sbalení obchůzky v klidu a dvojici ztrát s jednou nulovou hodnotou.
+- [ ] Na telefonu otevřít poprvé Spektrum bez přesné polohy, s vypnutou polohou a v nové relaci s udělenou přesnou polohou a volným rozpočtem. Ověřit absenci samovolné systémové žádosti, jediný pokus a následně pouze ruční spuštění. Prohlédnout skutečné SSID různých délek a pásma signálu ve světlém, tmavém i dynamickém schématu.
+- [ ] Po ukončení a novém otevření aplikace ověřit rychlost a čas posledního měření, záznam jen s uploadem, historii bez dat a shodu grafu s řádky. Při úzkém okně zkontrolovat zalomení kanálu, RSSI, jednotek a popisků SIM.
+
+## Zadání 78 – soupis zařízení na telefonu (správce, dosud neprovedeno)
+
+- [ ] V posunutém seznamu Zařízení klepnout u automatického hledání na „Změnit“. Dotaz na souhlas se ukáže na začátku seznamu. Samotné načtení sítě ani průběh skenu seznam neposunou.
+- [ ] Ve dvou vlastních Wi-Fi A a B se stejnou podsítí ověřit, že ukládání začíná vypnuté. V A povolit jen soupis, provést ruční sken. Telefon není v soupisu a první sken nemá štítky Nové. Bez dostupného SSID či brány je volba nedostupná s důvodem.
+- [ ] Přidat host, odpojit jiný. Zrušit probíhající sken a ověřit nezměněný soupis. Dokončit sken, rozbalit Chybějící a zkontrolovat poslední výskyt. Nové otevřít, uložit vlastní název a poznámku, ověřit předvyplnění WoL. Chybějící nemá ping, porty, SSH ani traceroute.
+- [ ] Změnit IP jednoznačně identifikovaného hosta a původní IP přidělit jinému. Po doběhnutí identifikace zkontrolovat názvy, první výskyt a počet záznamů. Ověřit hromadné označení jako známé.
+- [ ] Přepnout z A do B během skenu, potom během navazující identifikace. V B nesmí být jména z A. B povolit zvlášť, vrátit se do A a ověřit obě sítě po restartu aplikace.
+- [ ] Vypnout ukládání a ponechat soupis, provést další sken. Zapomenout souhlasy s hledáním, ověřit původní vazbu. Vyzkoušet přejmenování, potvrzení i zrušení smazání jedné sítě a všech sítí. Ověřit zachování souhlasu s hledáním po smazání soupisu.
+- [ ] U šifrovaného a otevřeného exportu ověřit výchozí stav zaškrtávátka. Na druhé instalaci obnovit vybranou sekci, ověřit zachování místních zařízení a ručně vybrat správný soupis v síti. Zkusit obnovu s odškrtnutou sekcí a ze starší zálohy.
+- [ ] V češtině i angličtině s velikostí písma 1,3 ověřit dlouhý název, poznámku, oba časy, sbalený seznam, výběr obnovené sítě a potvrzovací dialogy včetně ovládání na výšku.
+- [ ] Ve stejné Wi-Fi odebrat přístup k poloze a vrátit se do Zařízení. Pokud Android ponechal proces naživu, živý seznam a vybraný živý host zůstanou dostupné. Dokončit ruční sken, vrátit přístup a ověřit, že se čas posledního skenu v soupisu nezměnil.
+- [ ] Rozepsat název a poznámku v živém detailu, odrolovat mimo formulář a zpět. Nechat doběhnout sken, ve kterém host chybí. V uloženém detailu ověřit oba rozepsané údaje. V seznamu u zařízení bez zjištěného jména ověřit běžné písmo vlastního názvu a adresní písmo IPv4.
+- [ ] Při skrytém SSID nebo neznámé bráně odvolat automatické hledání. Po návratu obou hodnot se nesmí spustit. Zopakovat se zapomenutím souhlasů a potom ověřit nové výslovné povolení.
+- [ ] Na výšku i na šířku s písmem 1,3 ověřit kompaktní volbu soupisu, potvrzení před zapnutím, štítek Nové, poslední výskyt a menu u dlouhého popisku sítě. TalkBack u Chybějících přečte počet i změnu mezi sbaleným a rozbaleným stavem.
+
+## WoL přes VPN (D38) — telefon
+
+Všechny scénáře čekají na správce. Použij vlastní cílový počítač a dvě vlastní testovací sítě. Druhá Wi-Fi simuluje
+cizí síť. Použitou cestu ověř na routeru nebo listeneru podle rozhraní a počtu UDP paketů. Pro DNS použij dosud
+nepoužité interní jméno. Skutečné probuzení a výsledek sondy zaznamenej zvlášť.
+
+| Scénář | Očekávaný výsledek | Stav |
+|---|---|---|
+| WireGuard nad mobilními daty bez Wi-Fi, vlastní cíl s povolenou VPN | DNS na VPN, paket přes tunel, kontrola TCP/ICMP rovněž tunelem. Stejný profil s vypnutou volbou skončí bez Wi-Fi. | NOT RUN |
+| WireGuard nad druhou Wi-Fi s odlišným prefixem | Paket pro vzdálenou IPv4 i pro interní jméno jde tunelem, žádný dotaz na jméno cíle u resolveru Wi-Fi. | NOT RUN |
+| Doma na Wi-Fi, aktivní WireGuard, místní unicast a místní směrovaný broadcast | Oba pakety přes Wi-Fi. Zopakuj s názvem vracejícím místní IP přes DNS VPN. Na druhé vlastní Wi-Fi se shodným prefixem ověř stejnou místní cestu. | NOT RUN |
+| Vzdálený cíl bez VPN na Wi-Fi a poté jen na mobilních datech | „VPN není připojená“, žádný UDP paket. Na samotné Wi-Fi jde případný překlad přes její DNS. | NOT RUN |
+| Split tunnel bez trasy pro číselný cíl, ostatní prefixy ve WireGuardu povoleny | „VPN nemá trasu k cíli“, bez paketu a bez přechodu na Wi-Fi. | NOT RUN |
+| Odpoj VPN po prvním paketu delší série | Ztráta sítě ukončí sérii, další pakety nepřejdou na Wi-Fi ani do nově připojeného tunelu. | NOT RUN |
+| Jeden i vícenásobný widget, vzdálený cíl | Ověř úspěch a cestu, oba důvody odmítnutí a zrušení série po změně volby. Widget umístěný před upgradem zůstane svázaný. | NOT RUN |

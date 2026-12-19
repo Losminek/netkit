@@ -46,6 +46,7 @@ internal fun NetworkInfoCard(info: LanNetworkInfo, initiallyExpanded: Boolean = 
                 Modifier.testTag("network_info_toggle"), small = true)
         }) {
             KeyValueRows(values)
+            if (expanded) shown.firstOrNull { it.field == LanNetworkInfoField.GATEWAY }?.values?.forEach { GatewayAction(it) }
         }
     }
 }

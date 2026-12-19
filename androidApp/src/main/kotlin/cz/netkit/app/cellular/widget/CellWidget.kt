@@ -72,6 +72,7 @@ import cz.netkit.shared.widget.NetWidgetAction
 import cz.netkit.shared.widget.NetWidgetKind
 import cz.netkit.shared.widget.WidgetSizeClass
 import cz.netkit.shared.widget.WidgetStyleConfig
+import cz.netkit.shared.widget.cellWidgetTapRefreshes
 import cz.netkit.shared.widget.cellWidgetView
 import java.util.Date
 import java.util.Locale
@@ -153,8 +154,8 @@ internal fun CellContent(view: CellWidgetView, palette: WidgetPalette, nowMs: Lo
     val open = actionStartActivity(AppShortcuts.openIntent(context, AppTarget.Signal))
     val refresh = appWidgetId?.let { actionStartActivity(NetWidgetActionActivity.intent(context, NetWidgetKind.CELL, NetWidgetAction.REFRESH, it)) }
     val ready = view.sims.isNotEmpty() && view.state == CellWidgetState.FRESH
-    // 2×1 has no room for a refresh icon: without a value the whole widget refreshes, with one it opens Přehled.
-    val click = if (!ready && view.size == WidgetSizeClass.SMALL) refresh ?: open else open
+    // Not derived from `ready`: a registered SIM without a value is drawn as a row, yet the 2×1 must refresh.
+    val click = if (cellWidgetTapRefreshes(view)) refresh ?: open else open
     WidgetSurface(palette, click, text.summary(view), padding = if (view.size in setOf(WidgetSizeClass.SMALL, WidgetSizeClass.LARGE)) 10.dp else 12.dp,
         verticalPadding = when (view.size) { WidgetSizeClass.SMALL, WidgetSizeClass.WIDE -> 4.dp; WidgetSizeClass.LARGE -> 10.dp; else -> 12.dp }) {
         val t = Ctx(text, palette, nowMs, elapsedNowMs, refresh)
@@ -185,7 +186,11 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
 
     @Composable
     fun Value(sim: CellWidgetSimView, size: TextUnit, unit: Boolean = true, metric: Boolean = true) {
-        val value = text.value(sim) ?: return
+        // Zadání 74: a registered SIM without a value says so in the place of the value, in a neutral colour.
+        val value = text.value(sim) ?: run {
+            Text(text.unavailable(), style = widgetText(palette.muted, WidgetType.small, FontWeight.Bold), maxLines = 1)
+            return
+        }
         WidgetValue(value, if (!unit) null else if (metric) text.unit(sim) else text.dbm(), palette.tone(sim.tone), palette, size)
     }
 
@@ -220,14 +225,15 @@ private class Ctx(val text: CellTexts, val palette: WidgetPalette, val nowMs: Lo
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Value(sim, sp(18), unit = false)
                 Spacer(GlanceModifier.width(6.dp))
-                sim.standard?.let { Text(it, style = widgetText(palette.accent, WidgetType.small, FontWeight.Bold), maxLines = 1); Spacer(GlanceModifier.width(6.dp)) }
+                // Next to "signál nedostupný" there is no room; the standard then stands before the band below.
+                sim.standard?.takeIf { sim.dbm != null }?.let { Text(it, style = widgetText(palette.accent, WidgetType.small, FontWeight.Bold), maxLines = 1); Spacer(GlanceModifier.width(6.dp)) }
                 text.quality(sim)?.let { Text(it, style = widgetText(palette.tone(sim.tone), WidgetType.small, FontWeight.Bold), maxLines = 1) }
             }
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(text.title(sim) + " · ", style = widgetText(palette.muted, WidgetType.small, FontWeight.Medium), maxLines = 1)
                 Age(sim)
             }
-            val detail = listOfNotNull(text.band(sim), text.fallbackSinr(sim)).joinToString(" · ")
+            val detail = listOfNotNull(sim.standard.takeIf { sim.dbm == null }, text.band(sim), text.fallbackSinr(sim)).joinToString(" · ")
             if (detail.isNotEmpty()) Text(detail, style = widgetText(palette.onBackground, WidgetType.small), maxLines = 1)
         }
     }
@@ -418,6 +424,8 @@ internal class CellTexts(private val context: Context) {
 
     fun value(sim: CellWidgetSimView): String? = sim.dbm?.let(::number)
 
+    fun unavailable(): String = context.getString(R.string.cellwidget_signal_unavailable)
+
     /** "dBm RSRP" (LTE/NR), "dBm RSCP" (3G), "dBm RSSI" (2G), "dBm" (unknown). */
     fun unit(sim: CellWidgetSimView): String = context.getString(R.string.netstatus_unit_dbm) + when (sim.metric) {
         CellSignalMetric.RSRP -> " " + context.getString(R.string.cellwidget_rsrp)
@@ -487,8 +495,9 @@ internal class CellTexts(private val context: Context) {
         val parts = view.sims.map { sim ->
             listOfNotNull(title(sim), sim.standard, simLabel(sim).ifEmpty { null },
                 sim.band?.let { context.getString(if (it.ambiguous) R.string.cellwidget_band_estimate else R.string.cellwidget_band, it.label) },
-                value(sim)?.let { "$it ${unit(sim)}" + (quality(sim)?.let { q -> ", $q" } ?: "") }, detail(sim)).joinToString(", ")
-        } + listOfNotNull(if (view.askPhoneState) askPhoneState() else null)
+                value(sim)?.let { "$it ${unit(sim)}" + (quality(sim)?.let { q -> ", $q" } ?: "") } ?: unavailable(), detail(sim)).joinToString(", ")
+        } + listOfNotNull(if (view.askPhoneState) askPhoneState() else null,
+            if (cellWidgetTapRefreshes(view)) context.getString(R.string.cellwidget_tap_refreshes) else null)
         return context.getString(R.string.cellwidget_summary, parts.joinToString(". "))
     }
 

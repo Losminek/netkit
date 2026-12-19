@@ -7,3 +7,8 @@ fun navigationPlacement(widthDp: Int, landscape: Boolean, activeTerminalVisible:
     widthDp >= 600 -> NavigationPlacement.RAIL
     else -> NavigationPlacement.BOTTOM
 }
+
+fun isShortWindow(heightDp: Int): Boolean = heightDp in 1..479
+
+fun useTwoPanes(widthDp: Int, heightDp: Int): Boolean =
+    widthDp >= 840 || (isShortWindow(heightDp) && widthDp > heightDp)

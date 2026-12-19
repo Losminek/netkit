@@ -14,7 +14,7 @@ emulátoru ani napsaný kód se nepovažují za důkaz fyzického skenu.
   těchto údajů stále závisí na tom, zda je Android/ovladač vrátí v `ScanResult`.
 - Android scan vyžaduje runtime `ACCESS_FINE_LOCATION` společně s
   `ACCESS_COARSE_LOCATION`; aplikace pokračuje jen s uděleným přesným oprávněním a zapnutou
-  systémovou polohou. Nepoužívá `NEARBY_WIFI_DEVICES`. Scan je ruční a foreground-only.
+  systémovou polohou. Nepoužívá `NEARBY_WIFI_DEVICES`. Sken běží v popředí. První návštěva Spektra ze záložky má od řezu 76 jeden automatický pokus za podmínek uvedených níže.
   Throttled/nepotvrzený scan ponechá data označená jako cache. UI ukazuje vlastní odhad
   zbývajících skenů a při nule „asi za N s“; systém skutečný čas příštího povolení neoznamuje.
 - Výrobce AP (od 1.1.0): offline seznam IEEE OUI (MA-L/MA-M/MA-S) přibalený v APK
@@ -66,7 +66,7 @@ bezdrátové audity (zachytávání paketů, deauth apod. — **nikdy**), spušt
 
 | Omezení | Důsledek | Přístup |
 |---|---|---|
-| Android omezuje četnost scanů podle verze a stavu foreground/background | Živý graf se nemusí obnovit po každém stisku | Aplikace spouští scan jen po ruční akci v popředí; při throttlingu ponechá cache se skutečným stářím; odhad rozpočtu vychází jen z vlastních přijatých požadavků |
+| Android omezuje četnost scanů podle verze a stavu foreground/background | Živý graf se nemusí obnovit po každém stisku | Po prvním otevření Spektra vyžaduje každý další aktivní sken klepnutí v popředí; při throttlingu ponechá cache se skutečným stářím; odhad rozpočtu vychází jen z vlastních přijatých požadavků |
 | Výsledky skenu vyžadují přesné oprávnění polohy a zapnutou systémovou polohu | Bez potřebného oprávnění nelze získat nový scan | Aplikace žádá `FINE` a `COARSE` společně, vyžaduje grant `FINE`, oznamuje chybějící oprávnění nebo vypnutou polohu; `NEARBY_WIFI_DEVICES` nepřidává |
 | `WifiInfo` SSID/BSSID bez oprávnění vrací zástupné hodnoty | Aktuální připojení může mít redigovanou identitu | Redigovaná/neznámá hodnota se ukáže jako skrytá či neznámá, ne jako odhad |
 | `startScan` je od API 28 zastaralé a Android může požadavek odmítnout | Výsledek nemusí být nový | Sleduje se scan callback/receiver, freshness timestampu a stav volání; cache se neoznačí jako nový scan |
@@ -157,7 +157,7 @@ JVM testů a screenshoty konkrétního APK eviduje report 06.
   záložek využívá společný `SaveableStateHolder`. StateFlow se sbírá přes
   `collectAsStateWithLifecycle`. Stáří se přepočítává po sekundě pouze při přítomnosti
   Wi-Fi obrazovky ve stromu a lifecycle STARTED. Po návratu z nastavení se znovu
-  zkontrolují oprávnění a aktuální připojení; scan se nespouští automaticky.
+  zkontrolují oprávnění a aktuální připojení. Jednorázový první sken popisuje řez 76 níže.
 - UI rozlišuje chybějící oprávnění, pouze přibližnou polohu, další dialog nenabízený
   systémem, vypnutou polohu a vypnutou Wi-Fi. Nabízí Nastavení aplikace/Nastavení polohy.
   Trvalé odmítnutí se odvozuje až po předchozí žádosti a `shouldShowRequestPermissionRationale=false`;
@@ -446,7 +446,7 @@ v `androidApp/.../wifi/live/`.
 
 Záložka Signál se jmenuje **Přehled** (EN Overview); tagy `tab_signal` a `signal_screen`
 i segment Živě | Rychlost zůstávají. Stav: kód, unit testy, lint a build; emulátor a telefon
-NOT RUN (checklist [testování §13](../testovani.md#13-fyzický-checklist-m4), M4-20 a dál).
+NOT RUN (checklist [testování §13](../testovani.md#13-fyzický-checklist-m4-060-dev), M4-20 a dál).
 Mobilní část: [mobilni-sit.md §7](mobilni-sit.md#7-ui-v-přehledu-m4-a3).
 
 - **Hlavička** podle typu připojení: SSID (Wi-Fi), „Mobilní data / operátor · standard“,
@@ -615,3 +615,9 @@ Při spojení 802.11be na Androidu 14 a vyšším zobrazí Přehled kartu **Wi-F
   Test: `DiagnosticReportTest.internetValidationIsReportedWhenKnown`. Emulátor/telefon: NOT RUN
   (fyzický checklist `docs/testovani.md`, včetně hotelové/captive Wi-Fi).
 
+
+## První návštěva Spektra a živý Přehled (řez 76)
+
+První otevření záložky Spektrum v relaci může spustit sken, pokud už je udělená přesná poloha, jsou zapnuté Wi-Fi a systémová poloha a zbývá vlastní rozpočet. Při nesplnění podmínek se pokus spotřebuje. Návrat na záložku, otočení ani pozdější zapnutí polohy pokus neopakují. Externí navigační intent pouze otevře obrazovku. Tlačítko Skenovat zachovává ruční postup.
+
+Graf Spektra ukáže nejvýše tři celé SSID nad nejsilnějšími zobrazenými vrcholy, pro které je místo. Legenda obsahuje i ostatní vykreslené stopy. Živý graf má pásma kvality podle signálu. U dvojice ztrát má každé číslo vlastní tón. Obchůzka je v klidu jeden rozbalitelný řádek a při záznamu má ovládání vždy otevřené.

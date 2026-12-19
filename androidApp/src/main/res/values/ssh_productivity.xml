@@ -29,10 +29,10 @@
     <string name="ssh_log_start">Zaznamenávat do souboru</string>
     <string name="ssh_log_stop">Zastavit záznam</string>
     <string name="ssh_log_title">Záznam relace</string>
-    <string name="ssh_log_warning">Do souboru se uloží čistý text výstupu této relace (bez barev a řídicích sekvencí) od teď do zastavení, konce relace nebo 50 MiB. Log může obsahovat citlivé údaje (konfigurace, hesla vypsaná serverem). Soubor si zvolíte v dalším kroku.</string>
+    <string name="ssh_log_warning">Do souboru se uloží čistý text výstupu této relace (bez barev a řídicích sekvencí) od teď do zastavení, konce relace nebo 50 MiB. Log může obsahovat citlivé údaje (konfigurace, hesla vypsaná serverem). Soubor si zvolíte v dalším kroku.</string>
     <string name="ssh_log_choose">Vybrat soubor</string>
     <string name="ssh_log_active">Zaznamenává se do souboru</string>
-    <string name="ssh_log_stopped_limit">Záznam zastaven: dosažen limit 50 MiB.</string>
+    <string name="ssh_log_stopped_limit">Záznam zastaven: dosažen limit 50 MiB.</string>
     <string name="ssh_log_stopped_failed">Záznam zastaven: do souboru nejde zapisovat.</string>
     <string name="ssh_log_stopped_overflow">Záznam zastaven: výstup byl rychlejší než zápis do souboru.</string>
     <string name="ssh_log_stopped">Záznam uložen.</string>
@@ -46,7 +46,7 @@
     <string name="ssh_delete_profile_jump_warning">Profil je jump host pro: %1$s. Ty se pak budou připojovat přímo.</string>
 
     <string name="ssh_forwards">Přesměrování portů</string>
-    <string name="ssh_forward_hint">-L naslouchá jen na 127.0.0.1 tohoto telefonu a jen během relace. Cílový host překládá SSH server. Porty 1024–65535.</string>
+    <string name="ssh_forward_hint">-L naslouchá jen na 127.0.0.1 tohoto telefonu a jen během relace. Cílový host překládá SSH server. Porty 1024–65535.</string>
     <string name="ssh_forward_local_port">Místní port</string>
     <string name="ssh_forward_host">Cílový host</string>
     <string name="ssh_forward_port">Cílový port</string>
@@ -61,7 +61,7 @@
     <string name="ssh_forward_copy">Kopírovat %1$s</string>
     <string name="ssh_forward_socks">SOCKS5 %1$s</string>
     <string name="ssh_forward_invalid">Neplatné pravidlo nebo port už je použitý.</string>
-    <string name="ssh_import_snippets">Snippety: nové %1$d · změněné %2$d</string>
+    <string name="ssh_import_snippets">Snippety: nové %1$d · změněné %2$d</string>
     <string name="ssh_snippet_duplicate">Snippet s tímto názvem už pro stejný rozsah existuje. Zvolte jiný název — jinak by export profilů selhal.</string>
     <string name="ssh_import_snippets_enter">Nové a změněné snippety se uloží bez „Odeslat Enter“. Enter zapnete ručně v Snippetech po kontrole příkazu.</string>
     <string name="ssh_import_snippet_before">před: %1$s</string>

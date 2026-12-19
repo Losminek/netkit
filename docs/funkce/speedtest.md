@@ -240,3 +240,7 @@ Po doběhnutém běhu, který se uložil do historie, nabízí karta měření �
 s náhledem textu (čas, typ sítě, server, engine, stahování/odesílání, latence, jitter, retransmise,
 příznak neúplnosti) a přepínačem SSID (výchozí vypnuto); odeslání přes systémové sdílení. Text
 sestavuje `speedShareText` v `shared/.../report/ReportText.kt`.
+
+## Ciferník v klidu a historie (řez 76)
+
+Před startem ukáže ciferník poslední uložené stahování s časem měření. Pokud záznam obsahuje jen odesílání, zobrazí jeho hodnotu a název směru. Prázdná historie má pomlčku. V historii doplňují přesné řádky s časem a oběma rychlostmi modré a fialové sloupce na společné stupnici. Čas roste doprava. Při více měřeních ve stejném časovém intervalu ukazuje každý sloupec maximum svého směru. Přepočet rozvržení při otočení probíhá nad stejným běžícím testem.

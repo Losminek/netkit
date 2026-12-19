@@ -134,6 +134,7 @@ class WolController(
                 draft.customTarget.trim().ifEmpty { null }, draft.port.toInt(), draft.probeHost.trim().ifEmpty { null },
                 draft.probePort.ifEmpty { null }?.toInt(), draft.note.trim().ifEmpty { null }, old?.createdAt ?: time, time,
                 draft.repeatCount.toInt(), draft.repeatIntervalMs.toInt(), draft.probeEnabled, draft.probeDelaySeconds.toInt(),
+                allowVpn = draft.targetMode == TargetMode.CUSTOM && draft.allowVpn,
                 // Persistent "password required" (revize 39/4): set by a typed password, kept until the owner removes it.
                 secureOnRequired = when {
                     draft.secureOnRemove -> false
@@ -356,25 +357,28 @@ class WolController(
         mutableState.update { it.copy(sendingDeviceId = id, message = null, outcomes = it.outcomes - id, probes = it.probes - id) }
         wakeJob = scope.launch {
             try {
-                var selectedNetwork: WifiNetworkInfo? = null
+                var destination: WolDestination? = null
                 var alreadyResponded = false
                 val completed = withTimeoutOrNull(sendTimeoutMillis + (device.repeatCount - 1) * device.repeatIntervalMs.toLong() + (if (device.probeEnabled) WAKE_PRECHECK_TIMEOUT_MS else 0)) {
                     // The shared use-case sends; only the "already awake" pre-check stays here (zadání 36 §2.5).
-                    val result = sendWolWake(device, networkInfo, sender, beforeSend = { network ->
-                        selectedNetwork = network
+                    val result = sendWolWake(device, networkInfo, sender, beforeSend = { target ->
+                        destination = target
                         if (device.probeEnabled) {
                             alreadyResponded = wakeProbeAttempt(WAKE_PRECHECK_TIMEOUT_MS) {
-                                prober?.probe(network.handle, requireNotNull(device.probeHost), device.probePort)
+                                prober?.probe(target.network.handle, target.probeHost(device), device.probePort)
                                     ?: WakeProbeStatus.UNAVAILABLE
                             } == WakeProbeStatus.RESPONDS
                         }
                     }, secureOn = { secureOnFor(device) })
-                    outcome(id, (result as? WolWakeResult.Failed)?.reason)
+                    when (result) {
+                        is WolWakeResult.Sent -> outcome(id, null, result.network.handle is WolVpnHandle)
+                        is WolWakeResult.Failed -> outcome(id, result.reason)
+                    }
                 }
                 if (completed == null) outcome(id, SendFailure.TIMEOUT)
                 if (state.value.outcomes[id]?.sent == true && device.probeEnabled) {
                     if (alreadyResponded) mutableState.update { it.copy(probes = it.probes + (id to WakeProbeStatus.ALREADY_RESPONDED)) }
-                    else startProbe(device, requireNotNull(selectedNetwork).handle)
+                    else startProbe(device, requireNotNull(destination))
                 }
             } catch (e: CancellationException) {
                 if (state.value.outcomes[id]?.sent == true) mutableState.update { it.copy(probes = it.probes + (id to WakeProbeStatus.CANCELLED)) }
@@ -388,8 +392,8 @@ class WolController(
             if (generation == wakeGeneration) mutableState.update { it.copy(sendingDeviceId = null) }
         } }
     }
-    private fun outcome(id: String, reason: SendFailure?) {
-        val result = WolSendOutcome(reason == null, reason, nowMillis())
+    private fun outcome(id: String, reason: SendFailure?, viaVpn: Boolean = false) {
+        val result = WolSendOutcome(reason == null, reason, nowMillis(), viaVpn)
         mutableState.update { it.copy(outcomes = it.outcomes + (id to result), message = when (reason) {
             null -> WolMessage.SENT
             SendFailure.NO_WIFI -> WolMessage.NO_WIFI
@@ -399,13 +403,13 @@ class WolController(
             else -> WolMessage.SEND_FAILED
         }) }
     }
-    private fun startProbe(device: WolDevice, network: WifiNetworkHandle) {
+    private fun startProbe(device: WolDevice, target: WolDestination) {
         val generation = ++probeGeneration
         probeDevice = device
         mutableState.update { it.copy(probingDeviceId = device.id, probes = it.probes + (device.id to WakeProbeStatus.WAITING)) }
         probeJob = scope.launch {
             val result = pollWakeResponse(device.probeDelaySeconds * 1000L, monotonicMillis) {
-                prober?.probe(network, requireNotNull(device.probeHost), device.probePort) ?: WakeProbeStatus.UNAVAILABLE
+                prober?.probe(target.network.handle, target.probeHost(device), device.probePort) ?: WakeProbeStatus.UNAVAILABLE
             }
             if (generation == probeGeneration && state.value.devices.any { it == device }) {
                 mutableState.update { it.copy(probes = it.probes + (device.id to result)) }

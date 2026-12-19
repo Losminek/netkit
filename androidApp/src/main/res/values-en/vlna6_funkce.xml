@@ -17,7 +17,7 @@
         <item quantity="one">%d invalid or excess server entry omitted</item>
         <item quantity="other">%d invalid or excess server entries omitted</item>
     </plurals>
-    <string name="ssh_algo_policy">NetKit does not weaken its algorithm policy. Enable one of the algorithms NetKit supports on the server.</string>
+    <string name="ssh_algo_policy">NetKit does not add algorithms automatically. Enable one of the algorithms NetKit supports on the server.</string>
     <string name="ssh_algo_show">Details</string>
     <string name="ssh_algo_hide">Hide</string>
     <string name="ssh_algo_copy">Copy</string>
@@ -30,7 +30,7 @@
     <string name="lan_port_tcp_ping">TCP ping in Tools</string>
     <string name="lan_port_web_tls">Web/TLS in Tools</string>
     <!-- Wave 6 F4: chip of a running ping in the top bar -->
-    <string name="lan_run_chip_loss">loss %1$d%%</string>
+    <string name="lan_run_chip_loss">loss %1$d%%</string>
     <string name="lan_run_chip_open">Back to Tools</string>
     <!-- Wave 6 B6: internet state from the system -->
     <string name="internet_validated_tag">Internet validated</string>

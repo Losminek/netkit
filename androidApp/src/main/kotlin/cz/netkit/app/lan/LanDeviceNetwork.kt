@@ -32,6 +32,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class LanDeviceNetworkFacts(val gateway: String?, val ssid: String?, val info: LanNetworkInfo? = null)
 
+internal enum class LanIdentityMatch { SAME, CHANGED, UNKNOWN }
+
+/** Compare observations on the same Network, interface and subnet. Missing facts prove no change. */
+internal fun compareLanIdentity(known: LanNetworkIdentity, read: LanDeviceNetworkFacts): LanIdentityMatch = when {
+    known.gateway != null && read.gateway != null && known.gateway != read.gateway -> LanIdentityMatch.CHANGED
+    known.ssid != null && read.ssid != null && known.ssid != read.ssid -> LanIdentityMatch.CHANGED
+    known.gateway == null || known.ssid == null || read.gateway == null || read.ssid == null -> LanIdentityMatch.UNKNOWN
+    else -> LanIdentityMatch.SAME
+}
+
+/** Remember each known field for future comparisons only. Bindings always use a fresh reading. */
+internal fun LanNetworkIdentity.withLastKnownFacts(previous: LanNetworkIdentity) =
+    copy(ssid = ssid ?: previous.ssid, gateway = gateway ?: previous.gateway)
+
+internal inline fun <T> readNetworkFact(read: () -> T): T? = try {
+    read()
+} catch (error: CancellationException) {
+    throw error
+} catch (_: Exception) {
+    null
+}
+
 /**
  * Reads the default IPv4 gateway (must lie in the Wi-Fi subnet) and the SSID of the selected
  * Wi-Fi. SSID requires the location permission already declared for the Wi-Fi analyzer; when it
@@ -41,7 +63,8 @@ internal class LanDeviceNetworkReader(context: Context) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val wifiManager = context.applicationContext.getSystemService(WifiManager::class.java)
 
-    suspend fun read(wifi: LanWifi): LanDeviceNetworkFacts = LanDeviceNetworkFacts(gateway(wifi), ssid(wifi), info(wifi))
+    suspend fun read(wifi: LanWifi, includeSsid: Boolean): LanDeviceNetworkFacts = LanDeviceNetworkFacts(
+        readNetworkFact { gateway(wifi) }, if (includeSsid) ssid(wifi) else null, readNetworkFact { info(wifi) })
 
     /** "Info o síti" (zadání 39 §2.2): LinkProperties only, no packet is sent. */
     fun info(wifi: LanWifi): LanNetworkInfo? {
@@ -108,8 +131,8 @@ internal class LanDeviceNetworkReader(context: Context) {
  * [android.net.Network]: gateway + subnet alone match many foreign networks (review M2, P1).
  * All methods do disk IO: call them off the main thread.
  */
-internal class LanDeviceConsentStore(context: Context) {
-    private val preferences = context.getSharedPreferences("lan-devices", Context.MODE_PRIVATE)
+internal class LanDeviceConsentStore(private val preferences: android.content.SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("lan-devices", Context.MODE_PRIVATE))
     /** Session-only consent, bound to the network handle it was given on. */
     private val session = ConcurrentHashMap<String, Pair<DiscoveryConsent, Long>>()
 
@@ -129,16 +152,24 @@ internal class LanDeviceConsentStore(context: Context) {
         ?: DiscoveryConsent.UNKNOWN
 
     /** Returns false when the disk write failed; the in-memory value is still applied. */
-    fun setConsent(key: String, consent: DiscoveryConsent, persistable: Boolean, networkHandle: Long): Boolean {
+    fun setConsent(key: String, consent: DiscoveryConsent, persistable: Boolean, networkHandle: Long,
+        lastFullIdentity: LanNetworkIdentity? = null): Boolean {
+        // Revoke both keys in one transaction. An affirmative choice applies only to its observed key.
+        val keys = mutableSetOf(key)
+        if (consent != DiscoveryConsent.ALLOWED && lastFullIdentity?.ssid != null && lastFullIdentity.gateway != null) {
+            keys.add(this.key(lastFullIdentity))
+        }
         val editor = preferences.edit()
-        session.remove(key)
-        when {
-            consent == DiscoveryConsent.UNKNOWN -> editor.remove(CONSENT + key)
-            persistable -> editor.putString(CONSENT + key, consent.name)
-            else -> { editor.remove(CONSENT + key); session[key] = consent to networkHandle }
+        for (fingerprint in keys) {
+            session.remove(fingerprint)
+            when {
+                consent == DiscoveryConsent.UNKNOWN -> editor.remove(CONSENT + fingerprint)
+                persistable -> editor.putString(CONSENT + fingerprint, consent.name)
+                else -> { editor.remove(CONSENT + fingerprint); session[fingerprint] = consent to networkHandle }
+            }
         }
         val written = editor.commit()
-        if (!written && consent != DiscoveryConsent.UNKNOWN) session[key] = consent to networkHandle
+        if (!written) for (fingerprint in keys) session[fingerprint] = consent to networkHandle
         return written
     }
 

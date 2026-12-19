@@ -174,7 +174,7 @@ suspend fun captureWifiSpectrumEvidence(
     val nameBounds = bounds("AndroidWifi")
     val connectedBounds = bounds(context.getString(R.string.wifi_spectrum_connected))
     val pinBounds = bounds(context.getString(R.string.wifi_pinned_tag))
-    val rssiBounds = bounds(connected.rssiDbm.toString())
+    val rssiBounds = bounds(cz.netkit.app.overview.signed(connected.rssiDbm))
     val density = activity.resources.displayMetrics.density
     check(nameBounds.width() > 70 * density && nameBounds.height() in 1..(32 * density).toInt()) {
         "Expected a readable single-line SSID at font scale 1.3: $nameBounds"

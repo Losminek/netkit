@@ -10,7 +10,7 @@
     <string name="backup_open">Otevřít zálohu k obnově</string>
     <string name="backup_unlock">Dešifrovat a zobrazit náhled</string>
     <string name="backup_preview">Vyberte sekce k obnovení. Předvolby, oblíbené cíle, servery a nastavení se nahradí. Profily a zařízení se sloučí.</string>
-    <string name="backup_changes">Nové %1$d · změněné %2$d · přeskočené %3$d</string>
+    <string name="backup_changes">Nové %1$d · změněné %2$d · přeskočené %3$d</string>
     <string name="backup_restore">Obnovit vybrané sekce</string>
     <string name="backup_restart_note">NetKit připraví změny a zavře se. Při dalším spuštění je uplatní společně. Pokud se mezitím změní dotčené úložiště, obnovu zruší.</string>
     <string name="backup_restart">Potvrdit a zavřít NetKit</string>

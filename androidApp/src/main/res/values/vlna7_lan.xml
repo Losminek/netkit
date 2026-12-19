@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lan73_dns_server">Server (prázdné = DNS sítě)</string>
+    <string name="lan73_bad_server">Zadejte IPv4 nebo IPv6 adresu serveru bez portu.</string>
+    <string name="lan73_dns_note">Dotaz odejde nešifrovaně na port 53 zvoleného serveru.</string>
+    <string name="lan73_split_disabled">Porovnání VPN a Wi-Fi používá DNS každé sítě. Pro porovnání vyprázdněte pole Server.</string>
+    <string name="lan73_dns_refused">DNS server odmítl spojení.</string>
+    <string name="lan73_dns_result">%1$s · %2$s · %3$d ms</string>
+    <string name="lan73_neighbors">Sousedé</string>
+    <string name="lan73_neighbor_help">Vyhledá MikroTik a Ubiquiti v místní Wi-Fi. Hledání trvá nejvýše 10 sekund.</string>
+    <string name="lan73_mndp_busy">Port UDP 5678 je obsazený. Hledání Ubiquiti proběhlo samostatně.</string>
+    <string name="lan73_neighbor_count">Nalezená zařízení: %1$d</string>
+    <string name="lan73_mac_copy">Kopírovat MAC</string>
+    <string name="lan73_switch_port">Port %1$s</string>
+    <string name="lan73_switch_vlan">VLAN %1$d</string>
+    <string name="lan73_uptime_days">Doba běhu: %1$d d %2$d h %3$d min</string>
+    <string name="lan73_uptime_hours">Doba běhu: %1$d h %2$d min</string>
+    <string name="lan73_uptime_minutes">Doba běhu: %1$d min %2$d s</string>
+    <string name="lan73_model">Model</string>
+    <string name="lan73_version">Verze</string>
+    <string name="lan73_gateway">Otevřít v prohlížeči · %1$s</string>
+</resources>

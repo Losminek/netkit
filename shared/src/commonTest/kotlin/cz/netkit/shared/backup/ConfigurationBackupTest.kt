@@ -32,6 +32,51 @@ class ConfigurationBackupTest {
         return planRestore(current, decodeBackup(encodeBackup(file)), selected) { "generated-${next++}" }
     }
 
+    @Test fun onlyForwardBackupTransfersTunnelModeAndNoImportTransfersLegacyPermission() {
+        val special = endpoint.copy(legacyAlgorithms = true, tunnelOnly = true)
+        val data = SshData(profiles = listOf(special))
+        val export = encodeSshProfileExport(data, "test").decodeToString()
+        assertFalse("legacyAlgorithms" in export || "tunnelOnly" in export)
+        val incoming = decodeSshProfileImport(export.encodeToByteArray())
+        val imported = PendingSshProfileImport.prepare(SshData(), incoming, { "new" }).apply(SshData()).profiles.single()
+        assertFalse(imported.legacyAlgorithms || imported.tunnelOnly)
+        assertFalse(PendingSshProfileImport.prepare(data, incoming, { "new" }).apply(data).profiles.single().legacyAlgorithms)
+        for (field in listOf("legacyAlgorithms", "tunnelOnly")) {
+            val foreign = export.replace("\"alias\":", "\"$field\":true,\"alias\":")
+            assertEquals(SshProfileImportFailure.UNKNOWN_FIELD,
+                assertFailsWith<SshProfileImportException> { decodeSshProfileImport(foreign.encodeToByteArray()) }.reason)
+        }
+        val backup = configurationBackup(data, emptyList(), tools, emptyList(), servers, settings)
+        val text = encodeBackup(backup).decodeToString()
+        assertFalse("legacyAlgorithms" in text)
+        assertTrue("\"tunnelOnly\":true" in text)
+        assertFails { decodeBackup(text.replace("\"tunnelOnly\":true", "\"tunnelOnly\":true,\"legacyAlgorithms\":true").encodeToByteArray()) }
+        val validated = decodeBackup(text.encodeToByteArray())
+        val restored = planRestore(empty.copy(ssh = data), validated, setOf(BackupSection.SSH, BackupSection.FORWARDS)) { "new" }
+        assertFalse(restored.state.ssh.profiles.single().legacyAlgorithms)
+        assertTrue(restored.state.ssh.profiles.single().tunnelOnly)
+        val profilesOnly = planRestore(empty, validated, setOf(BackupSection.SSH)) { "new" }.state.ssh
+        assertFalse(profilesOnly.profiles.single().tunnelOnly)
+        assertFails { encodeBackup(backup.copy(forwards = listOf(ForwardSettings(special.name, emptyList(), null, true)))) }
+    }
+
+    @Test fun oldProfilesAndForwardSettingsDefaultToStrictShell() {
+        val old = """{"profiles":[{"id":"a","name":"A","host":"localhost","username":"u"}]}"""
+        val data = Json.decodeFromString<SshData>(old)
+        val profile = data.profiles.single()
+        assertTrue(data.valid())
+        assertFalse(profile.legacyAlgorithms || profile.tunnelOnly)
+        val wire = Json { encodeDefaults = true }
+        val defaults = wire.encodeToString(data)
+        assertFalse("legacyAlgorithms" in defaults || "tunnelOnly" in defaults)
+        val enabled = data.copy(profiles = listOf(profile.copy(tunnelOnly = true, legacyAlgorithms = true, dynamicForwardPort = 1080)))
+        assertEquals(enabled, wire.decodeFromString<SshData>(wire.encodeToString(enabled)))
+        assertFalse(profile.copy(tunnelOnly = true).valid())
+        assertTrue(profile.copy(tunnelOnly = true, dynamicForwardPort = 1080).valid())
+        assertFalse("tunnelOnly" in encodeBackup(file).decodeToString())
+        assertTrue(decodeBackup(encodeBackup(file)).file.forwards.none { it.tunnelOnly })
+    }
+
     @Test fun serializedTreeExcludesCredentialFieldsAndVaultReferencesInEverySection() {
         val bytes = encodeBackup(file)
         fun visit(element: JsonElement, path: List<String>) {
@@ -62,10 +107,25 @@ class ConfigurationBackupTest {
         }
     }
 
+    @Test fun aHalfEditedToolDraftDoesNotBlockTheBackupOfOtherSections() {
+        // Revize 69 V5: the ping form accepts "1e0" (toDoubleOrNull) and keeps a port list with a letter as a draft.
+        val drafts = tools.copy(seconds = "1e0", ports = "22,ssh", count = "5", payload = "x", subnetInput = "10.0.0.0/8 ")
+        val restored = decodeBackup(encodeBackup(configurationBackup(ssh, listOf(device), drafts, emptyList(), servers, settings))).file
+        assertEquals("1.0", restored.tools.seconds, "a working interval in another notation stays the same number")
+        assertEquals(TOOL_DEFAULT_PORTS, restored.tools.ports, "the form default, not an empty field the restore cannot run")
+        assertEquals(TOOL_DEFAULT_PING_PAYLOAD, restored.tools.payload)
+        assertEquals(TOOL_DEFAULT_PING_SECONDS, tools.copy(seconds = "abc").portable().seconds)
+        assertEquals(TOOL_DEFAULT_PING_SECONDS, tools.copy(seconds = "1e-9").portable().seconds, "1.0E-9 is no form value")
+        assertEquals("5", restored.tools.count, "a valid draft stays as typed")
+        assertEquals("10.0.0.0/8 ", restored.tools.subnetInput)
+        assertEquals(1, restored.wol.toString().split("02:00:00:00:00:01").size - 1, "the other sections are still there")
+        assertEquals(tools, tools.portable(), "valid tool values are unchanged")
+    }
+
     @Test fun allSectionsRoundTripThroughTheImportRules() {
         val result = plan()
         val out = result.state
-        assertEquals(BackupSection.entries.toSet(), result.changes.keys)
+        assertEquals(BackupSection.entries.toSet() - BackupSection.INVENTORY, result.changes.keys)
         val profile = out.ssh.profiles.first()
         assertEquals("Rack", profile.group)
         assertNull(profile.keyRef); assertNull(profile.secretRef)

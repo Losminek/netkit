@@ -17,6 +17,10 @@ Rozcestník, struktura a sestavení: [README.md](README.md).
   Existující výjimky: ISC pouze pro jBCrypt přibalený v JSch, OFL-1.1 pro fonty a Unicode
   License V3 pouze pro tabulku šířek znaků odvozenou z Unicode Character Database (D32;
   atribuce v NOTICE, plné znění licence v Android assets a v iOS seznamu licencí).
+- Dotazy na vlastní DNS server a ruční diagnostiku vázat na zvolenou síť. Sousedé MikroTik/Ubiquiti se hledají jen na výslovný pokyn v připojené Wi-Fi.
+- Posoudit dopad změn terminálu na vložení ze schránky, samostatné tunely a lokální souhlas se slabšími algoritmy pro každý SSH profil.
+- WoL s povolenou VPN u vlastního cíle používá pro místní podsíť Wi-Fi, pro vzdálený cíl aktivní VPN. Aplikace i widget používají stejná pravidla.
+- Souhlas s ukládáním soupisu zařízení platí pro konkrétní síť a je nezávislý na souhlasu s hledáním. Přenosná záloha soupisu vynechává místní vazbu a souhlas.
 - Nová oprávnění zdůvodnit v `docs/bezpecnost.md`.
 - Ověřovat kontroly odpovídající změně; výsledek PASS/FAIL/NOT RUN
   vždy spojit se skutečným během. Emulátor nenahrazuje fyzický test.

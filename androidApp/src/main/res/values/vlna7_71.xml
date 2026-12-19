@@ -1,0 +1,21 @@
+<resources>
+    <string name="ssh_prefill_device">Zařízení</string>
+    <string name="ssh_empty_add">Přidat SSH profil</string>
+    <string name="ssh_empty_import">Importovat</string>
+    <string name="ssh_legacy_option">Povolit slabé algoritmy</string>
+    <string name="ssh_legacy_tag">slabé</string>
+    <string name="ssh_legacy_warning">Tento profil může použít výměnu klíčů a podpisy RSA se SHA-1, šifrování AES-CBC a HMAC-SHA1. Přednost mají silnější algoritmy.</string>
+    <string name="ssh_algo_legacy_hint">Pro tuto kategorii server nabízí algoritmus z volby „Povolit slabé algoritmy“. Volbu najdete v profilu „%1$s“.</string>
+    <string name="ssh_rsa_weaker">slabší</string>
+    <string name="ssh_tunnel_only">Jen tunel</string>
+    <string name="ssh_tunnel_hint">Přidejte alespoň jedno přesměrování -L nebo -D. Shell a PTY se neotevřou a startovací příkaz se neodešle.</string>
+    <string name="ssh_tunnel_confirm">Připojit tunel k %1$s?</string>
+    <string name="ssh_tunnel_elapsed">Doba připojení %1$d:%2$02d:%3$02d</string>
+    <string name="ssh_tunnel_disconnect">Odpojit</string>
+    <string name="ssh_tunnel_login">Zobrazit přihlášení SOCKS</string>
+    <string name="ssh_password_target_title">Použít uložené heslo pro nový cíl?</string>
+    <string name="ssh_password_target">Původní cíl: %1$s\nNový cíl: %2$s\nPokud heslo ponecháte, aplikace ho při připojení předá novému cíli.</string>
+    <string name="ssh_password_keep">Ponechat heslo</string>
+    <string name="ssh_password_delete">Smazat heslo</string>
+    <string name="ssh_password_cleanup_pending">Profil je uložený. Smazání původního hesla se zopakuje při příštím načtení.</string>
+</resources>

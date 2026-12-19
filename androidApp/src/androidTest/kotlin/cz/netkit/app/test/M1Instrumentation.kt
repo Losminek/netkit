@@ -92,7 +92,7 @@ class M1Instrumentation : Instrumentation() {
         phase=arguments.getString("phase").orEmpty()
         try {
             check(runId.matches(Regex("[a-f0-9]{32}"))) { "Invalid runId" }
-            check(phase in listOf("lan-trace-pause","lan-tools","ui","lan","ssh","wifi","wifi-denied","ssh-ui","ssh-rotated","lan-confirm","ssh-lifecycle","ssh-legacy","lan-discovery","lan-icmp-rtt","wifi-freshness","ssh-reconnect","json-limits","ssh-key-editor","ssh-profiles-v2","ssh-profiles-r1","ssh-profiles-p3","update-dialog","wifi-scan-limit","wifi-spectrum","wifi-extensions","wol-widget-intent","ssh-forward","ssh-snippet-log","lan-list","lan-v39","lan-udp","wol-secureon","cell-detail","cell-hero","ssh-background","ssh-background-denied","ssh-sftp","ssh-forwards-panel","netstatus-widget","action-widgets","net-widgets","system-settings","ssh-xterm","accessibility","landscape-mlo","share-results","tools-targets","ssh-lock","config-backup")) { "Invalid phase" }
+            check(phase in listOf("lan-trace-pause","lan-tools","ui","lan","ssh","wifi","wifi-denied","ssh-ui","ssh-rotated","lan-confirm","ssh-lifecycle","ssh-legacy","lan-discovery","lan-icmp-rtt","wifi-freshness","ssh-reconnect","json-limits","ssh-key-editor","ssh-profiles-v2","ssh-profiles-r1","ssh-profiles-p3","update-dialog","wifi-scan-limit","wifi-spectrum","wifi-extensions","wol-widget-intent","wol-vpn","ssh-forward","ssh-snippet-log","lan-list","lan-v39","lan-udp","wol-secureon","cell-detail","cell-hero","ssh-background","ssh-background-denied","ssh-sftp","ssh-forwards-panel","netstatus-widget","action-widgets","net-widgets","system-settings","ssh-xterm","accessibility","landscape-mlo","share-results","tools-targets","ssh-lock","config-backup")) { "Invalid phase" }
             app=targetContext.applicationContext as M1TestApplication
             // Zadání 42: the once-only notification question would cover every SSH UI phase; only the
             // denied-notification phase starts from "never asked" (it resets this itself).
@@ -102,6 +102,7 @@ class M1Instrumentation : Instrumentation() {
             runBlocking {
                 withTimeout(if (phase == "ssh-lifecycle") 380_000L else if (phase == "share-results") 300_000L else if (phase == "ssh-sftp") 200_000L else 115_000L) {
                     when(phase) {
+                        "wol-vpn" -> wolVpnEvidence(app, arguments.getString("wifiPort")!!.toInt(), ::marker) { checkpoint = it }
                         "cell-hero" -> {
                             withActivity { cellularHeroEvidence(this@M1Instrumentation, it, ::screenshot, ::marker) }
                             oceanWidgetConfigEvidence(this@M1Instrumentation, app, ::screenshot)
@@ -216,7 +217,7 @@ class M1Instrumentation : Instrumentation() {
                 marker("UI:STEP:$tag:CLICKED")
                 navDiagnostics(tag)
                 // M2: the former LAN tab opens on Devices; the M1 tools live behind the Tools segment.
-                if(tag == "tab_lan") { awaitNode { it.viewIdResourceName == "lan_segment_tools" }; clickTag("lan_segment_tools") }
+                if(tag == "tab_lan") { awaitNode { it.viewIdResourceName == "lan_segment_tools" }; clickTag("lan_segment_tools"); clickTag("tool_PING") }
                 checkpoint="UI_CONTROL_$tag"
                 if(tag == "tab_wol") awaitNode { it.viewIdResourceName == "wol_add" }
                 else if(tag == "tab_signal") awaitNode { it.viewIdResourceName == "signal_screen" }

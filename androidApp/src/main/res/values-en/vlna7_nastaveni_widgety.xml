@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 74: Settings from every tab and the Mobile network widget. -->
+<resources>
+    <string name="settings_backup_section">Backup</string>
+    <string name="settings_backup_detail">Save profiles, targets and settings to a file or restore them</string>
+    <string name="cellwidget_signal_unavailable">signal unavailable</string>
+    <string name="cellwidget_tap_refreshes">Tap to refresh</string>
+</resources>

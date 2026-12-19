@@ -1,7 +1,12 @@
 package cz.netkit.app.ssh
 
+import cz.netkit.shared.ssh.ConsoleLineEnding
 import cz.netkit.shared.ssh.SshSession
 import cz.netkit.shared.ssh.TelnetCodec
+import cz.netkit.shared.ssh.TerminalPasteTransport
+import cz.netkit.shared.ssh.TerminalPasteWrite
+import cz.netkit.shared.ssh.submitTerminalPaste
+import cz.netkit.shared.ssh.withLineEnding
 import java.io.Closeable
 import java.io.InputStream
 import java.net.InetSocketAddress
@@ -16,7 +21,7 @@ import kotlinx.coroutines.channels.Channel
 import okio.buffer
 import okio.sink
 
-interface TerminalConnection : SshSession { fun start() }
+interface TerminalConnection : SshSession, TerminalPasteTransport { fun start() }
 
 internal interface ConsoleWire : Closeable {
     val input: InputStream
@@ -36,8 +41,9 @@ internal class ConsoleConnection(
         data class Text(val text: String) : Command
         data object Resize : Command
         data object Break : Command
+        class Paste(val write: TerminalPasteWrite) : Command
     }
-    private val writes = Channel<Command>(32)
+    private val writes = Channel<Command>(32, onUndeliveredElement = { if (it is Command.Paste) it.write.stop() })
     private val closed = AtomicBoolean()
     private val wire = AtomicReference<ConsoleWire?>()
     @Volatile private var size = 80 to 24
@@ -61,6 +67,7 @@ internal class ConsoleConnection(
                                 size.let { port.resize(it.first, it.second) }
                                 when (command) {
                                     is Command.Text -> port.write(command.text)
+                                    is Command.Paste -> command.write.writeTo { port.write(it) }
                                     Command.Break -> port.sendBreak()
                                     Command.Resize -> Unit
                                 }
@@ -96,6 +103,8 @@ internal class ConsoleConnection(
     }
 
     override fun send(text: String) = !closed.get() && text.length <= 16384 && writes.trySend(Command.Text(text)).isSuccess
+    override suspend fun paste(write: TerminalPasteWrite) =
+        !closed.get() && submitTerminalPaste(write) { writes.send(Command.Paste(write)) }
     fun sendBreak() = !closed.get() && writes.trySend(Command.Break).isSuccess
     override fun resize(columns: Int, rows: Int) {
         size = columns to rows
@@ -136,8 +145,8 @@ internal class TelnetWire(private val socket: Socket) : ConsoleWire {
     }
     private fun transmit(bytes: ByteArray) { if (bytes.isNotEmpty()) { sink.write(bytes); sink.flush() } }
     override fun write(text: String) = synchronized(codec) {
-        // The shared terminal Enter key emits a single CR.
-        transmit(TelnetCodec.encode((if (text == "\r") "\r\n" else text).encodeToByteArray()))
+        // The shared terminal marks Enter as CR, alone or at the end of a pasted line or snippet.
+        transmit(TelnetCodec.encode(withLineEnding(text, ConsoleLineEnding.CRLF).encodeToByteArray()))
     }
     override fun resize(columns: Int, rows: Int) = synchronized(codec) { transmit(codec.resize(columns, rows)) }
     override fun close() = socket.close()

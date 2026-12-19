@@ -33,6 +33,7 @@ import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.shared.lan.MacInputError
 import cz.netkit.shared.lan.MacVendorRow
+import cz.netkit.shared.lan.SwitchLocation
 
 /** Rows per lazy item: a pasted table with thousands of addresses is never composed at once. */
 private const val MAC_ROWS_PER_ITEM = 25
@@ -62,7 +63,7 @@ internal fun LazyListScope.macVendorTool(state: LanUiState, viewModel: LanViewMo
     chunks.forEachIndexed { index, chunk ->
         item(key = "mac_rows_$index") {
             Panel(padding = Spacing.normal) {
-                Column { chunk.forEachIndexed { row, entry -> MacVendorLine(entry, showDivider = row > 0) } }
+                Column { chunk.forEachIndexed { row, entry -> MacVendorLine(entry, state.switchLocations[entry.mac.text], showDivider = row > 0) } }
             }
         }
     }
@@ -91,7 +92,7 @@ private fun MacInputPanel(state: LanUiState, viewModel: LanViewModel) {
 }
 
 @Composable
-private fun MacVendorLine(entry: MacVendorRow, showDivider: Boolean) {
+private fun MacVendorLine(entry: MacVendorRow, location: SwitchLocation?, showDivider: Boolean) {
     val colors = NetKitTheme.colors
     val mac = entry.mac
     val vendor = entry.vendor ?: stringResource(when {
@@ -101,6 +102,12 @@ private fun MacVendorLine(entry: MacVendorRow, showDivider: Boolean) {
     })
     LanRow(AnnotatedString(mac.text), AnnotatedString(vendor), Modifier.testTag("mac_row_${mac.text}"),
         titleStyle = NetKitType.addressFor(LanRowTitle), showDivider = showDivider) {
+        MacCopyMenu(mac.text)
+    }
+    Column {
+        val fields = listOfNotNull(location?.vlan?.let { stringResource(R.string.lan73_switch_vlan, it) },
+            location?.port?.let { stringResource(R.string.lan73_switch_port, it) })
+        if (fields.isNotEmpty()) Text(fields.joinToString(SEPARATOR), style = NetKitType.label, color = colors.muted)
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
             if (mac.locallyAdministered) Tag(stringResource(R.string.tools48_mac_flag_local), Tone.INFO)
             if (mac.multicast) Tag(stringResource(R.string.tools48_mac_flag_multicast), Tone.WARN)

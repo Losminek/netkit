@@ -43,6 +43,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import cz.netkit.app.R
 import cz.netkit.app.ui.theme.DarkNetKitColors
 import cz.netkit.app.ui.theme.LightNetKitColors
 import cz.netkit.app.ui.theme.NetKitColors
@@ -310,3 +311,7 @@ fun WidgetPrimaryButton(text: String, @DrawableRes icon: Int, action: Action?, p
         Text(text, style = widgetText(fg, WidgetType.title, FontWeight.Bold), maxLines = 1)
     }
 }
+
+/** "+N další v aplikaci" under a list that did not fit (WoL, SSH). */
+fun widgetListMore(context: Context, count: Int): String =
+    context.resources.getQuantityString(R.plurals.widget_list_more, count, count)

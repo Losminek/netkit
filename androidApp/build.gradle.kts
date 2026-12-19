@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 /** Release version; versionCode = major*10000 + minor*100 + patch (docs/distribuce.md §2). */
-val netkitVersion = "2.1.1"
+val netkitVersion = "2.2.0"
 val netkitVersionCode = netkitVersion.split('.').map(String::toInt).let { (major, minor, patch) ->
     require(minor in 0..99 && patch in 0..99) { "minor and patch must be 0..99" }
     major * 10000 + minor * 100 + patch
@@ -204,6 +204,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     useTestNG()
     // Reproducible native diagnostics; production classification must not depend on these texts.
     environment("LC_ALL", "C")
+    inputs.file(rootProject.file("tools/testsrv/m1_fixture.py")).withPropertyName("sshTunnelFixture")
+    inputs.property("sshTunnelIntegration", providers.environmentVariable("NETKIT_TEST_SSH_FIXTURE").orElse(""))
     // UdpServicesFixtureTest runs this loopback fixture; a change to it must rerun the tests.
     inputs.file(rootProject.file("tools/testsrv/udp_services.py")).withPropertyName("udpServicesFixture")
 }

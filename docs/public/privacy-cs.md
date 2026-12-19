@@ -1,13 +1,11 @@
 # NetKit — ochrana soukromí
 
-**Závazné znění je na webu: <https://www.daniel.losak.cz/netkit/privacy>, účinné od 3. 12. 2026.**
+**Závazné české znění je na <https://www.daniel.losak.cz/netkit/privacy>. Datum účinnosti pro verzi 2.2.0: 19. 12. 2026.**
 Správce a kontakt: Daniel Lošák, info@losak.cz.
 
-Toto je technická předloha pro Android 2.1.1. Oddíly 2 a 7 obsahují návrh pro příští vydání.
-Oddíl 10 zde zrcadlí text webu. Odkazy s číslem D vedou na technickou
-evidenci a na webu nejsou. Změna chování aplikace, která mění oddíly 1–9, se musí
-předat webu (repo `Losminek/osobni-web`) a vydat tam s novým datem účinnosti dřív,
-než vyjde verze aplikace s novým chováním. Při rozporu platí web.
+Technická předloha pro Android 2.2.0 připravená ke zveřejnění na webu před vydáním aplikace.
+Odkazy s číslem D vedou na technickou evidenci a na webu se vynechávají.
+Při rozporu platí české znění na webu.
 
 ## 1. K čemu NetKit používá data
 
@@ -43,7 +41,7 @@ HMAC otisku; samotné SSID v této evidenci souhlasů není čitelné.
 Nástroje pro jeden cíl sdílejí místní historii posledních 10 cílů (IP adresy, názvy hostitelů
 a DNS, ASN nebo URL) a až 30 oblíbených s volitelným názvem. U URL se do historie ukládá i cesta.
 Parametry a fragment se uchovají jen při výslovném přidání celé URL mezi oblíbené. Historii lze
-vymazat v Nastavení nebo v nabídce u pole cíle. Oblíbené cíle odeberete jednotlivě.
+vymazat v Nastavení nebo v nabídce u pole cíle. Oblíbené cíle odeberete jednotlivě. Rozcestník si zvlášť pamatuje názvy tří naposledy otevřených nástrojů. Tato trojice se nezálohuje.
 [D29](data-toky.md#d29)
 
 Historie rychlosti zahrnuje i měření iperf3 včetně jména nebo adresy vašeho serveru
@@ -54,13 +52,19 @@ nevkládejte hesla.
 [D28](data-toky.md#d28), [D30](data-toky.md#d30)
 
 Seznamy zařízení nalezených při Wi-Fi a LAN skenu, živé grafy, veřejná IP a údaje mobilní karty jsou
-běžně v paměti. Trvale se z nich ukládají jen tyto výjimky: vybrané údaje Wi-Fi u měření
+běžně v paměti. Trvale se z nich ukládají jen tyto výjimky: volitelný soupis LAN, vybrané údaje Wi-Fi u měření
 rychlosti (viz výše), místní snímky widgetů Stav sítě, Mobilní síť, Veřejná IP, Rychlost
 a Dostupnost cílů (viz níže), exporty, které sami vytvoříte, a zařízení Wake-on-LAN, které
 z detailu nalezeného zařízení ve skenu LAN založíte (název, adresa a MAC se uloží až po vašem
 potvrzení formuláře). Jiné údaje mobilní karty se neukládají (oddíl 7). NetKit čte počítadla
 přenesených bajtů pro graf provozu, nikoli obsah cizích paketů.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
+
+Soupis LAN zapínáte pro jednotlivou síť se známým SSID a bránou. V soukromém souboru telefonu
+pak zůstane popisek sítě (obvykle SSID), IPv4, dostupná MAC z NetBIOS, zjištěné jméno a zdroj,
+první a poslední výskyt, vlastní názvy a poznámky. Soubor není samostatně šifrovaný. Soupis se doplňuje po dokončeném skenu. Zapnutí soupisu samo nespouští sken ani sledování na pozadí. Vypnutím můžete soupis ponechat nebo smazat.
+Zařízení můžete zapomenout v detailu, jednu či všechny sítě smazat v Nastavení.
+[D35](data-toky.md#d35)
 
 Widget stavu sítě zobrazuje na ploše poslední údaje o signálu a lince, odezvu brány,
 poslední měření rychlosti a bez Wi-Fi operátora, typ a sílu signálu mobilní sítě.
@@ -107,9 +111,18 @@ Sondy běží při aktivním živém Přehledu a končí při jeho opuštění n
 aplikace do pozadí. Cíle lze změnit. Vypnutí zjišťování veřejné IP tyto sondy nevypíná.
 [D16](data-toky.md#d16)
 
+Ruční diagnostika připojení odešle na aktivní síti dotaz DNS na jméno z Přehledu a ping na zvolený cíl. Na Wi-Fi ověří také odezvu brány. Stav přihlašovacího portálu přečte od Androidu. Výsledek drží v paměti. Při sdílení dostane vybraná aplikace závěr, stavy kroků a případné místní adresy rozhraní a brány.
+[D34](data-toky.md#d34)
+
+Nástroj Sousedé na váš pokyn vyšle v připojené Wi-Fi nešifrované broadcasty MNDP a Ubiquiti. Odpovědi mohou obsahovat IP, MAC, název, model, verzi systému, rozhraní a dobu běhu zařízení. Výsledky zůstanou v paměti. Adresu můžete zkopírovat do schránky.
+[D33](data-toky.md#d33)
+
 Wake-on-LAN odesílá nešifrovaný paket obsahující MAC probouzeného zařízení na vámi
-zvolený cíl nebo broadcast. Volitelně ověřuje odpověď zařízení. Paket i DNS cíle
-používají podkladovou Wi-Fi mimo VPN.
+zvolený cíl nebo broadcast. Volitelně ověřuje odpověď zařízení. Výchozí cesta paketu i DNS cíle vede přes Wi-Fi mimo VPN.
+Pokud u vlastního cíle povolíte VPN, jméno cíle překládá aktivní VPN, případně Wi-Fi, když VPN chybí.
+Adresa v podsíti připojené Wi-Fi dostane paket přes Wi-Fi, i kdyby šlo o jinou síť se stejným rozsahem.
+Ostatní adresy vyžadují aktivní VPN s cestou k cíli. VPN může běžet nad mobilními daty. Kontroly odpovědi
+použijí stejnou síť jako paket. Volbu VPN přenáší export WoL v JSON a konfigurační záloha. CSV ji nepřenáší.
 [D11](data-toky.md#d11)
 
 Klepnutí na Probudit ve widgetu odešle stejný WoL paket. Pokud zařízení používá
@@ -122,7 +135,7 @@ SSH předává zvolenému serveru uživatelské jméno, autentizační údaje po
 příkazy a vstup terminálu přes šifrované SSH spojení s kontrolou klíče serveru.
 Privátní klíč slouží k autentizaci lokálně a neposílá se jako soubor serveru.
 SSH používá systémovou síťovou trasu včetně případné VPN. Provozovatel serveru
-může vést vlastní záznamy relace.
+může vést vlastní záznamy relace. Při změně hostu, portu nebo uživatele si zvolíte, zda uložené heslo ponechat pro nový cíl, nebo smazat. Pro jednotlivý profil můžete místně povolit slabší algoritmy pro starší zařízení. Import ani obnova toto povolení nepřenáší. Režim „Jen tunel“ otevře přesměrování bez shellu a bez odeslání startovacího příkazu.
 [D12](data-toky.md#d12)
 
 Pro ProxyJump volíte i mezilehlé (přeskokové) SSH servery; každý z nich vidí adresu a port
@@ -132,7 +145,7 @@ spojení k vybranému cíli. Na místní port se mohou připojit také jiné apl
 mezi SSH serverem a cílem závisí na protokolu cílové služby.
 
 Uložené příkazy (snippety) jsou v aplikaci i v exportu SSH profilů čitelné. Volitelný log zapisuje výstup serveru včetně toho, co terminál vypíše zpět,
-do souboru, který vyberete. Může obsahovat citlivé údaje. [D30](data-toky.md#d30)
+do souboru, který vyberete. Při vložení více řádků ze schránky se náhled drží jen v paměti. Po potvrzení přijme text protistrana relace. Volitelný log jej může zachytit, pokud jej protistrana vypíše zpět. Log může obsahovat citlivé údaje. [D30](data-toky.md#d30)
 
 SFTP přenáší jen soubory, které sami vyberete. Jejich názvy a obsah jdou šifrovaně mezi vaším SSH
 serverem a úložištěm vybraným v systémovém dialogu. Vybrat můžete místní soubor
@@ -143,9 +156,9 @@ Profil ukládá název, cíl, port a volbu zobrazení varování. Přihlašovac�
 až v živé relaci. U sériové konzole dostává vstup zařízení na vybraném USB portu.
 Android řídí přístup ke konkrétnímu USB převodníku. [D31](data-toky.md#d31)
 
-Při spuštění nástroje DNS záznamy dostane jméno a typ záznamu resolver aktivní sítě.
+Při spuštění nástroje DNS záznamy dostane jméno a typ záznamu standardně resolver aktivní sítě. Zadáte-li IP jiného DNS serveru, obdrží dotaz tento server nešifrovaně na portu 53 přes UDP a při zkrácené odpovědi také přes TCP. Cestu určuje adresa serveru. Dotaz na místní server může jít přes Wi-Fi mimo VPN. Adresa zadaného resolveru se neukládá do historie, předvoleb ani zálohy.
 Volba porovnání odešle stejný dotaz také resolveru Wi-Fi mimo VPN a může mu prozradit
-interní název. Ve Web/TLS dostane zadaný server a případné cíle přesměrování zdrojovou
+interní název. Porovnání je dostupné jen bez vlastního DNS serveru. Ve Web/TLS dostane zadaný server a případné cíle přesměrování zdrojovou
 IP, čas, označení klienta `NetKit/<verze>` a požadovanou cestu včetně parametrů. HTTP přenáší tyto údaje nešifrovaně.
 Spuštění RDAP odešle zadanou veřejnou IP nebo ASN službě rdap.org a regionálnímu
 registru přes HTTPS. Oba dostanou také označení klienta `NetKit/<verze>`.
@@ -191,7 +204,7 @@ User-Agent `NetKit/<verze> (Android)`. Požadavek nepřidává cookies ani ident
 Pro zjištění poskytovatele posílá NetKit DNS TXT dotazy do `asn.cymru.com`.
 Dotaz obsahuje veřejnou IP v obráceném zápisu a následně číslo autonomního systému
 (ASN). Tyto údaje tedy získává resolver aktivní sítě a služba Team Cymru.
-Přehled uchovává výsledek v paměti, cache je čerstvá 10 minut. Volba
+Přehled uchovává výsledek v paměti až 10 minut pro další zjištění na stejné síti. Pokud dotaz na poskytovatele nedostane odpověď včas, Přehled a widget zobrazí zjištěnou IP a při dalším zjištění lze dotazy zopakovat i dříve. Volba
 „Zjišťovat veřejnou IP“ v menu karty Připojení funkci vypne, zruší probíhající
 dotazy, vymaže výsledek z paměti a smaže případné kopie veřejné IP pro widgety.
 Nevymaže záznamy u příjemců.
@@ -224,7 +237,8 @@ Přístup k síti a Wi-Fi slouží k diagnostice a připojování. Oprávnění 
 a přibližné poloze se žádají kvůli Wi-Fi skenu a přístupu k údajům přístupových bodů;
 NetKit nezjišťuje GPS souřadnice ani nesleduje polohu na pozadí. Již udělené
 oprávnění může v systémovém stavu mobilní sítě zpřístupnit také jméno operátora.
-[D20](data-toky.md#d20)
+Pro ruční hledání sousedů používá NetKit oprávnění `CHANGE_WIFI_MULTICAST_STATE`. Po dobu hledání umožní příjem místních oznamovacích paketů přes Wi-Fi.
+[D20](data-toky.md#d20), [D33](data-toky.md#d33)
 
 Při prvním připojení si NetKit na podporovaných verzích Androidu vyžádá oprávnění
 k oznámením. Služba na popředí udržuje otevřené relace SSH, Telnetu a USB konzole.
@@ -279,6 +293,11 @@ pro měření rychlosti a nastavení vzhledu. Uložená SSH hesla, privátní kl
 přihlašovací údaje SOCKS, historie měření ani souhlasy do ní nevstupují. Pokud šifrování vypnete,
 soubor přečte každý, kdo k němu získá přístup. [D18](data-toky.md#d18)
 
+Sekce soupisů je u šifrované zálohy předvolená, u otevřené ji můžete přidat ručně. Výběr platí
+pro všechny uložené sítě a zahrnuje i názvy a poznámky. Instalační otisk sítě a souhlas s ukládáním zůstávají v telefonu. Sdílené výsledky, widgety, diagnostický report ani export živého skenu soupis nečtou.
+Po obnově na jiném telefonu přiřadíte soupis k síti ručně. Kopii zálohy smažte u zvoleného poskytovatele.
+[D35](data-toky.md#d35)
+
 NetKit v konfiguraci Androidu zakazuje systémové zálohování i přenos soukromých
 dat aplikace na jiné zařízení. Toto omezení se nevztahuje na soubory, které sami
 exportujete do jiného úložiště.
@@ -294,6 +313,9 @@ hostitele a port a vymazat historii cílů nástrojů; historii cílů smaže i 
 Oblíbené cíle odeberete jednotlivě zrušením hvězdičky. Pro odstranění všech místních dat včetně nastavení a archivů
 použijte vymazání úložiště aplikace v Androidu nebo odinstalaci.
 [D21](data-toky.md#d21), [D17](data-toky.md#d17)
+
+V Nastavení můžete smazat soupis jedné sítě nebo všechny soupisy, v detailu lze zapomenout jedno zařízení. Souhlasy s automatickým hledáním spravujete samostatně.
+[D35](data-toky.md#d35)
 
 Exporty a původní importované klíče smažte samostatně tam, kam jste je uložili.
 Smazání místní historie neodstraní data přijatá vzdáleným serverem ani zveřejněná

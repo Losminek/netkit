@@ -89,6 +89,17 @@ class WolWidgetRunTest {
         assertEquals("b", store.state.deviceId); assertEquals(WolWidgetStatus.READY, store.state.status)
     }
 
+    @Test fun vpnOptInChangeCancelsSeriesBeforeNextWrite() = runTest {
+        val store = Store(configuredWolWidgetState(pcA))
+        val sender = Sender(onBind = { index ->
+            if (index == 1) store.transact { syncWolWidgetState(it, listOf(pcA.copy(allowVpn = true))) }
+        })
+        assertEquals(WolWidgetRunOutcome.LOST_RESERVATION, tap(store, drawn(store.state), sender))
+        assertEquals(1, sender.packets.size)
+        assertNull(store.state.sendToken)
+        assertEquals(WolWidgetStatus.READY, store.state.status)
+    }
+
     @Test fun choiceChangedDuringTheSeriesStopsIt() = runTest {
         val store = Store(configuredWolWidgetState(pcA))
         val sender = Sender { index -> if (index == 1) store.transact { configuredWolWidgetState(pcB, it) } }

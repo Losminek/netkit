@@ -9,11 +9,11 @@
     <string name="ssh_rejected_fingerprint">Last rejected fingerprint: %1$s</string>
     <string name="ssh_error_host_changed">The server key changed. The connection was rejected.</string>
     <string name="ssh_error_authentication">Authentication failed. Check the username and credentials.</string>
-    <string name="ssh_error_algorithms">No permitted algorithm is shared with the server. Security policy was preserved.</string>
+    <string name="ssh_error_algorithms">No permitted algorithm is shared with the server. Check the profile settings.</string>
     <string name="ssh_error_dns">The server name could not be resolved.</string>
     <string name="ssh_error_timeout">The connection or response timed out.</string>
     <string name="ssh_error_connection">The network connection failed.</string>
-    <string name="ssh_error_import_rsa">The RSA key must have at least 3072 bits.</string>
+    <string name="ssh_error_import_rsa">The RSA key must have at least 2048 bits.</string>
     <string name="ssh_error_import_dsa">DSA keys are not permitted.</string>
     <string name="ssh_error_import_phrase">The supplied passphrase could not unlock the key.</string>
     <string name="ssh_error_import_format">Unsupported or damaged key format.</string>

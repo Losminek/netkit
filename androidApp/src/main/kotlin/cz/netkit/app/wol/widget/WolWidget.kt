@@ -307,7 +307,11 @@ internal fun wolStatusText(context: Context, view: WolWidgetView, state: WolWidg
     WolWidgetStatus.UNCONFIGURED -> context.getString(R.string.wol_widget_unconfigured)
     WolWidgetStatus.READY -> context.getString(R.string.wol_widget_ready)
     WolWidgetStatus.SENDING -> context.getString(R.string.wol_widget_sending)
-    WolWidgetStatus.SENT -> if (view.showTime) context.getString(R.string.wol_widget_sent_at,
+    WolWidgetStatus.NO_VPN -> context.getString(R.string.wol_no_vpn)
+    WolWidgetStatus.NO_VPN_ROUTE -> context.getString(R.string.wol_no_vpn_route)
+    WolWidgetStatus.NETWORK_LOST -> context.getString(R.string.send_network_lost)
+    WolWidgetStatus.SENT, WolWidgetStatus.SENT_VPN -> if (view.showTime) context.getString(
+        if (view.status == WolWidgetStatus.SENT_VPN) R.string.wol_widget_sent_vpn_at else R.string.wol_widget_sent_at,
         DateFormat.getTimeFormat(context).format(Date(requireNotNull(state.atMillis)))) else context.getString(R.string.wol_widget_ready)
     WolWidgetStatus.NO_WIFI -> context.getString(R.string.wol_widget_no_wifi)
     WolWidgetStatus.NO_BROADCAST -> context.getString(R.string.wol_widget_no_broadcast)
@@ -317,7 +321,7 @@ internal fun wolStatusText(context: Context, view: WolWidgetView, state: WolWidg
 }
 
 internal fun wolViewTone(view: WolWidgetView): WidgetTone =
-    if (view.status == WolWidgetStatus.SENT && !view.showTime) WidgetTone.NEUTRAL else wolStatusTone(view.status)
+    if ((view.status == WolWidgetStatus.SENT || view.status == WolWidgetStatus.SENT_VPN) && !view.showTime) WidgetTone.NEUTRAL else wolStatusTone(view.status)
 
 @Composable
 private fun WakeButton(action: Action?, label: String, palette: WidgetPalette, enabled: Boolean, round: Boolean) {

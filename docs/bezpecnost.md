@@ -24,13 +24,13 @@ vyplňuje implementátor.
 |---|---|---|---|
 | `INTERNET` | WoL, LAN, SSH, rychlostní test, Přehled | UDP magic packet, síťové sondy, DNS, SSH a uživatelem vyžádaný Telnet; M2: HTTPS/WSS rychlostního testu; M4: veřejná IP (HTTPS na `1.1.1.1`) a poskytovatel (DNS TXT); F3: kontrola aktualizací (HTTPS GET `latest.json` z webu projektu), žádné nové oprávnění | M1: přidáno |
 | `ACCESS_WIFI_STATE` | Wi-Fi analyzér | stav a výsledky `WifiManager`; WoL samotný jej nepotřebuje | M1c: přidáno |
-| `ACCESS_NETWORK_STATE` | WoL, LAN, Wi-Fi | výběr `Network` a `LinkProperties`, shodná síť pro DNS i soket | M1: přidáno |
+| `ACCESS_NETWORK_STATE` | WoL, LAN, Wi-Fi | výběr `Network` a čtení `LinkProperties` pro směrování DNS a vázaných soketů | M1: přidáno |
 | `cz.netkit.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | interní AndroidX ochrana | vlastní `signature` oprávnění pro neexportované dynamické receivery na API 29–32 | M1a: vráceno po schválení správce v revizi 02 |
 | `CHANGE_WIFI_STATE` | Wi-Fi | uživatelem vyžádané `startScan` | M1c: přidáno |
 | `ACCESS_FINE_LOCATION` | Wi-Fi | `startScan` a výsledky skenu vyžadují přesnou polohu i na nových API; runtime žádost až po akci uživatele. Od D31 i podmínka „Detailu buňky“ (`requestCellInfoUpdate`), viz § Detail buňky | M1c: přidáno; zadání 53: nové použití, žádné nové oprávnění |
 | `ACCESS_COARSE_LOCATION` | Wi-Fi | na Androidu 12+ se žádá společně s FINE; pouze přibližná poloha scan nepovolí | M1c: přidáno |
 | `NEARBY_WIFI_DEVICES` | Wi-Fi | použité scan API potřebuje FINE, toto oprávnění jej nenahrazuje | nepřidáno |
-| `CHANGE_WIFI_MULTICAST_STATE` | LAN | jen pro `WifiManager.MulticastLock` (příjem multicastu). Identifikace zařízení (M2) posílá mDNS a SSDP dotazy z efemérního portu a odpovědi přijímá unicastem (mDNS legacy unicast, RFC 6762 §6.7; SSDP odpověď na M-SEARCH), takže zámek nepotřebuje; nástroj Služby používá `NsdManager` (API 34+) | nepřidáno (2026-10-26 ověřeno pro identifikaci) |
+| `CHANGE_WIFI_MULTICAST_STATE` | LAN → Sousedé | Povoluje příjem při ručním hledání na Wi-Fi. `MulticastLock` se drží po dobu hledání (max. 10 s). Dokončení, chyba i zrušení uvolní zámek a oba sockety. | D37, přidáno. Úroveň ochrany `normal`. [Android, ověřeno 2026-12-18](https://developer.android.com/reference/android/Manifest.permission#CHANGE_WIFI_MULTICAST_STATE) |
 | `READ_PHONE_STATE` | Přehled: mobilní síť | obě SIM (`getActiveSubscriptionInfoList`), typ sítě (`getDataNetworkType`, `getVoiceNetworkType`) a změna datové SIM; runtime dialog až z karty mobilní sítě (rozhodnutí O-4), viz § Mobilní síť; od D31 i podmínka „Detailu buňky“ | M4: přidáno; zadání 53: nové použití |
 | `USE_BIOMETRIC` | Zámek SSH | systémové ověření uživatele, normální oprávnění bez runtime žádosti. Kompatibilní `USE_FINGERPRINT` z AndroidX odstraňuje manifest aplikace od API 29. | zadání 50: přidáno |
 | `READ_BASIC_PHONE_STATE` | Přehled: mobilní síť | API 33+, `normal` bez dialogu: jen `getDataNetworkType`/`getVoiceNetworkType` u datové SIM bez `READ_PHONE_STATE` | M4: přidáno |
@@ -62,7 +62,13 @@ ruší DNS požadavek a uzavírá soket. Test emulátoru neprokazuje směrován�
 
 ### Ruční diagnostika DNS, Web/TLS a RDAP
 
-Systémový resolver dostane jméno a typ na aktivní síti. Samostatné tlačítko s upozorněním
+Při zadání IP serveru jde dotaz přímo na něj po trase zvolené pro tuto adresu,
+nešifrovaně na port 53. Cílový resolver a ostatní účastníci s přístupem k provozu
+mohou číst jméno i typ dotazu. Tento režim nepoužívá soukromé DNS systému. NetKit váže
+UDP i případný následný TCP socket na tutéž síť. Server zůstává ve stavu obrazovky,
+do historie jde pouze dotazovaný cíl. Ručně exportovaný výsledek označuje použitý server.
+
+Při prázdném poli Server systémový resolver dostane jméno a typ na aktivní síti. Samostatné tlačítko s upozorněním
 povoluje jeden dodatečný dotaz na podkladové Wi-Fi, kde může jméno uniknout mimo VPN.
 DNS parser přijímá nejvýše 65 535 B, 64 otázek a 128 záznamů, u jmen nejvýše 32 skoků.
 
@@ -154,17 +160,25 @@ sloučeného manifestu, příkaz a výstup v navazujícím reportu.
 
 ### Schválená politika VPN
 
-správce v revizi 02 výslovně schválil zachování podkladové Wi-Fi: **WoL pakety i DNS
-vlastního cíle jdou mimo VPN**, ve všech režimech. UI na to upozorňuje. Název cíle může
-vidět DNS resolver Wi-Fi; interní jména dostupná jen přes VPN DNS nemusí fungovat.
-Aplikace při chybě nepřepíná na mobilní síť ani na VPN. VPN s blokováním provozu mimo
-tunel může odeslání odmítnout; aplikace takovou politiku neobchází. Volba odesílání přes
-VPN pro CUSTOM je případný samostatný řez, nyní se nepřidává.
+D38 (Android, 2026-12-19) ponechává výchozí odesílání a DNS všech zařízení na Wi-Fi mimo VPN.
+U vlastního cíle lze výslovně zapnout **Povolit VPN**. Jméno cíle pak překládá resolver aktivní VPN pro tuto aplikaci,
+při její absenci resolver Wi-Fi. Pro celou sérii se použije jediná výsledná IPv4. Cíl v prefixu aktuální Wi-Fi včetně
+jejího broadcastu má přednostně přímou cestu přes Wi-Fi. **Cizí Wi-Fi se stejnou podsítí tedy může dostat MAC
+i případné čitelné heslo SecureOn.** Na důvěryhodnost sítě se z prefixu usuzovat nedá.
 
-WoL posílá 1–10 stejných 102bajtových paketů (výchozí3 po250ms) na uživatelem nakonfigurovaný cíl. Hláška o odeslání
+Cíl mimo tuto podsíť vyžaduje aktivní VPN. Pokud systém pro VPN uvádí trasy, musí cíl pokrývat. Chybějící VPN nebo
+trasa ukončí pokus před odesláním. VPN může používat mobilní data jako podklad. Pakety, předkontrola a následné
+TCP/ICMP ověření jsou vázané na zvolenou síť. Při ztrátě sítě se další paket série neodešle. Stejná pravidla platí
+pro oba widgety. Systémová politika blokující přímý provoz mimo VPN může odeslání přes Wi-Fi odmítnout.
+
+Pouze testovací APK pro emulátor deklaruje službu chráněnou `android.permission.BIND_VPN_SERVICE`.
+Testovací TUN přijímá provoz balíčku `cz.netkit.app` na `198.51.100.0/24`, čte pakety do paměti
+a žádné nepředává dál. Přístup k ovládací službě vyžaduje podpisové oprávnění cílové aplikace.
+
+WoL posílá na zvolený cíl 1–10 stejných paketů, ve výchozím nastavení tři po 250 ms. Paket má 102 B, se SecureOn 106 nebo 108 B. Hláška o odeslání
 nepotvrzuje probuzení zařízení. Pro prefix `/31` nebo `/32` se automatický directed broadcast
 odmítne; aplikace sama nepřepne na limited broadcast. Ruční cíl a limited broadcast jsou
-výslovné volby uživatele. Kontrola probuzení, opakování a SAF import/export jsou doplněny podle D-4; DNS i TCP/ICMP kontrola používají tutéž Wi-Fi Network.
+výslovné volby uživatele. Kontrola probuzení, opakování a SAF import/export jsou doplněny podle D-4; DNS jména sondy i vlastní TCP/ICMP kontrola používají síť zvolenou pro paket.
 
 ## 4. Tajemství a úložiště
 
@@ -202,6 +216,14 @@ nikoli hesla ani privátní klíče. Export profilů vynechává i reference, se
 a metadata uživatelských klíčů. Názvy, adresy a startovací příkazy jsou nešifrovaná
 metadata profilu; do startovacího příkazu nepatří tajemství.
 
+Při ruční změně hostu, portu nebo uživatele profilu s uloženým heslem vyžaduje editor
+rozhodnutí, pokud zůstává autentizace heslem, „Zapamatovat“ je zapnuté a nové heslo je prázdné.
+Ukáže původní i nový cíl. „Ponechat heslo“ dovolí předat původní heslo novému cíli při připojení.
+„Smazat heslo“ uloží profil bez reference a teprve poté odstraní nepoužívané heslo z trezoru.
+Pokud se mazání přeruší, lokální reference uložená se změnou profilu umožní úklid při dalším načtení.
+„Zrušit“ vrátí uživatele do editoru. Host se porovnává bez ohledu na velikost písmen,
+uživatelské jméno přesně. Import má vlastní pravidlo pro odpojení hesla při změně cíle.
+
 Před autentizací se server ověří přes `StrictHostKeyChecking=yes` a vlastní repository.
 Neznámý server vyžaduje kontrolu SHA256 otisku uživatelem, pak atomické compare-and-insert
 uložení pro přesný endpoint. Změněný veřejný klíč se vždy odmítne, i kdyby callback
@@ -215,7 +237,7 @@ JSch logování není zapnuté a výjimky se nevypisují do UI ani logu.
 
 SSH používá systémovou výchozí trasu včetně VPN. DNS běží přes `DnsResolver` s `network=null`,
 CancellationSignal a časovým limitem; numerické adresy se parsují bez DNS. Toto chování
-se liší od výslovně schválené přímé Wi-Fi cesty WoL. Ověření na emulátoru neprokazuje
+se liší od výběru cesty WoL podle zařízení a podsítě (D38). Ověření na emulátoru neprokazuje
 VPN směrování na fyzickém telefonu.
 
 Oficiální Android zdroje ověřené 2026-10-25:
@@ -237,13 +259,34 @@ Knihovna nesmí nabídnout další výchozí algoritmus ani při chybě kompatib
 | MAC oběma směry | `hmac-sha2-512-etm@openssh.com`, `hmac-sha2-256-etm@openssh.com`, `hmac-sha2-512`, `hmac-sha2-256` |
 | Komprese | `none` |
 
-`ssh-rsa` jako SHA-1 podpis, DSA, CBC, RC4, 3DES a KEX s SHA-1 nejsou povolené.
-RSA veřejný klíč stále používá formát `ssh-rsa`; podpis při spojení musí být RSA/SHA-2.
-Generované i importované uživatelské RSA klíče mají nejméně 3072 bitů. JSch strict KEX
-nabízí (`enable_strict_kex=yes`), ale nevynucuje podporu protistrany
-(`require_strict_kex` není zapnutý). AES-GCM má přednost před chacha20; nejde o
-záruku odstranění všech rizik při komunikaci se starým serverem. Nejde o příslib podpory všech
-starších síťových zařízení: nekompatibilní server skončí chybou, bez slabého fallbacku.
+Na Androidu lze pro jednotlivý profil zapnout **Povolit slabé algoritmy** (D36).
+Za výchozí nabídku se připojí pouze následující položky, v uvedeném pořadí.
+
+| Kategorie | Doplnění nabídky |
+|---|---|
+| KEX | `diffie-hellman-group14-sha1`, `diffie-hellman-group-exchange-sha1` |
+| Podpis serveru i klientského klíče | `ssh-rsa` |
+| Šifry v obou směrech | `aes128-cbc`, `aes256-cbc` |
+| MAC v obou směrech | `hmac-sha1` |
+
+Výjimka umožní staršímu prvku vyjednat SHA-1 při výměně klíčů nebo podpisu RSA,
+šifrování CBC či starší MAC. Každý hop ProxyJump používá vlastní profil.
+U připnutého RSA klíče stojí `rsa-sha2-512` a `rsa-sha2-256` vždy před SHA-1.
+Ověření identity serveru platí i se zapnutou výjimkou. Group1, DSA, 3DES, RC4, MD5
+a nešifrovaný provoz jsou vždy zakázané. Hodnota `none` v tabulce vypíná kompresi.
+
+Po neshodě může aplikace doporučit volbu v profilu daného hopu. Sama ji nezapíná
+ani spojení neopakuje. V exportu profilů v2 a konfigurační záloze tato volba chybí.
+Importované a obnovené SSH profily začínají přísně i při shodě aliasu s místním profilem.
+Režim „Jen tunel“ přenáší pouze sekce přesměrování konfigurační zálohy.
+
+Generování uživatelských RSA klíčů používá 3072 bitů. Import přijímá RSA od 2048 bitů,
+u délky pod 3072 bitů správce klíčů zobrazuje štítek „slabší“. Délka RSA klíče a podpisový
+algoritmus se volí nezávisle. JSch nabízí strict KEX (`enable_strict_kex=yes`), podporu
+protistrany nevynucuje.
+
+Ověřeno 2026-12-18. Formát veřejného RSA klíče popisuje [RFC 4253 §6.6](https://datatracker.ietf.org/doc/html/rfc4253#section-6.6),
+použití stejného klíče s podpisem SHA-2 [RFC 8332 §3](https://datatracker.ietf.org/doc/html/rfc8332#section-3).
 
 Ověřené zdroje 2026-10-25: [JSch README](https://github.com/mwiede/jsch/tree/jsch-2.28.0),
 [konfigurace JSch](https://github.com/mwiede/jsch/blob/jsch-2.28.0/src/main/java/com/jcraft/jsch/JSch.java),
@@ -258,10 +301,15 @@ systémového Android cryptographic provideru. Licence a přesné souřadnice vi
   poskytovatele. UI to připomíná při prvním spuštění skeneru a při volbě rozsahu mimo podsíť telefonu.
 - Aplikace nedává funkce pro: brute force přihlášení, zjišťování zranitelností, DoS, deauth,
   ARP spoofing, zachytávání cizího provozu.
+- **Sousedé (D37)** vyšlou po klepnutí na Spustit na Wi-Fi jeden broadcast na každý otevřený protokol.
+  Pokud hledání stále běží, po 3 s každý dotaz jednou zopakují (celkem nejvýše čtyři broadcasty, IP TTL 1).
+  Odpovědi jsou neověřená oznámení zařízení.
+  Parser přijme nejvýše 1500 B na zprávu, hledání skončí nejpozději po 10 s,
+  512 datagramech nebo 128 MAC. Akce ping a SSH předvyplní cíl.
 - **Automatické hledání zařízení (M2)** běží jen po souhlasu uživatele pro konkrétní síť
   („Je to vaše síť?“), jen ve vlastní podsíti Wi-Fi zúžené na nejvýše /24 a nejvýše jednou za
   5 minut. Souhlas je uložen pod HMAC-SHA256 klíčem (SSID, brána, podsíť) s náhodným klíčem
-  instalace v soukromých `SharedPreferences` bez zálohy; SSID se v čitelné podobě neukládá
+  instalace v soukromých `SharedPreferences` bez zálohy; do této evidence souhlasů se SSID v čitelné podobě neukládá
   ani neloguje. Bez známého SSID se souhlas neukládá (brána + podsíť nejsou jednoznačné),
   odmítnutí ano. Ruční hledání zůstává vždy dostupné ve stejném rozsahu.
 - NetBIOS NBSTAT dotazy (UDP 137, jeden 50B datagram na živý host, timeout 800 ms,
@@ -304,7 +352,9 @@ Původní přesná sada AC-007 platila pro WoL. Pro Wi-Fi analyzér jsou nyní p
 `ACCESS_WIFI_STATE` (čtení scanů/info), `CHANGE_WIFI_STATE` (startScan),
 `ACCESS_FINE_LOCATION` (scan výsledky a identifikátory AP) a `ACCESS_COARSE_LOCATION`
 (společný runtime dialog s FINE na Androidu 12+). Přibližná poloha ke skenování nestačí.
-Žádná poloha na pozadí, aplikace data neodesílá. Runtime žádost přijde až ve Wi-Fi záložce.
+Žádná poloha na pozadí, aplikace data neodesílá. O oprávnění se žádá až po klepnutí na příslušnou akci. První otevření záložky Spektrum
+může s již udělenou přesnou polohou, zapnutou polohou a Wi-Fi a s volným vlastním rozpočtem
+jednou spustit stejný sken jako ruční tlačítko. Externí intent tento pokus spotřebuje bez skenu.
 `NEARBY_WIFI_DEVICES` se pro startScan/getScanResults nepřidává: tyto metody nadále
 vyžadují FINE, nejde o správu Wi-Fi připojení.
 
@@ -526,11 +576,13 @@ a poskytovatele jako WiFiman. Implementace `androidApp/.../publicip/PublicIpRepo
   SharedPreferences `overview` (zálohy vyloučené jako u všech dat aplikace).
 - **Kdy se dotazuje.** Jen při otevřeném Přehledu v popředí: při otevření, při změně aktivní
   sítě (po ustálení 0,8 s) a ručně „Obnovit“. Výsledek drží 10 min v paměti pro danou síť
-  (klíč typ + SSID, nebo typ + subscription id SIM; bez nich handle sítě). Na disk se veřejná
+  (klíč typ + SSID, nebo typ + subscription id SIM; bez nich handle sítě). Výsledek bez poskytovatele,
+  protože DNS neodpovědělo nebo došel čas, se z paměti nepoužije a další otevření Přehledu se zeptá znovu
+  (zadání 74). V síti, která dotazy na Team Cymru blokuje, proto odejdou dotazy při každém otevření. Na disk se veřejná
   IP ani poskytovatel neukládají a nepíšou se do logcatu.
 - **Transport.** HTTPS přes IP literál (certifikát Cloudflare obsahuje IP SAN, ověřuje OkHttp
   bez výjimky z `network_security_config`; cleartext zůstává zakázaný), sokety i DNS vázané na
-  aktivní `Network`, `Proxy.NO_PROXY`, bez přesměrování a opakování, limit 5 s, tělo nejvýš
+  aktivní `Network`, `Proxy.NO_PROXY`, bez přesměrování a opakování, limit 5 s na krok a 12 s na celý dotaz, tělo nejvýš
   4 KiB. DNS přes `DnsResolver.rawQuery` s `FLAG_NO_CACHE_LOOKUP`, odpověď se přijme jen se
   stejným ID transakce, přesným jménem a třídou IN/TXT (`txtAnswersFor`, `txtAnswers`).
 - **Zdroje a podmínky.** Cloudflare trace je diagnostický endpoint, ne smluvní API
@@ -757,6 +809,13 @@ Stav testů a omezení jsou v [ios.md §10](ios.md#10-ssh-klient-a-terminál-p2-
   může (`SECURE_ON_UNAVAILABLE`), místo aby paket odešel bez hesla; nové zadání hesla úložiště nahradí. Heslo jde po síti
   v otevřené podobě (tak SecureOn funguje): chrání jen proti náhodnému probuzení, ne proti
   odposlechu v LAN.
+
+### Administrace brány (zadání 73)
+
+Info o síti a detail brány předají uživatelem zvolenou číselnou HTTP(S) adresu
+externímu prohlížeči přes `ACTION_VIEW`. HTTPS je první volba. Při volbě HTTP může
+provoz včetně přihlašovacích údajů číst nebo měnit účastník na síťové cestě. Pro
+link-local adresy se akce nenabízí.
 
 ## Zkratky, dlaždice a WoL widget (zadání 36, 2026-12-01)
 
@@ -1113,9 +1172,10 @@ na testovacím telefonu) mohou i službu na popředí agresivně omezovat; ově�
 žádné nové spojení, žádné nové oprávnění; soubory jen přes SAF, který vybírá uživatel).
 
 - *Cesty:* každý zobrazený adresář je odpověď serveru na `realpath`; „o úroveň výš“ posílá `<adresář>/..`
-  jen do `realpath`, nikdy do operace. Jméno ze serveru se použije jen jako jeden prvek cesty (bez `/`,
-  `.`, `..`, řídicích znaků; jinak se skryje a počet skrytých se ukáže). Řídicí a bidi znaky se na
-  obrazovce nahradí `?`. Symlinky se zobrazují jako odkazy; otevření a stažení je sleduje na serveru.
+  jen do `realpath`, nikdy do operace. NetKit přijme jméno dlouhé 1–255 znakových jednotek UTF-16 jako jediný prvek cesty.
+  Vyřadí `.`, `..` a jména obsahující `/`, C0 nebo DEL. Výpis uvede počet vyřazených položek.
+  V přijatém jménu zobrazí C1, směrové a vybrané skryté formátovací znaky jako `?`.
+  Souborové operaci předá původní jméno. Symlinky se zobrazují jako odkazy, otevření a stažení je sleduje na serveru.
 - *Glob:* JSch rozbaluje `*`/`?` ve většině cest; NetKit je escapuje, jinak by smazání souboru `*`
   smazalo celý adresář (test na fixture).
 - *Nahrání nikdy nepřepíše (bezpečnostní kontrola commitu, TOCTOU):* data jdou do náhodného
@@ -1161,6 +1221,7 @@ Android rozhoduje o přístupu ke konkrétnímu zařízení. Explicitní jednor�
 míří na neexportovaný receiver. Výsledek probudí jen čekající žádost podle unikátního URI. Před otevřením
 aplikace znovu kontroluje systémové oprávnění a přítomnost zařízení. Připojení kabelu samo relaci neotevře.
 BREAK je ruční akce během otevřené sériové relace a může přerušit činnost připojeného zařízení.
+Lokální echo (zadání 72, výchozí vypnuto) ukazuje psaný text včetně hesel na displeji. Do logu relace nejde.
 
 SSH, Telnet a sériová linka sdílejí jednu službu typu `specialUse` (§ SSH na pozadí a SFTP; subtyp v manifestu
 jmenuje SSH včetně SFTP, Telnet i USB), společný limit čtyř živých relací a akci „Odpojit vše“.
@@ -1170,7 +1231,7 @@ může zobrazit názvy profilů. Bez služby platí dosavadní pětiminutový li
 
 ## Identita AP při Wi-Fi 7 MLO
 
-Přehled čte AP MLD jen s přesnou polohou a zapnutou službou polohy. Adresa a per-link údaje žijí v paměti. Poslední výsledky systémového skenu slouží pouze k přiřazení šířky podle stejného MLD, linky a frekvence. Tato data nevstupují do exportu obchůzky, logu ani historie. [Podmínky platformy](zavislosti.md#wi-fi-7-mlo)
+Přehled čte AP MLD jen s přesnou polohou a zapnutou službou polohy. Adresa a per-link údaje žijí v paměti. Poslední výsledky systémového skenu slouží pouze k přiřazení šířky podle stejného MLD, linky a frekvence. Tato data nevstupují do exportu obchůzky, logu ani historie. [Podmínky platformy](zavislosti.md#17-wi-fi-7-mlo-zadání-52)
 
 ## Sdílení výsledků (zadání 47, 2026-12-02)
 
@@ -1259,3 +1320,42 @@ a zařízení“. Max. 4 cíle, souběžně ≤ 4 sondy, sonda ~2 s, celkový li
 kontrola se nespustí podruhé (zámek v preferences, platnost 15 s). Periodická kontrola je výchozí vypnutá;
 `updatePeriodMillis` 30 min platí pro provider, sondy běží jen u instance s volbou a s výsledky staršími
 25 min. Na emulátoru ověřeno jen proti vlastní adrese emulátoru.
+
+## Ruční diagnostika připojení (zadání 75)
+
+Výběr diagnostiky v Přehledu spustí jednorázový dotaz A a ICMP na aktuální cíle Přehledu. Na Wi-Fi se měří i výchozí brána. Resolver i oba sokety používají zachycenou aktivní síť, včetně aktivní VPN. Příjemci vidí zdrojovou IP a resolver vidí zvolené jméno. Měření používá stávající oprávnění. Portál hlásí systém. Tlačítka otevírají systémové nastavení bez zápisu konfigurace. Výsledek se neukládá. Ručně sdílený text připouští číselné lokální adresy rozhraní a brány, které mohou příjemci odhalit část topologie. Podrobnosti jsou v [popisu diagnostiky](funkce/diagnostika.md).
+
+## Víceřádkové vložení do terminálu (zadání 72)
+
+Vložený text může po volbě „Po řádcích“ rovnou spustit příkazy. Proti podvrženému obsahu schránky chrání povinný dialog
+s počtem řádků a náhledem. U delšího textu ukazuje jen začátek a konec, střed musí uživatel znát.
+Náhled i zápis vycházejí ze stejných očištěných řádků.
+CR, LF a CRLF oddělují řádky. Ostatní C0, DEL, C1, směrové a vybrané skryté formátovací znaky
+(včetně BOM a oddělovačů U+2028/U+2029) se nahradí mezerou. Dialog náhradu oznámí. Ze schránky tak
+nelze vložit ukončovací značku bracketed paste ani změnit pořadí zobrazených znaků pomocí vloženého bidi příkazu.
+Limit je 64 KiB a 2000 řádků, delší text se odmítne celý. Zastavení, odpojení a reconnect zahodí neodeslaný zbytek.
+Vložený text i jeho náhled zůstávají v paměti. Aplikace je nepřidává do logu, oznámení ani `savedInstanceState`.
+Pokud zařízení odešle příkaz zpět jako vlastní echo, zapnutý log relace ho může zachytit jako vzdálený výstup.
+Pravidla a limity: [SSH §17](funkce/ssh.md#17-víceřádkové-vložení-klávesy-cli-a-konzole-zadání-72-2026-12-18).
+
+## Trvalý soupis LAN (D39)
+
+Uživatel může v konkrétní rozpoznané síti povolit uložení výsledků celého skenu. Samostatný
+soukromý soubor aplikace `lan-inventory.json` obsahuje popisek sítě (obvykle SSID), náhodná ID,
+poslední IPv4, dostupnou NetBIOS MAC, jméno se zdrojem, čas prvního a posledního výskytu,
+příznaky nového a chybějícího zařízení, vlastní název a poznámku. Tyto údaje mohou odhalit
+topologii zákaznické sítě. Soubor není samostatně šifrovaný. PINy, hesla ani jiné přístupové
+údaje do poznámek nepatří. Při exportu a obnově záloha odmítne rozpoznatelné přihlašovací údaje
+v popisku sítě, vlastním názvu i poznámce. Zjištěná jména procházejí validací zdroje, délky a znaků.
+SSID připomínající přihlašovací údaj dostane při založení soupisu popisek „Wi-Fi“. Vazba na síť používá lokální klíčovaný otisk SSID, brány a podsítě.
+
+Zápis nahrazuje soubor atomicky. Limit je 32 sítí, 512 zařízení na síť a 1 MiB celkem.
+Při nedostatku místa nejdřív ustoupí nejdéle chybějící zařízení dané sítě bez anotací.
+Pokud prostor nestačí, aplikace oznámí neuložené změny. Chybný nebo novější soubor zůstane
+na místě až do potvrzené obnovy úložiště, která jej odloží jako soukromý archiv.
+Úplné vymazání úložiště aplikace odstraní i archivy.
+
+V Nastavení lze smazat jednu síť nebo všechny, v detailu jednotlivé zařízení. Souhlasy
+s automatickým hledáním mají vlastní správu. Jediným výstupem celého soupisu je volitelná sekce
+ruční zálohy (šifrovaná předvolena, otevřená vyžaduje výběr). Lokální otisk a souhlas se
+nepřenášejí. Report, sdílení výsledků, widgety, logy a export živého skenu soupis nečtou.

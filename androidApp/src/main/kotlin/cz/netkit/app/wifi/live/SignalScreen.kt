@@ -69,6 +69,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.BuildConfig
 import cz.netkit.app.wifi.ExportDialog
 import cz.netkit.app.wifi.rememberExportLauncher
+import cz.netkit.shared.wifi.SIGNAL_EXCELLENT_MIN_DBM
+import cz.netkit.shared.wifi.SIGNAL_GOOD_MIN_DBM
+import cz.netkit.shared.wifi.SIGNAL_FAIR_MIN_DBM
 import cz.netkit.shared.wifi.WalkStatus
 import cz.netkit.app.R
 import cz.netkit.app.net.netKindLabel
@@ -179,7 +182,7 @@ private enum class LiveMetric(val key: String) { SIGNAL("signal"), TRAFFIC("traf
 @Composable
 fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, topCard: (@Composable () -> Unit)? = null,
     onOpenAbout: (() -> Unit)? = null, onOpenSettings: (() -> Unit)? = null, cellDetailModel: CellDetailViewModel? = null,
-    onRdap: ((String) -> Unit)? = null) {
+    onRdap: ((String) -> Unit)? = null, onDiagnose: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.setActive(true)
@@ -236,6 +239,7 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
     // Walk log export (zadání 38): launchers at screen scope, so a closing dialog keeps the SAF callback.
     var walkExportOpen by rememberSaveable { mutableStateOf(false) }
     val launchWalkExport = rememberExportLauncher(viewModel::saveWalkExport)
+    val walkExpansion = rememberSaveable { mutableStateOf(false) }
     val showWalk = wifiMode || state.walk.status != WalkStatus.IDLE
     // Zadání 46 §4: a running walk log keeps the display on.
     KeepScreenOn(state.walk.status == WalkStatus.RECORDING)
@@ -247,12 +251,11 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
     val launchReportSave = rememberReportSaveLauncher { uri -> reportModel?.save(uri) }
     val openReport: (() -> Unit)? = reportModel?.let { model -> { model.open(state, viewModel.activeNetworkForReport()) } }
 
-    LazyColumn(
+    cz.netkit.app.ui.AdaptiveLists(
         modifier.fillMaxSize().testTag("signal_screen"),
-        contentPadding = PaddingValues(start = Spacing.normal, end = Spacing.normal, bottom = Spacing.normal),
-        verticalArrangement = Arrangement.spacedBy(Spacing.normal),
-    ) {
-        item(key = "header") { Header(state, mode, onOpenAbout, onOpenSettings, openReport) }
+        padding = PaddingValues(start = Spacing.normal, end = Spacing.normal, bottom = Spacing.normal),
+        spacing = Spacing.normal, first = {
+        item(key = "header") { Header(state, mode, onOpenAbout, onOpenSettings, openReport, onDiagnose) }
         // Update card (D14) right under the header; it is the only card the user can close.
         topCard?.let { card -> item(key = "update") { Box(animateListItem()) { card() } } }
         items(issues, key = { "issue_${it.name}" }) { issue ->
@@ -279,7 +282,7 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
             item(key = "path") {
                 Box(animateListItem()) {
                     ConnectionPathCard(state, mode, onRefresh = viewModel::refreshPublicIp,
-                        onLookupChange = viewModel::setPublicIpLookup, onRdap = onRdap)
+                        onLookupChange = viewModel::setPublicIpLookup, onRdap = onRdap, onDiagnose = onDiagnose)
                 }
             }
         }
@@ -308,13 +311,14 @@ fun SignalScreen(viewModel: WifiLiveViewModel, modifier: Modifier = Modifier, to
             }
         }
         if (wifiMode) state.link?.mlo?.let { mlo -> item(key = "mlo") { Box(animateListItem()) { MloCard(mlo) } } }
+    }) {
         item(key = "chart") {
             ChartPanel(state, mode, metric, events, onSelect = { metricIndex = it.ordinal }, onExpand = { expanded = true })
         }
         item(key = "latency") { LatencyPanel(state, gatewayRow = wifiMode, onChangeTarget = { targetDialog = true }) }
         if (showWalk) item(key = "walk") { Box(animateListItem()) {
             WalkCard(state.walk, onStart = viewModel::startWalk, onStop = viewModel::stopWalk, onMark = viewModel::markWalk,
-                onExport = { walkExportOpen = true }, onDiscard = viewModel::discardWalk)
+                onExport = { walkExportOpen = true }, onDiscard = viewModel::discardWalk, expansion = walkExpansion)
         } }
         if (state.roamingEvents.isNotEmpty()) item(key = "roaming") { Box(animateListItem()) { RoamingPanel(state.roamingEvents) } }
         item(key = "note") {
@@ -371,7 +375,7 @@ private val NON_WIFI_HIDDEN_ISSUES = setOf(WifiLiveIssue.NO_WIFI, WifiLiveIssue.
  */
 @Composable
 private fun Header(state: WifiLiveState, mode: OverviewMode, onOpenAbout: (() -> Unit)?, onOpenSettings: (() -> Unit)?,
-    onReport: (() -> Unit)? = null) {
+    onReport: (() -> Unit)? = null, onDiagnose: (() -> Unit)? = null) {
     val link = state.link
     val kind = state.network?.kind
     val wifiDetail = link?.let {
@@ -412,7 +416,7 @@ private fun Header(state: WifiLiveState, mode: OverviewMode, onOpenAbout: (() ->
     ScreenHeader(title, subtitle, trailing = {
         if (state.running) LiveBadge(stringResource(R.string.wifi_signal_live, (state.sampleIntervalMs / 1_000L).toInt().coerceAtLeast(1)))
         else Tag(stringResource(R.string.wifi_signal_paused))
-        if (onOpenAbout != null || onOpenSettings != null || onReport != null) HeaderMenu(onOpenAbout, onOpenSettings, onReport)
+        if (onOpenAbout != null || onOpenSettings != null || onReport != null || onDiagnose != null) HeaderMenu(onOpenAbout, onOpenSettings, onReport, onDiagnose)
     })
 }
 
@@ -421,7 +425,7 @@ private fun Header(state: WifiLiveState, mode: OverviewMode, onOpenAbout: (() ->
  * and "O aplikaci" (zadání 21); no extra tab.
  */
 @Composable
-private fun HeaderMenu(onOpenAbout: (() -> Unit)?, onOpenSettings: (() -> Unit)?, onReport: (() -> Unit)?) {
+private fun HeaderMenu(onOpenAbout: (() -> Unit)?, onOpenSettings: (() -> Unit)?, onReport: (() -> Unit)?, onDiagnose: (() -> Unit)?) {
     val colors = NetKitTheme.colors
     var open by remember { mutableStateOf(false) }
     Box {
@@ -437,6 +441,12 @@ private fun HeaderMenu(onOpenAbout: (() -> Unit)?, onOpenSettings: (() -> Unit)?
                     modifier = Modifier.testTag("overview_menu_settings"),
                 )
             }
+            if (onDiagnose != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.d75_title), style = NetKitType.body, color = colors.text) },
+                onClick = { open = false; onDiagnose() },
+                leadingIcon = { Icon(NetKitIcons.Route, null) },
+                modifier = Modifier.testTag("overview_menu_diagnosis"),
+            )
             if (onReport != null) DropdownMenuItem(
                 text = { Text(stringResource(R.string.report_menu), style = NetKitType.body, color = colors.text) },
                 onClick = { open = false; onReport() },
@@ -666,7 +676,7 @@ private fun ChartPanel(state: WifiLiveState, mode: OverviewMode, metric: LiveMet
         TimeSeriesChart(
             lines = chart.lines, capacity = LIVE_SERIES_DEFAULT_CAPACITY, sampleIntervalMs = state.sampleIntervalMs,
             range = chart.range, ticks = chart.ticks, unitLabel = chart.unitLabel,
-            description = chartDescription(state, mode, metric), events = events, viewport = viewport,
+            qualityThresholds = chart.qualityThresholds, description = chartDescription(state, mode, metric), events = events, viewport = viewport,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             Legend(chart.lines, Modifier.weight(1f))
@@ -707,13 +717,15 @@ private fun chartMetric(state: WifiLiveState, mode: OverviewMode, metric: LiveMe
     return when (metric) {
         LiveMetric.SIGNAL -> if (mode == OverviewMode.CELLULAR) ChartMetric(
             metric.key, stringResource(R.string.wifi_signal_metric_signal), subtitle,
-            listOf(ChartLine(stringResource(R.string.cellular_rsrp), rememberAligned(timeline, state.cellularSignalDbm), colors.accent)),
+            listOf(ChartLine(stringResource(R.string.cellular_rsrp), rememberAligned(timeline, state.cellularSignalDbm), colors.accent, fill = false)),
             range = GaugeRange.CELLULAR, ticks = CELLULAR_TICKS,
+            qualityThresholds = primarySim(state.cellular?.sims.orEmpty())?.signal?.let { cz.netkit.shared.cellular.cellQualityThresholds(it) },
             unitLabel = stringResource(R.string.wifi_signal_unit_dbm), decimals = 0,
         ) else ChartMetric(
             metric.key, stringResource(R.string.wifi_signal_metric_signal), subtitle,
-            listOf(ChartLine(stringResource(R.string.wifi_signal_series_rssi), rememberAligned(timeline, state.signalDbm), colors.accent)),
+            listOf(ChartLine(stringResource(R.string.wifi_signal_series_rssi), rememberAligned(timeline, state.signalDbm), colors.accent, fill = false)),
             range = GaugeRange.WIFI, ticks = listOf(-90f, -70f, -50f, -30f),
+            qualityThresholds = Triple(SIGNAL_EXCELLENT_MIN_DBM, SIGNAL_GOOD_MIN_DBM, SIGNAL_FAIR_MIN_DBM),
             unitLabel = stringResource(R.string.wifi_signal_unit_dbm), decimals = 0,
         )
         LiveMetric.TRAFFIC -> ChartMetric(
@@ -805,11 +817,20 @@ private fun LatencyPanel(state: WifiLiveState, gatewayRow: Boolean, onChangeTarg
             val gatewayStats = gateway.series.stats
             val internetStats = internet.series.stats
             val targets = textNote(stringResource(if (gatewayRow) R.string.wifi_signal_pair_targets else R.string.wifi_signal_internet_target))
-            val loss = if (gatewayRow) listOfNotNull(gatewayStats.lossPercent, internetStats.lossPercent).maxOrNull() else internetStats.lossPercent
+            val colors = NetKitTheme.colors
+            val loss = buildAnnotatedString {
+                fun appendLoss(value: Double?) {
+                    val tone = lossTone(value)
+                    withStyle(SpanStyle(color = if (tone == Tone.NEUTRAL) colors.text else colors.tone(tone).foreground)) {
+                        append(pair.text(value))
+                    }
+                }
+                if (gatewayRow) { appendLoss(gatewayStats.lossPercent); append(" / ") }
+                appendLoss(internetStats.lossPercent)
+                append(" %")
+            }
             LiveRow(stringResource(R.string.wifi_signal_packet_loss), listOf(targets), value = null, unit = null,
-                status = if (gatewayRow) pair(gatewayStats.lossPercent, internetStats.lossPercent, "%")
-                    else pair.single(internetStats.lossPercent, "%"),
-                statusTone = lossTone(loss))
+                status = null, annotatedStatus = loss)
             LiveRow(stringResource(R.string.wifi_signal_jitter), listOf(targets), value = null, unit = null,
                 status = if (gatewayRow) pair(gatewayStats.jitter, internetStats.jitter, unitMs) else pair.single(internetStats.jitter, unitMs))
         }
@@ -867,7 +888,7 @@ private fun textNote(text: String): AnnotatedString = AnnotatedString(text)
  */
 @Composable
 private fun LiveRow(label: String, notes: List<AnnotatedString>, value: Double?, unit: String?, status: String?,
-    modifier: Modifier = Modifier, statusTone: Tone = Tone.NEUTRAL, showDivider: Boolean = true) {
+    modifier: Modifier = Modifier, statusTone: Tone = Tone.NEUTRAL, showDivider: Boolean = true, annotatedStatus: AnnotatedString? = null) {
     val colors = NetKitTheme.colors
     val divider = colors.divider
     val valueStyle = NetKitType.body.copy(fontWeight = FontWeight.SemiBold)
@@ -878,7 +899,7 @@ private fun LiveRow(label: String, notes: List<AnnotatedString>, value: Double?,
                 notes.forEach { Text(it, style = NetKitType.label, color = colors.muted) }
             }
             if (status != null || value == null) {
-                Text(status ?: stringResource(R.string.wifi_signal_no_value), style = valueStyle,
+                Text(annotatedStatus ?: AnnotatedString(status ?: stringResource(R.string.wifi_signal_no_value)), style = valueStyle,
                     color = if (statusTone == Tone.NEUTRAL) colors.text else colors.tone(statusTone).foreground, textAlign = TextAlign.End)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
@@ -909,9 +930,9 @@ private fun LiveRow(label: String, notes: List<AnnotatedString>, value: Double?,
 
 /** "0 / 0,3 %": the gateway and internet value of one statistic; [single] for the internet value alone. */
 private class PairFormat(private val dash: String, private val one: NumberFormat, private val whole: NumberFormat) {
-    private fun text(v: Double?) = v?.let { if (it == 0.0 || it >= 10.0) whole.format(it) else one.format(it) } ?: dash
-    operator fun invoke(a: Double?, b: Double?, unit: String) = "${text(a)} / ${text(b)} $unit"
-    fun single(a: Double?, unit: String) = "${text(a)} $unit"
+    fun text(v: Double?) = v?.let { if (it == 0.0 || it >= 10.0) whole.format(it) else one.format(it) } ?: dash
+    operator fun invoke(a: Double?, b: Double?, unit: String) = "${text(a)} / ${text(b)} $unit"
+    fun single(a: Double?, unit: String) = "${text(a)} $unit"
 }
 
 @Composable
@@ -928,9 +949,8 @@ private fun rememberDecimalFormat(decimals: Int): NumberFormat {
     return remember(locale, decimals) { numberFormat(locale, decimals, grouping = false) }
 }
 
-private fun lossTone(percent: Double?): Tone = when {
-    percent == null -> Tone.NEUTRAL
-    percent == 0.0 -> Tone.OK
+internal fun lossTone(percent: Double?): Tone = when {
+    percent == null || percent == 0.0 -> Tone.NEUTRAL
     percent <= 2.0 -> Tone.WARN
     else -> Tone.ERR
 }

@@ -3,6 +3,19 @@ package cz.netkit.app.wifi
 import kotlin.test.*
 
 class WifiScanWindowTest {
+    @Test fun firstVisitConsumesItsOnlyOpportunityEvenWhenBlocked() {
+        val external = FirstSpectrumVisit().apply { consume() }
+        assertFalse(external.shouldScan(cz.netkit.shared.wifi.WifiAccessIssue.NONE, 4))
+        for (issue in cz.netkit.shared.wifi.WifiAccessIssue.entries) {
+            for (remaining in listOf(0, 1, 4)) {
+                val visit = FirstSpectrumVisit()
+                val granted = cz.netkit.shared.wifi.WifiAccessIssue.NONE
+                assertEquals(issue == granted && remaining > 0, visit.shouldScan(issue, remaining))
+                assertFalse(visit.shouldScan(granted, 4))
+            }
+        }
+    }
+
     @Test fun fourAcceptedRequestsAndSlidingExpiry() {
         var now = 0L
         val window = WifiScanWindow { now }

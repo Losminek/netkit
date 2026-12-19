@@ -84,7 +84,7 @@ private val CELL_SIDE_BY_SIDE_MIN = 320.dp
  */
 @Composable
 internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, onRefresh: () -> Unit,
-    onLookupChange: (Boolean) -> Unit, onRdap: ((String) -> Unit)? = null) {
+    onLookupChange: (Boolean) -> Unit, onRdap: ((String) -> Unit)? = null, onDiagnose: (() -> Unit)? = null) {
     val network = state.network
     val publicIp = state.publicIp
     val info = publicIp.info
@@ -147,7 +147,11 @@ internal fun ConnectionPathCard(state: WifiLiveState, mode: OverviewMode, onRefr
                 firstLinkBroken = provider == ProviderNodeState.DISABLED || provider == ProviderNodeState.UNAVAILABLE ||
                     provider == ProviderNodeState.NO_NETWORK)
         }
-        network?.let { InternetValidationTag(it.validation) }
+        network?.let {
+            InternetValidationTag(it.validation)
+            if (it.validation != InternetValidation.VALIDATED && onDiagnose != null)
+                TonalButton(stringResource(R.string.d75_title), onDiagnose, Modifier.testTag("overview_path_diagnosis"))
+        }
     }
 }
 

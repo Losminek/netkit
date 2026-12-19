@@ -144,7 +144,7 @@ class ManifestExportsTest {
         for ((variant, manifest) in required()) {
             val requested = manifest.children("uses-permission").map { it.attr("name") }.toSet()
             val appId = manifest.getAttribute("package")
-            assertEquals(setOf("INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "ACCESS_FINE_LOCATION",
+            assertEquals(setOf("INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE", "ACCESS_FINE_LOCATION",
                 "ACCESS_COARSE_LOCATION", "READ_PHONE_STATE", "READ_BASIC_PHONE_STATE", "USE_BIOMETRIC",
                 "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS").map { "android.permission.$it" }.toSet() +
                 // Signature permission of androidx.core for ContextCompat.registerReceiver (present before zadání 36).

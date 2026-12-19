@@ -56,6 +56,11 @@ object NetKitIcons {
     /** Same glyph as [Add]; name used by the M3 design (zoom "+", add device). */
     val Plus = Add
     val Download = icon("download", "M12 3v12", "M8 11l4 4 4-4", "M4 19h16")
+    val Echo = icon("echo", "M2 12h5l3-7 4 14 3-7h5")
+    val EthernetPort = icon("ethernet-port", "M3 5h18v11h-5v3H8v-3H3z", "M7 6v4", "M10 6v4", "M14 6v4", "M17 6v4")
+    val Subnet = icon("subnet", "M9 3h6v5H9z", "M12 8v4", "M5 16v-4h14v4", "M2 16h6v5H2z", "M16 16h6v5h-6z")
+    val Chip = icon("chip", "M6 6h12v12H6z", "M9 3v3m6-3v3", "M9 18v3m6-3v3", "M3 9h3m-3 6h3", "M18 9h3m-3 6h3")
+    val Lookup = icon("lookup", "M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14z", "M15 15l6 6", "M7 10h6")
     val Route = icon("route", "M5 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4z", "M19 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4z",
         "M7 18h7a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h7")
     /** Speed gauge: 240° dial with a needle (speed test). */

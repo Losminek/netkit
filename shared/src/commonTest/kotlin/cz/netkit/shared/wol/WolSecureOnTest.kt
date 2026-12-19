@@ -101,6 +101,34 @@ class WolSecureOnTest {
         override suspend fun currentWifi() = WifiNetworkInfo(object : WifiNetworkHandle {}, "192.168.1.30", 24)
     }
 
+    @Test fun editorVpnOptInKeepsBoundPasswordAndOtherModesClearOptIn() = runTest {
+        val device = WolDevice("pc", "PC", "02:00:5E:10:00:01", TargetMode.CUSTOM, "192.0.2.9",
+            createdAt = 1, updatedAt = 1, repeatCount = 1, secureOnRequired = true)
+        val store = Store(listOf(device))
+        val vault = Vault(mapOf(device.id to bound(device)))
+        val sender = Sender()
+        val controller = WolController(store, wifi, sender, this, { 2 }, { "unused" }, secureOn = vault)
+        advanceUntilIdle()
+        controller.edit(device.id)
+        controller.updateDraft(assertNotNull(controller.state.value.draft).copy(allowVpn = true))
+        controller.save()
+        advanceUntilIdle()
+        assertTrue(store.data.single().allowVpn)
+        assertEquals(0, vault.writes)
+        controller.wake(device.id)
+        advanceUntilIdle()
+        assertContentEquals(password, sender.packets.single().copyOfRange(102, 108))
+
+        controller.edit(device.id)
+        val draft = assertNotNull(controller.state.value.draft)
+        assertTrue(draft.allowVpn)
+        controller.updateDraft(draft.copy(targetMode = TargetMode.AUTO_BROADCAST))
+        controller.save()
+        advanceUntilIdle()
+        assertFalse(store.data.single().allowVpn)
+        assertFalse("allowVpn" in encodeWolExport(store.data).decodeToString())
+    }
+
     @Test fun controllerStoresUsesKeepsAndRemovesThePassword() = runTest {
         val store = Store(); val vault = Vault(); val sender = Sender()
         val c = WolController(store, wifi, sender, this, { 1 }, { "pc" }, secureOn = vault)

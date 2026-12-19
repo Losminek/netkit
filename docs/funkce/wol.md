@@ -25,10 +25,8 @@ cíl může být hostname/veřejná IP a port; dokumentace ovšem nic o veřejn�
   (bez rozlišení velikosti písmen), odmítá nesprávnou délku, nehexadecimální znaky
   a víceznakové oddělovače. Multicast/broadcast MAC jako cíl odmítnout (varování).
 - **Port:** výchozí UDP 9 (alternativně 7). Povolit 1–65535.
-- **Odeslání (Android):** `DatagramSocket` s `broadcast = true`. Pokud je aktivní více sítí
-  (Wi-Fi + mobilní data), socket **navázat na Wi-Fi síť** (`ConnectivityManager` →
-  `Network.bindSocket`), jinak může paket odejít mobilním rozhraním a nikdy nedorazí do LAN.
-  Ověřit na zařízení.
+- **Odeslání (Android):** UDP socket je vázaný na vybranou síť přes `Network.bindSocket`. Výchozí
+  cesta včetně DNS je Wi-Fi mimo VPN. Výjimku pro vlastní cíl popisuje oddíl [WoL přes VPN](#wol-přes-vpn-d38).
 - **Broadcast adresa:** z `LinkProperties` (IP + prefix). Výpočet v `commonMain`, vstup je
   `(ip, prefix)`, výstup adresa; test na `/24`, `/16`, `/25`, `/30`, `/31`, `/32`.
 - Oprávnění: `INTERNET`, `ACCESS_WIFI_STATE`. `CHANGE_WIFI_MULTICAST_STATE` WoL nepotřebuje
@@ -36,11 +34,35 @@ cíl může být hostname/veřejná IP a port; dokumentace ovšem nic o veřejn�
 - Android nepotřebuje `ACCESS_FINE_LOCATION` pro zjištění IP/prefixu z `LinkProperties`
   (ověřit; SSID ne).
 
+### WoL přes VPN (D38)
+
+Na Androidu lze u **vlastního cíle** zapnout **Povolit VPN**. Automatický i omezený broadcast a všechna zařízení
+s vypnutou volbou používají výhradně Wi-Fi mimo VPN, včetně DNS. U zařízení s povolenou VPN platí:
+
+| Vlastní cíl po případném překladu | Výsledek |
+|---|---|
+| IPv4 patří do aktuální podsítě Wi-Fi, včetně jejího broadcastu | Přes Wi-Fi i při připojené VPN |
+| Ostatní IPv4, včetně situace bez Wi-Fi | Přes aktivní VPN aplikace, i nad mobilními daty |
+| Cíl mimo Wi-Fi a VPN není aktivní | VPN není připojená |
+| VPN má trasy a cíl nemá použitelnou trasu | VPN nemá trasu k cíli |
+
+Jméno cíle překládá DNS aktivní VPN, při její absenci DNS Wi-Fi. Výsledek překladu určuje cestu a zůstává stejný pro celou
+sérii. Předkontrola a kontrola probuzení používají síť paketu. Při zániku sítě se série zastaví. Karta i oba widgety
+uvádějí použitou cestu. Odeslání znamená předání paketu systému, odpověď sondy potvrzuje dosažitelnost zařízení v okamžiku kontroly.
+
+Automatický broadcast lokální Wi-Fi tunelem neprojde. Pro vzdálenou podsíť zadejte její směrovaný broadcast,
+který musí vzdálený router povolit, nebo IPv4 vypnutého stroje se statickým ARP na routeru.
+Překrývající se podsíť jiné Wi-Fi má před tunelem přednost. [Bezpečnostní dopad](../bezpecnost.md#schválená-politika-vpn).
+
+JSON i konfigurační záloha uchovávají `allowVpn: true`. Vypnutá volba se vynechá a chybějící pole znamená vypnuto.
+Import před potvrzením ukáže počet příchozích zařízení s povolenou VPN. CSV volbu ztrácí.
+Přepnutí zachová vazbu hesla SecureOn, ale zruší rozběhnutou sérii widgetu.
+
 ## 3. Datový model
 
 ```text
 WolDevice(id, name, mac, targetMode: AUTO_BROADCAST | LIMITED_BROADCAST | CUSTOM, customTarget?,
-          port = 9, probeHost?, probePort?, note?, createdAt, updatedAt)
+          port = 9, probeHost?, probePort?, note?, createdAt, updatedAt, allowVpn = false)
 ```
 
 Perzistence viz [architektura.md](../architektura.md) §5; zařízení nejsou tajná, ale patří
@@ -70,7 +92,7 @@ Schéma2 přidává repeatCount (výchozí3, rozsah1–10), repeatIntervalMs (25
 přidá tyto výchozí hodnoty, ostatní data zachová; další zápis/export je schema2.
 Staré uložené probeHost/probePort samy kontrolu nezapínají.
 
-Jedna operace vybere Wi-Fi jednou a všechny pakety i pozdější DNS/TCP/ICMP
+Jedna operace vybere síť jednou a všechny pakety i pozdější DNS/TCP/ICMP
 kontrola použijí stejnou Network. Žádný fallback. TCP OPEN i RST potvrzují,
 že zařízení odpovídá; timeout sám neznamená vypnuté zařízení. Zákaz ICMP, ztráta sítě nebo
 chyba resolveru mají stav kontrola nedostupná, nikoli vypnuté zařízení.
@@ -106,7 +128,7 @@ název, meze a obejití přes nepoužívané cílové pole; výsledky viz report
 ### Dokončení interakcí po revizi07 (LW3–5/8/9/14)
 
 Před odesláním proběhne jediná kontrola odpovědi s limitem1,5s na již vybrané
-Wi-Fi. Pokud zařízení odpoví, UI výslovně uvede, že odpovídalo **před odesláním**;
+síti. Pokud zařízení odpoví, UI výslovně uvede, že odpovídalo **před odesláním**;
 požadované WoL pakety se přesto odešlou. Jinak po odeslání začne samostatná
 zrušitelná kontrola: opakuje pokus přibližně po2s (plus trvání sondy), do celkového
 deadlinu. `probeDelaySeconds` zůstává názvem pole schema2 pro kompatibilitu,
@@ -117,7 +139,7 @@ Monotónní čas dodává Android `SystemClock.elapsedRealtime`, testy virtuáln
 `probingDeviceId` je oddělený od `sendingDeviceId`: během kontroly lze přidat,
 upravit, smazat či řadit zařízení. Karta ukazuje „Kontroluji…“ a zrušení kontroly.
 Nové probouzení zruší předchozí kontrolu. Probe používá neměnný snapshot zařízení
-(a vybrané Wi-Fi); změna/smazání či přepsání záznamu kontrolu zneplatní. Pozdní
+(a vybrané sítě); změna/smazání či přepsání záznamu kontrolu zneplatní. Pozdní
 výsledek se nemůže připsat změněnému záznamu ani obnovit smazanou kartu.
 Odeslané pakety zůstávají odeslanými i při zrušení následné kontroly. Text chybějící
 odpovědi připomíná, že zařízení může být zapnuté; nedostupnost sond není odpověď.
@@ -213,8 +235,8 @@ sedm prázdných, ID, název, pořadí a dvě prázdná. Hned pod ním následuj
 | `probeEnabled` a `probePort` | `machine_ping_port` = port při zapnuté kontrole s portem, jinak `-1` |
 | Konstanty | `machine_colour` = `#33B5E5`; `secure_on` a `machine_ping_ssid` vždy prázdné |
 
-Poznámka se nepřenáší, pouze skupina odvozená z ní. Ztratí se nastavení počtu
-a intervalu opakování, zpoždění kontroly a automatického výpočtu broadcastu.
+Poznámka se nepřenáší, pouze skupina odvozená z ní. CSV vynechá také počet
+a interval opakování, dobu kontroly, automatický výpočet broadcastu a volbu Povolit VPN.
 Zapnutá ICMP kontrola bez portu se převede na vypnutou kontrolu. Zpětný import
 nastaví výchozí opakování/zpoždění, nové časy, cíl `CUSTOM` a skupinu jako poznámku;
 nové řádky v názvech převede na mezery a při vypnuté kontrole zahodí její host/port.
@@ -262,7 +284,7 @@ kompatibilitu s aplikací Webb nedokazuje.
   nejde přečíst a zařízení heslo mít může (bylo v seznamu při načtení, nebo úložiště nešlo
   přečíst ani tehdy), odeslání skončí chybou (`SendFailure.IO`) místo paketu bez hesla.
 - **Widget a společné odeslání (po sloučení zadání 36):** `sendWolWake` má parametr `secureOn`
-  (heslo se zjistí po výběru Wi-Fi, před prvním paketem; paket `secureOnMagicPacket`). Aplikace
+  (heslo se zjistí po výběru sítě, před prvním paketem; paket `secureOnMagicPacket`). Aplikace
   (`WolController`) i widget (`runWolWidgetWake` → `secureOnPassword`) používají
   `secureOnPasswordForSend` nad stejným šifrovaným úložištěm: vázané heslo → 108/106 B, cizí vazba →
   `SECURE_ON_UNAVAILABLE` bez paketu (widget ukáže „SecureOn heslo nedostupné“). Widget nezná, která
@@ -282,7 +304,7 @@ kompatibilitu s aplikací Webb nedokazuje.
 
 ## 7. Widget, pinned zkratka a WoL z LAN skeneru (zadání 36, 2026-12-01)
 
-**Use-case.** `sendWolWake` (`shared/.../wol/WolWake.kt`) dělá výběr Wi-Fi, cíl paketu
+**Use-case.** `sendWolWake` (`shared/.../wol/WolWake.kt`) vybírá síť a cíl paketu
 (auto broadcast / ruční cíl / `255.255.255.255`), opakování a odeslání; bez kontroly probuzení
 a bez UI stavu. `WolController.wake` ho volá a předkontrolu „už odpovídá“ provádí v háčku
 `beforeSend` na stejném místě jako dřív (stávající testy beze změny očekávání).

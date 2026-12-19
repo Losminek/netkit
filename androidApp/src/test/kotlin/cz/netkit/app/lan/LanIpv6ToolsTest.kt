@@ -60,6 +60,10 @@ class LanIpv6ToolsTest {
         assertEquals(R.string.lan39_ipv6_trace_unsupported, ipv6Refusal(LanTool.TRACE, "fd00::1", false))
         assertEquals(R.string.lan39_ipv6_mtu_unsupported, ipv6Refusal(LanTool.PING, "fd00::1", true))
         assertNull(ipv6Refusal(LanTool.PING, "fd00::1", false))
+        // Revize 69 V6: an IPv6 payload above 1452 B is refused, not shrunk; IPv4 keeps its 1472 B.
+        assertNull(ipv6Refusal(LanTool.PING, "fd00::1", false, 1452))
+        assertEquals(R.string.lan69_ipv6_payload_too_large, ipv6Refusal(LanTool.PING, "fd00::1", false, 1453))
+        assertNull(ipv6Refusal(LanTool.PING, "192.168.1.1", false, 1472))
         assertNull(ipv6Refusal(LanTool.PORTS, "fd00::1", false))
         assertNull(ipv6Refusal(LanTool.TRACE, "192.168.1.1", false))
     }

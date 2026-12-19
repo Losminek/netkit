@@ -1,0 +1,25 @@
+<resources>
+    <string name="visual_reach">Dostupnost</string>
+    <string name="visual_dns">DNS a jména</string>
+    <string name="visual_net">Síť</string>
+    <string name="visual_web">Web a registr</string>
+    <string name="visual_calc">Kalkulačky</string>
+    <string name="visual_ping_desc">Odezva přes ICMP</string>
+    <string name="visual_tcp_ping_desc">Odezva TCP portu</string>
+    <string name="visual_trace_desc">Hopy na trase</string>
+    <string name="visual_dns_desc">Překlad jména</string>
+    <string name="visual_records_desc">Dotaz na zvolený server</string>
+    <string name="visual_mdns_desc">Místní služby</string>
+    <string name="visual_discovery_desc">Hosté v podsíti</string>
+    <string name="visual_neighbors_desc">MikroTik a Ubiquiti</string>
+    <string name="visual_ports_desc">Otevřené TCP porty</string>
+    <string name="visual_web_desc">HTTP a certifikát</string>
+    <string name="visual_rdap_desc">Držitel adresy</string>
+    <string name="visual_subnet_desc">Maska a rozsah IP</string>
+    <string name="visual_mac_vendor_desc">Výrobce podle MAC</string>
+    <string name="visual_recent">Naposledy použité</string>
+    <string name="visual_directory">Všechny nástroje</string>
+    <string name="visual_running">Probíhá měření</string>
+    <string name="visual_last_speed">Poslední měření · %1$s · %2$s</string>
+    <string name="visual_history_axis">Mbit/s · maximum za interval\n↓ Stahování (plný) · ↑ Odesílání (dutý)</string>
+</resources>

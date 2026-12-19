@@ -76,11 +76,11 @@ fun validateDevice(draft: WolDeviceDraft, original: WolDevice? = null): DeviceVa
     return DeviceValidation(errors)
 }
 
-internal fun WolDevice.toDraft() = WolDeviceDraft(id, name, mac, targetMode, customTarget.orEmpty(), port.toString(), probeHost.orEmpty(), probePort?.toString().orEmpty(), note.orEmpty(), repeatCount.toString(), repeatIntervalMs.toString(), probeEnabled, probeDelaySeconds.toString())
+internal fun WolDevice.toDraft() = WolDeviceDraft(id, name, mac, targetMode, customTarget.orEmpty(), port.toString(), probeHost.orEmpty(), probePort?.toString().orEmpty(), note.orEmpty(), repeatCount.toString(), repeatIntervalMs.toString(), probeEnabled, probeDelaySeconds.toString(), allowVpn = allowVpn)
 
 /** Validate the complete snapshot before accepting persisted data; never salvage by dropping rows. */
 fun validateStoredDevices(devices: List<WolDevice>): Boolean =
-    devices.all { it.id.isNotBlank() && validateDevice(it.toDraft(), it).isValid } &&
+    devices.all { it.id.isNotBlank() && (!it.allowVpn || it.targetMode == TargetMode.CUSTOM) && validateDevice(it.toDraft(), it).isValid } &&
         devices.map { it.id }.distinct().size == devices.size
 
 /*

@@ -12,9 +12,10 @@ import com.jcraft.jsch.UserInfo
 import cz.netkit.shared.ssh.SshPromptPolicy
 import cz.netkit.shared.ssh.SshAlgorithmMismatch
 import cz.netkit.shared.ssh.SshFailure
+import cz.netkit.shared.ssh.TerminalPasteWrite
 import cz.netkit.shared.ssh.TerminalWritePump
 import cz.netkit.shared.ssh.HostKeyDecision
-import cz.netkit.shared.ssh.SshAlgorithms
+import cz.netkit.shared.ssh.SecretStore
 import cz.netkit.shared.ssh.SshAuthentication
 import cz.netkit.shared.ssh.SshProfile
 import cz.netkit.shared.ssh.SSH_MAX_JUMP_HOPS
@@ -61,7 +62,7 @@ interface SshInteraction {
 class JschConnection(
     private val profile: SshProfile,
     private val store: SshStore,
-    private val secrets: AndroidSecretStore,
+    private val secrets: SecretStore,
     private val interaction: SshInteraction,
     private val scope: CoroutineScope,
     private val onText: (String) -> Unit,
@@ -71,7 +72,8 @@ class JschConnection(
     private val jumps: List<SshProfile> = emptyList(),
     private val onForwards: (List<SshForwardStatus>) -> Unit = {},
     /** Vlna 6 F5: sanitized detail of a failed algorithm negotiation, delivered before [onFailure]. */
-    private val onAlgorithmMismatch: (SshAlgorithmMismatch) -> Unit = {},
+    private val onAlgorithmMismatch: (SshAlgorithmMismatch, SshProfile) -> Unit = { _, _ -> },
+    private val resolveHost: suspend (String) -> List<java.net.InetAddress> = ::resolveSshHost,
 ) : TerminalConnection {
     private val closed = AtomicBoolean(false)
     private val outcome = SshConnectionOutcome(onFailure)
@@ -106,12 +108,22 @@ class JschConnection(
                 for (hop in jumps + profile) {
                     if (closed.get()) throw CancellationException()
                     val jsch = JSch(); instances += jsch
-                    via = connectHop(jsch, hop, via)
+                    via = try { connectHop(jsch, hop, via) }
+                    catch (e: Exception) {
+                        if (!closed.get()) sshAlgorithmMismatchOf(e)?.let { onAlgorithmMismatch(it, hop) }
+                        throw e
+                    }
                 }
                 val transport = requireNotNull(via)
                 if (closed.get()) throw CancellationException()
                 target.set(transport)
                 startForwards(transport)
+                if (profile.tunnelOnly) {
+                    if (closed.get()) throw CancellationException()
+                    onConnected()
+                    while (!closed.get() && transport.isConnected) delay(200)
+                    return@launch
+                }
                 val shell = transport.openChannel("shell") as ChannelShell; channel.set(shell)
                 shell.setPtyType("xterm-256color", columns, rows, 0, 0)
                 val reader = shell.inputStream.bufferedReader(Charsets.UTF_8)
@@ -144,7 +156,6 @@ class JschConnection(
 
     private fun recordFailure(error: Exception) {
         val failure = classifySshFailure(error)
-        if (failure == SshFailure.ALGORITHMS) sshAlgorithmMismatchOf(error)?.let(onAlgorithmMismatch)
         outcome.record(failure)
     }
 
@@ -163,14 +174,8 @@ class JschConnection(
             sessions += transport
             if (closed.get()) throw CancellationException()
             transport.setConfig("StrictHostKeyChecking", "yes")
-            transport.setConfig("kex", SshAlgorithms.kex.joinToString(","))
-            transport.setConfig("server_host_key", SshAlgorithms.hostKeyPreference(store.read().hostKeys.find { it.endpoint == hop.endpoint }?.algorithm).joinToString(","))
-            transport.setConfig("PubkeyAcceptedAlgorithms", SshAlgorithms.hostKeys.joinToString(","))
-            for (direction in listOf("c2s", "s2c")) {
-                transport.setConfig("cipher.$direction", SshAlgorithms.ciphers.joinToString(","))
-                transport.setConfig("mac.$direction", SshAlgorithms.macs.joinToString(","))
-                transport.setConfig("compression.$direction", "none")
-            }
+            val savedAlgorithm = store.read().hostKeys.find { it.endpoint == hop.endpoint }?.algorithm
+            for ((key, value) in hopAlgorithmConfig(hop, savedAlgorithm)) transport.setConfig(key, value)
             transport.setConfig("PreferredAuthentications", when (hop.authentication) {
                 SshAuthentication.KEY -> "publickey"
                 SshAuthentication.PASSWORD -> "password"
@@ -185,7 +190,7 @@ class JschConnection(
             transport.userInfo = authentication(hop)
             passwordBytes?.let { transport.setPassword(it) }
             if (via == null) {
-                val addresses = resolveSshHost(hop.host)
+                val addresses = resolveHost(hop.host)
                 transport.setSocketFactory(object : SocketFactory {
                     override fun createSocket(host: String, port: Int): Socket {
                         val deadline = System.nanoTime() + 15_000_000_000L
@@ -273,8 +278,10 @@ class JschConnection(
     /** Registered SFTP channels (tests: closed ones must not accumulate). */
     internal val sftpChannelCount: Int get() = sftpChannels.size
 
-    override fun send(text: String): Boolean = text.length <= 16384 && !closed.get() && input.send(text)
+    override fun send(text: String): Boolean = !profile.tunnelOnly && text.length <= 16384 && !closed.get() && input.send(text)
+    override suspend fun paste(write: TerminalPasteWrite): Boolean = !profile.tunnelOnly && !closed.get() && input.paste(write)
     override fun resize(columns: Int, rows: Int) {
+        if (profile.tunnelOnly) return
         this.columns = columns.coerceIn(10, 240); this.rows = rows.coerceIn(2, 100)
         input.resize(this.columns, this.rows)
     }

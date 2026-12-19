@@ -12,6 +12,23 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SpeedDialTest {
+    @kotlin.test.Test fun barsUseTimeAndKeepBothDirectionalPeaks() {
+        val record = cz.netkit.shared.speed.SpeedRecord(1000, cz.netkit.shared.speed.SpeedEngine.IPERF3, "test", uploadMbps = 10.0)
+        val readings = listOf(record, record.copy(timestampMs = 1001, downloadMbps = 25.0, uploadMbps = 0.0),
+            record.copy(timestampMs = 4000, uploadMbps = 5.0))
+        kotlin.test.assertEquals(listOf(HistoryBars(25.0, 10.0), null, HistoryBars(null, 5.0)), historyBars(readings.reversed()))
+        kotlin.test.assertEquals(listOf(HistoryBars(null, 10.0)), historyBars(listOf(record, record)))
+        kotlin.test.assertTrue(historyBars(emptyList()).isEmpty())
+    }
+
+    @kotlin.test.Test fun idleUsesNewestRecordWithAReadingIncludingUploadOnlyAndZero() {
+        val empty = cz.netkit.shared.speed.SpeedRecord(3, cz.netkit.shared.speed.SpeedEngine.IPERF3, "test")
+        val upload = empty.copy(timestampMs = 2, uploadMbps = 0.0)
+        val older = empty.copy(timestampMs = 1, downloadMbps = 12.0)
+        kotlin.test.assertEquals(upload, listOf(empty, upload, older).firstSpeedReading())
+        kotlin.test.assertNull(listOf(empty).firstSpeedReading())
+    }
+
     // 320 dp dial at scale 1: label ring 92, label boxes about 7 × 16 ("0") to 28 × 16 ("1000").
     private val labels = SPEED_DIAL_LABELS.map { value ->
         DialLabel(speedDialFraction(value.toDouble()).toFloat(), halfWidth = 3.5f * value.toString().length, halfHeight = 8f)

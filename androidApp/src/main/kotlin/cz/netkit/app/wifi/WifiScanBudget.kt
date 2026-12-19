@@ -1,5 +1,7 @@
 package cz.netkit.app.wifi
 
+import cz.netkit.shared.wifi.WifiAccessIssue
+
 internal const val WIFI_SCAN_LIMIT = 4
 
 internal data class WifiScanBudget(val remaining: Int, val waitSeconds: Long)
@@ -24,5 +26,18 @@ internal class WifiScanWindow(private val nowMs: () -> Long) {
 
     private fun prune(now: Long) {
         while (starts.isNotEmpty() && now - starts.first() >= 120_000) starts.removeFirst()
+    }
+}
+
+/** The first visit is consumed even if scanning is unavailable. Only a manual action may retry. */
+internal class FirstSpectrumVisit {
+    private var visited = false
+
+    fun consume() { visited = true }
+
+    fun shouldScan(issue: WifiAccessIssue, remaining: Int): Boolean {
+        if (visited) return false
+        visited = true
+        return issue == WifiAccessIssue.NONE && remaining > 0
     }
 }

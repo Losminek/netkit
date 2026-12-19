@@ -3,9 +3,9 @@
     <string name="chart_close">Zavřít graf</string>
     <string name="chart_hint">Táhněte jedním prstem po grafu pro odečet. Dvěma prsty přiblížíte a posunete historii.</string>
     <string name="chart_now">teď</string>
-    <string name="chart_minutes_ago">−%1$d min</string>
-    <string name="chart_seconds_ago">−%1$d s</string>
-    <string name="chart_window_minutes">%1$d min</string>
+    <string name="chart_minutes_ago">−%1$d min</string>
+    <string name="chart_seconds_ago">−%1$d s</string>
+    <string name="chart_window_minutes">%1$d min</string>
     <string name="chart_zoom_value">%1$s×</string>
     <string name="chart_zoom_in">Přiblížit</string>
     <string name="chart_pan_older">Posunout do historie</string>

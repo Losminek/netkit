@@ -14,7 +14,7 @@ import cz.netkit.shared.ssh.TerminalComposition
 import cz.netkit.shared.ssh.TerminalEdit
 import cz.netkit.shared.ssh.terminalHardwareText
 import cz.netkit.shared.ssh.TerminalKey
-import cz.netkit.shared.ssh.pasteNeedsConfirmation
+import cz.netkit.shared.ssh.terminalPasteNeedsReview
 
 /** No local echo or editor history. Only committed text/explicit keys go to the SSH transport. */
 class DirectTerminalInput(context: Context) : TextView(context) {
@@ -77,7 +77,11 @@ class DirectTerminalInput(context: Context) : TextView(context) {
             override fun finishComposingText(): Boolean { flushComposing(); return true }
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 if (!isEnabled) { composing.clear(); return false }
-                composing.commit(text?.toString().orEmpty())
+                val value = text?.toString().orEmpty()
+                // Keyboard clipboard: the whole text goes to the check; the composition would cut it at its limit.
+                if (value.length > 1 && (terminalPasteNeedsReview(value) || value.length > TerminalComposition.MAX_TEXT)) {
+                    composing.clear(); confirmPaste(value)
+                } else composing.commit(value)
                 return true
             }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
@@ -95,7 +99,7 @@ class DirectTerminalInput(context: Context) : TextView(context) {
     private fun committed(value: String) {
         if (!isEnabled || value.isEmpty()) return
         when {
-            pasteNeedsConfirmation(value) -> confirmPaste(value)
+            terminalPasteNeedsReview(value) -> confirmPaste(value)
             else -> sendText(value, false, false)
         }
     }

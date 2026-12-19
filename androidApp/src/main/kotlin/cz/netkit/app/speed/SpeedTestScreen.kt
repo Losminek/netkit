@@ -288,12 +288,18 @@ private fun phaseLabel(state: SpeedUiState): Int = when (state.phase) {
 internal fun MeasurementCard(state: SpeedUiState, onStart: () -> Unit, onStop: () -> Unit, onShare: (() -> Unit)? = null) {
     val colors = NetKitTheme.colors
     val phase = state.phase
+    val previous = state.history.firstSpeedReading().takeIf { phase == SpeedPhase.IDLE }
     val shown: Double? = when (phase) {
+        SpeedPhase.IDLE -> previous?.let { it.downloadMbps ?: it.uploadMbps }
         SpeedPhase.DOWNLOAD, SpeedPhase.UPLOAD -> state.liveMbps
         SpeedPhase.DONE -> state.download?.mbps ?: state.upload?.mbps
         else -> null
     }
-    val color = phaseColor(state)
+    val color = when {
+        previous == null -> phaseColor(state)
+        previous.downloadMbps != null -> colors.info
+        else -> colors.violet
+    }
     val unit = stringResource(R.string.speed_unit_mbps)
     Panel(Modifier.testTag("speed_result")) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -303,9 +309,12 @@ internal fun MeasurementCard(state: SpeedUiState, onStart: () -> Unit, onStop: (
                 color = if (phase == SpeedPhase.FAILED) colors.dim else color,
                 description = stringResource(R.string.speed_dial_description, shown?.let(::mbpsText) ?: stringResource(R.string.speed_no_value)),
             )
-            val phaseText = stringResource(phaseLabel(state))
+            val phaseText = if (previous == null) stringResource(phaseLabel(state))
+                else stringResource(R.string.visual_last_speed,
+                    stringResource(if (previous.downloadMbps != null) R.string.speed_download else R.string.speed_upload),
+                    historyTime(previous.timestampMs))
             SpeedReadout(shown?.toFloat(), unit, phaseText, color, Modifier.testTag("speed_phase"),
-                statusDescription = speedSummary(state).spoken().ifEmpty { phaseText })
+                statusDescription = if (previous != null) phaseText else speedSummary(state).spoken().ifEmpty { phaseText })
         }
         PhaseTiles(state)
         if (state.running) {
@@ -684,6 +693,7 @@ private fun HistoryCard(history: List<SpeedRecord>, enabled: Boolean, onClear: (
         if (history.isEmpty()) {
             Text(stringResource(R.string.speed_history_empty), style = NetKitType.body, color = NetKitTheme.colors.muted)
         } else {
+            SpeedHistoryBars(history)
             Column(Modifier.fillMaxWidth()) {
                 history.forEachIndexed { index, record ->
                     val label = listOfNotNull(historyTime(record.timestampMs),
@@ -706,7 +716,7 @@ private fun HistoryCard(history: List<SpeedRecord>, enabled: Boolean, onClear: (
 
 /** "dnes 17:33", "včera 21:10", otherwise the short date and time. */
 @Composable
-private fun historyTime(epochMs: Long): String {
+internal fun historyTime(epochMs: Long): String {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val (daysAgo, time, full) = remember(epochMs, locale) {
         val date = Date(epochMs)

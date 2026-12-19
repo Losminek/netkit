@@ -174,10 +174,10 @@ enum class CellWidgetState {
     AIRPLANE,
     /** No active SIM (or no telephony). */
     NO_SIM,
-    /** A SIM, but no SIM with a report (no service). */
+    /** A SIM, but none is registered in a network ([cellSimRegistered]). */
     NO_SIGNAL,
     FRESH,
-    /** The newest signal is older than [CELL_WIDGET_STALE_AFTER_MS] (or in the future): greyed, asks for a refresh. */
+    /** The newest shown row is older than [CELL_WIDGET_STALE_AFTER_MS] (or in the future): greyed, asks for a refresh. */
     STALE,
 }
 
@@ -201,6 +201,10 @@ fun cellStandardLabel(rat: CellRat, carrierAggregation: Boolean): String? = when
     CellRat.UNKNOWN -> null
 }
 
+/**
+ * One shown SIM. [dbm] null = registered without a signal value ("signál nedostupný"): neutral tone, no quality and no
+ * metrics; [atMs] is then the time of the read that found it so.
+ */
 data class CellWidgetSimView(
     val slot: Int,
     val dataSim: Boolean,
@@ -220,7 +224,7 @@ data class CellWidgetSimView(
 )
 
 /**
- * [sims]: data SIM first, as many as the size has room for (1, from 4×2 two); [moreSims] SIMs that did not fit.
+ * [sims]: data SIM first, as many as the size has room for (1, from 4×2 two); [moreSims] registered SIMs that did not fit.
  * [askPhoneState]: room for a second SIM, but the permission is missing (a hint opens Přehled, where the card asks).
  */
 data class CellWidgetView(
@@ -238,32 +242,56 @@ fun cellWidgetSimSlots(size: WidgetSizeClass): Int = when (size) {
     else -> 1
 }
 
+/**
+ * Zadání 74 (69 P4): whether the SIM is in a network. The snapshot has no registration field, so it follows from the
+ * standard: without a registration (and without a signal) the platform reports none. The operator alone proves nothing,
+ * its name falls back to the one stored on the SIM. Limit: API 29–30 without `READ_PHONE_STATE` know the standard only
+ * from the signal, so a registered SIM without a value counts as not registered there.
+ */
+fun cellSimRegistered(sim: CellWidgetSim): Boolean = sim.dbm != null || sim.rat != CellRat.UNKNOWN.name
+
+/**
+ * Whether a tap on the widget body refreshes instead of opening Přehled. The 2×1 has no room for a refresh icon, so it
+ * refreshes whenever it shows no signal value: an empty or stale state, and a registered SIM without a value.
+ */
+fun cellWidgetTapRefreshes(view: CellWidgetView): Boolean =
+    view.size == WidgetSizeClass.SMALL && (view.state != CellWidgetState.FRESH || view.sims.none { it.dbm != null })
+
 fun cellWidgetView(data: CellWidgetData?, nowMs: Long, size: WidgetSizeClass): CellWidgetView {
     if (data == null) return CellWidgetView(CellWidgetState.NO_DATA, size, emptyList(), 0, false, null)
     val ordered = data.sims.sortedWith(compareBy({ !it.dataSim }, { if (it.slot < 0) Int.MAX_VALUE else it.slot }))
-    val withSignal = ordered.filter { it.dbm != null }
+    val registered = ordered.filter(::cellSimRegistered)
     val slots = cellWidgetSimSlots(size)
-    val shown = (withSignal.ifEmpty { ordered }).take(slots).map { sim ->
+    fun outdated(atMs: Long) = atMs > nowMs + FUTURE_TOLERANCE_MS || nowMs - atMs > CELL_WIDGET_STALE_AFTER_MS
+    // A value keeps the time of its own report; "no signal" is known as of the read.
+    fun shownAt(sim: CellWidgetSim) = if (sim.dbm != null) sim.atMs else data.atMs
+    val picked = registered.take(slots)
+    // Revize 69 V4: freshness of the SIMs this size shows. Taken over every SIM, a fresh second SIM kept an outdated
+    // data SIM "fresh" in the 2×1 that shows the data SIM alone.
+    val newest = picked.maxOfOrNull(::shownAt)
+    val freshShown = newest != null && !outdated(newest)
+    val shown = picked.map { sim ->
         val rat = CellRat.valueOf(sim.rat)
-        val signalRat = sim.signalRat?.let(CellRat::valueOf)
-        val quality = signalRat?.let { source ->
+        val signalRat = sim.signalRat?.takeIf { sim.dbm != null }?.let(CellRat::valueOf)
+        // Revize 69 V4: an outdated SIM next to a fresh one gets no quality colour or label of its own.
+        val quality = if (freshShown && outdated(shownAt(sim))) CellQuality.NONE else signalRat?.let { source ->
             cellQuality(CellSignal(rsrpDbm = sim.dbm.takeIf { cellPrimaryMetric(source).let { it == null || it == CellSignalMetric.RSRP } },
                 rsrqDb = sim.rsrqDb, sinrDb = sim.sinrDb,
                 rssiDbm = sim.dbm.takeIf { cellPrimaryMetric(source).let { it != null && it != CellSignalMetric.RSRP } }, level = null, source = source))
         } ?: CellQuality.NONE
         CellWidgetSimView(sim.slot, sim.dataSim, sim.operator, cellStandardLabel(rat, sim.carrierAggregation), signalRat?.let(::cellPrimaryMetric),
-            sim.dbm, sim.rsrqDb, sim.sinrDb, quality, widgetTone(quality), sim.atMs, signalRat, sim.sinrRat?.let(CellRat::valueOf),
+            sim.dbm, sim.rsrqDb.takeIf { sim.dbm != null }, sim.sinrDb.takeIf { sim.dbm != null }, quality, widgetTone(quality), shownAt(sim),
+            signalRat, sim.sinrRat?.takeIf { sim.dbm != null }?.let(CellRat::valueOf),
             sim.band?.takeIf { sim.bandAtMs != null && sim.bandAtMs in (nowMs - CELL_WIDGET_STALE_AFTER_MS)..(nowMs + FUTURE_TOLERANCE_MS) })
     }
-    val newest = withSignal.maxOfOrNull { it.atMs }
     val state = when {
         data.airplane -> CellWidgetState.AIRPLANE
         data.sims.isEmpty() && data.noSim -> CellWidgetState.NO_SIM
         newest == null -> CellWidgetState.NO_SIGNAL
-        newest > nowMs + FUTURE_TOLERANCE_MS || nowMs - newest > CELL_WIDGET_STALE_AFTER_MS -> CellWidgetState.STALE
+        outdated(newest) -> CellWidgetState.STALE
         else -> CellWidgetState.FRESH
     }
     val visible = if (state == CellWidgetState.FRESH || state == CellWidgetState.STALE) shown else emptyList()
-    return CellWidgetView(state, size, visible, (withSignal.size - visible.size).coerceAtLeast(0),
+    return CellWidgetView(state, size, visible, if (visible.isEmpty()) 0 else registered.size - visible.size,
         askPhoneState = data.askPhoneState && slots >= 2 && data.sims.size < 2, atMs = newest ?: data.atMs)
 }

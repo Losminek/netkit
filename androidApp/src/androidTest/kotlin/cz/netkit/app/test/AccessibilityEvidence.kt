@@ -179,7 +179,7 @@ internal suspend fun accessibilityEvidence(test: Instrumentation, activity: Comp
                 "dBm", "RSSI", height = 100.dp)
             TraceCard(speed)
         }
-        val signal = res.getString(R.string.a11y_series, "RSSI", "-70 dBm", "-50 dBm", res.getString(R.string.a11y_missing))
+        val signal = res.getString(R.string.a11y_series, "RSSI", "−70 dBm", "−50 dBm", res.getString(R.string.a11y_missing))
         ui.await { it.contentDescription?.contains(signal) == true && it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_NONE }
         val rate = if (language == "cs") "20,5" else "20.5"
         val download = res.getString(R.string.a11y_series, res.getString(R.string.speed_download), "16 Mbit/s", "25 Mbit/s", "$rate Mbit/s")
@@ -216,7 +216,7 @@ internal suspend fun accessibilityEvidence(test: Instrumentation, activity: Comp
         val swipe = "input swipe ${strip.left + half} ${first.centerY()} ${strip.right - half} ${last.centerY()} 350"
         ParcelFileDescriptor.AutoCloseInputStream(test.uiAutomation.executeShellCommand(swipe)).use { it.readBytes() }
         channel(lastNumber, true)
-        val strongest = res.getString(R.string.a11y_strongest, "Lab B", 6, -48)
+        val strongest = res.getString(R.string.a11y_strongest, "Lab B", 6, "−48")
         ui.await { it.contentDescription?.contains(strongest) == true && it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_NONE }
         marker("ACCESSIBILITY:$language:SPECTRUM:PASS")
         capture("spectrum")

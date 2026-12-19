@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.2.0 — diagnostika připojení a soupis zařízení (2026-12-19)
+
+### Česky
+
+- Zjistíte, proč nefunguje připojení, co v síti přibylo nebo chybí, a probudíte zařízení přes VPN. V nástrojích si vyberete DNS server a najdete sousedy MikroTik a Ubiquiti. SSH umí samostatný tunel a terminál nabídne náhled víceřádkového vložení.
+
+- Diagnostika připojení v Přehledu ukáže stav připojení, IP adresy, brány, DNS, internetu a přihlašovacího portálu. Výsledek s doporučením lze sdílet.
+- SSH profil může sloužit jen k přesměrování portů. Při změně hostu, portu nebo uživatele se aplikace zeptá, co udělat s uloženým heslem. Pro starší zařízení lze povolit slabší algoritmy po jednotlivých profilech. Import přijímá i RSA klíče o délce 2048 bitů a označí je jako slabší.
+- Při vložení více řádků do terminálu lze text zkontrolovat, zvolit prodlevu mezi řádky a odesílání zastavit. Lišta kláves usnadňuje zadání otazníku a svislé čáry i opakování šipek. U USB konzole lze nastavit konec řádku a lokální echo.
+- V Nástrojích lze vybrat DNS server, najít sousední zařízení MikroTik a Ubiquiti, kopírovat MAC adresy ve třech zápisech a otevřít webovou správu brány.
+- Nastavení se otevírá ze všech hlavních záložek a Zpět vrací na původní místo. Widget Mobilní síť rozliší chybějící měření signálu od odpojené SIM. Widget s IP adresou zobrazí zjištěnou adresu i po vypršení doplňujícího dotazu.
+- Rozcestník nástrojů má dlaždice, poslední použité nástroje a štítek u probíhajícího měření. Na šířku mají Přehled a Spektrum dva samostatně posuvné sloupce. Spektrum při prvním otevření spustí sken, pokud to dovolí oprávnění, poloha, Wi-Fi a rozpočet skenů. Ciferník rychlosti po restartu ukáže poslední měření a jeho čas.
+- U zařízení WoL s vlastním cílem můžete povolit VPN i pro probuzení z widgetu. Cíl v podsíti připojené Wi-Fi dostane paket přímo, i na jiné Wi-Fi se stejnou adresací. Ostatní cíle vyžadují aktivní VPN.
+- Volba „Pamatovat zařízení“ uchová soupis jen pro zvolenou síť. Po dokončeném skenu uvidíte nová a chybějící zařízení, můžete jim přidat vlastní název a poznámku a soupis zahrnout do zálohy.
+- Zálohu se soupisem zařízení nebo s SSH profilem „Jen tunel“ nelze obnovit ve verzi 2.1.1.
+
+### English
+
+- Diagnose connection problems, see which devices have joined or gone missing, and wake devices over a VPN. Choose a DNS server, discover MikroTik and Ubiquiti neighbours, use SSH for forwarding alone and preview multiline terminal input.
+- Overview checks the network, IP address, gateway, DNS, internet access and captive portal status. You can share the result and suggested next step.
+- An SSH profile can forward ports without opening a shell. When you change the host, port or username, you can choose what to do with the saved password. Individual profiles can opt into weaker algorithms for older equipment. Imported 2048-bit RSA keys are marked as weaker.
+- Preview a multiline paste, set the delay between lines and stop sending. The terminal toolbar adds question mark and pipe keys and repeating arrows. USB serial consoles support configurable line endings and local echo.
+- Tools lets you query a DNS server of your choice, discover MikroTik and Ubiquiti neighbours, copy MAC addresses in three formats and open the gateway’s web interface.
+- Open Settings from any main tab and return to where you were. The Mobile network widget distinguishes a missing signal reading from a disconnected SIM. The Public IP widget keeps the address even if the provider lookup times out.
+- The tool directory shows recent tools and active measurements. In landscape, Overview and Spectrum have two independently scrolling columns. On first opening, Spectrum scans if permissions, location, Wi-Fi and the scan budget allow it. The speed dial shows the last result and its time after restart.
+- For a custom Wake-on-LAN target, you can allow VPN wakes from the app or widget. Targets on the connected Wi-Fi subnet receive the packet directly, even on a different Wi-Fi network with the same address range. Other targets require an active VPN.
+- Turn on “Remember devices” for a network to keep its inventory. After a completed scan you can see new and missing devices, add your own names and notes, and include inventories in a backup.
+- Version 2.1.1 cannot restore a backup containing a device inventory or a tunnel-only SSH profile.
+
 ## 2.1.1 — obě nohy 5G NSA a pásmo ve widgetu (2026-12-04)
 
 ### Česky

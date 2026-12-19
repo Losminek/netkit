@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.LocaleList
@@ -217,6 +218,25 @@ private class SystemSettingsRun(
         ui.clickTag("tab_lan"); visible("lan_segment_tools")
         back(first); overview(first)
         marker("SYSTEM:BACK:TAB_TO_OVERVIEW:PASS")
+        ui.clickTag("tab_lan"); ui.clickTag("lan_segment_tools")
+        check(visible("tool_PING").containsNode { it.className?.toString() == "android.widget.Button" })
+        ui.clickTag("tool_PING")
+        val backButton = visible("tool_directory")
+        check(backButton.containsNode { it.contentDescription?.toString() == expected.getString(R.string.visual_directory) })
+        val backBounds = Rect().also(backButton::getBoundsInScreen)
+        val title = ui.await { it.isHeading && it.text?.toString() == expected.getString(R.string.lan_ping) }
+        check(backBounds.right <= Rect().also(title::getBoundsInScreen).left)
+        val more = ui.await { it.contentDescription?.toString() == expected.getString(R.string.lan_more) }
+        ui.click(more)
+        ui.await { it.text?.toString() == expected.getString(R.string.lan_export_open) }
+        check(ui.all().none { it.viewIdResourceName == "menu_settings" })
+        ui.dismissMenu()
+        ui.clickTag("header_settings"); visible("settings_screen")
+        back(first); visible("tool_directory")
+        scrollTo("ping_advanced")
+        back(first); visible("tool_PING")
+        back(first); overview(first)
+        marker("SYSTEM:BACK:SETTINGS_TOOL_DIRECTORY:PASS")
         ui.clickTag("tab_wol"); ui.clickTag("wol_add"); visible("device_form")
         back(first); visible("wol_add")
         check(ui.await { it.viewIdResourceName == "tab_wol" }.isSelected) { "WoL form closes to the WoL list" }

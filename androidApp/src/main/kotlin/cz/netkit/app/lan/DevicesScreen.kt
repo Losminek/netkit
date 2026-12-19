@@ -41,11 +41,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -73,6 +76,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.netkit.app.R
+import cz.netkit.app.ui.ScrollingHeaderColumn
 import cz.netkit.app.ui.lanScanHaptic
 import cz.netkit.app.ui.HapticOnChange
 import cz.netkit.app.ui.motion.animateListItem
@@ -89,6 +93,7 @@ import cz.netkit.app.ui.PanelSegment
 import cz.netkit.app.ui.PrimaryButton
 import cz.netkit.app.ui.SectionCard
 import cz.netkit.app.ui.AdaptiveHeader
+import cz.netkit.app.ui.SettingsHeaderButton
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatTile
 import cz.netkit.app.ui.StatTiles
@@ -123,8 +128,10 @@ import cz.netkit.shared.lan.portActions
 import cz.netkit.shared.lan.portUrl
 import cz.netkit.shared.lan.commonPorts
 import cz.netkit.shared.lan.lanDeviceDisplayName
+import cz.netkit.shared.lan.liveInventoryWolAction
+import cz.netkit.shared.lan.InventoryDevice
+import cz.netkit.shared.lan.InventoryNetwork
 import cz.netkit.shared.lan.LanWolAction
-import cz.netkit.shared.lan.lanWolAction
 import cz.netkit.shared.wol.SendFailure
 import cz.netkit.shared.wol.WolDeviceDraft
 import cz.netkit.shared.wol.WolUiState
@@ -149,21 +156,65 @@ fun DevicesScreen(viewModel: LanDevicesViewModel, onTrace: (String) -> Unit, onS
     }
     // Hoisted so the list keeps its scroll position across detail visits.
     val listState = rememberLazyListState()
+    val inventory by viewModel.inventory.state.collectAsStateWithLifecycle()
+    val network = inventory.data.bound(state.inventoryKey)
+    val live = remember(network, inventory.applied, state.inventoryRun) {
+        if (inventory.applied != null && inventory.applied == state.inventoryRun)
+            network?.devices.orEmpty().filterNot { it.missing }.associateBy { it.address }
+        else emptyMap()
+    }
+    var selected by remember(network?.id) { mutableStateOf<String?>(null) }
+    val saved = network?.devices?.find { it.id == selected }
     val device = state.selectedDevice
+    val opened = saved ?: live[device?.address]
+    // Both detail layouts use the same editor, including while a new sweep rematches live rows.
+    var draft by remember(network?.id, device != null || saved != null) { mutableStateOf<InventoryDraft?>(null) }
+    val fields: @Composable (InventoryDevice) -> Unit = { row ->
+        if (network != null) InventoryFields(network, row, viewModel.inventory, draft) { draft = it }
+    }
+    LaunchedEffect(network?.id, opened?.id, opened?.isNew) {
+        if (opened?.isNew == true && network != null) viewModel.inventory.edit(network.id) {
+            it.copy(devices = it.devices.map { row -> if (row.id == opened.id) row.copy(isNew = false) else row })
+        }
+    }
     // Selected device dropped from the list (pruned as stale): stop its ping and go back.
     LaunchedEffect(state.selectedAddress, device == null) {
         if (state.selectedAddress != null && device == null) viewModel.closeDevice()
     }
-    BackHandler(enabled = device != null) { viewModel.closeDevice() }
-    if (device != null) DeviceDetail(state, device, viewModel, onTrace, onSsh, modifier, wol, onPortAction)
-    else DeviceList(state, viewModel, listState, modifier)
+    val disappeared = network?.devices?.firstOrNull { it.missing && it.address == device?.address &&
+        inventory.applied != null && inventory.applied == state.inventoryRun && it.address !in inventory.observed }
+    LaunchedEffect(disappeared?.id) {
+        if (disappeared != null) { selected = disappeared.id; viewModel.closeDevice() }
+    }
+    BackHandler(enabled = device != null || saved != null) { selected = null; viewModel.closeDevice() }
+    if (saved != null) {
+        SavedInventoryDetail(saved, fields, modifier, wol) { selected = null }
+        return
+    }
+    if (disappeared != null) return
+    if (device != null) DeviceDetail(state, device, viewModel, onTrace, onSsh, modifier, wol, onPortAction, live[device.address], fields)
+    else DeviceList(state, viewModel, listState, modifier, inventory, network, live) { selected = it }
 }
 
 // ---------------------------------------------------------------------------------------
 // List mode
 
 @Composable
-private fun DeviceList(state: LanDevicesState, viewModel: LanDevicesViewModel, listState: LazyListState, modifier: Modifier) {
+private fun DeviceList(state: LanDevicesState, viewModel: LanDevicesViewModel, listState: LazyListState, modifier: Modifier,
+    inventory: InventoryState, network: InventoryNetwork?, live: Map<String, InventoryDevice>, openSaved: (String) -> Unit) {
+    var expanded by remember(network?.id) { mutableStateOf(false) }
+    var revealConsent by remember(state.network) { mutableStateOf(false) }
+    if (revealConsent && state.askConsent) {
+        LaunchedEffect(Unit) {
+            listState.scrollToItem(0)
+            revealConsent = false
+        }
+    }
+    val missing = network?.devices.orEmpty().filter { it.missing }
+    val visible = state.devices.filterNot { device ->
+        (device.stale || inventory.applied != null && inventory.applied == state.inventoryRun && device.address !in inventory.observed) &&
+            missing.any { it.address == device.address }
+    }
     val scan = state.scan
     OffscreenRunSummary(scan.running, deviceScanSummary(state).spoken(), listState, "summary")
     val canRefresh = !state.loadingNetwork && !scan.running && state.network?.range != null
@@ -179,38 +230,77 @@ private fun DeviceList(state: LanDevicesState, viewModel: LanDevicesViewModel, l
     // Vlna 6 (V8): a scan the user started ends with a touch confirmation (automatic scans stay silent).
     HapticOnChange(scan.status, lanScanHaptic(scan.status, scan.automatic))
     // No list-wide spacing: device rows are adjacent slices of one panel; every other block adds its own gap.
-    LazyColumn(modifier.testTag("devices_screen"), state = listState, contentPadding = PaddingValues(Spacing.normal)) {
-        block("header") {
-            LanHeader(stringResource(R.string.lan_devices_ui_title), networkSubtitle(state)) {
-                HeaderIconButton(NetKitIcons.Download, stringResource(R.string.devices_export), { exportOpen = true },
-                    Modifier.testTag("devices_export"), enabled = canExport)
-                HeaderIconButton(NetKitIcons.Refresh, stringResource(R.string.lan_devices_ui_refresh_cd), viewModel::refresh,
-                    Modifier.testTag("devices_refresh"), enabled = canRefresh)
-            }
+    ScrollingHeaderColumn(modifier.testTag("devices_screen"), listState, header = { compact ->
+        LanHeader(stringResource(R.string.lan_devices_ui_title), networkSubtitle(state), compact = compact) {
+            HeaderIconButton(NetKitIcons.Download, stringResource(R.string.devices_export), { exportOpen = true },
+                Modifier.testTag("devices_export"), enabled = canExport)
+            HeaderIconButton(NetKitIcons.Refresh, stringResource(R.string.lan_devices_ui_refresh_cd), viewModel::refresh,
+                Modifier.testTag("devices_refresh"), enabled = canRefresh)
+            SettingsHeaderButton()
         }
-        exportNotice?.let { notice ->
-            block("export_notice") {
-                Column(Modifier.testTag("devices_export_notice")) {
-                    StatusBanner(stringResource(if (notice == cz.netkit.app.wifi.ExportNotice.SAVED) R.string.devices_export_saved
-                        else R.string.devices_export_failed), if (notice == cz.netkit.app.wifi.ExportNotice.SAVED) StatusKind.INFO else StatusKind.ERROR)
+    }) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(Spacing.normal)) {
+            exportNotice?.let { notice ->
+                block("export_notice") {
+                    Column(Modifier.testTag("devices_export_notice")) {
+                        StatusBanner(stringResource(if (notice == cz.netkit.app.wifi.ExportNotice.SAVED) R.string.devices_export_saved
+                            else R.string.devices_export_failed), if (notice == cz.netkit.app.wifi.ExportNotice.SAVED) StatusKind.INFO else StatusKind.ERROR)
+                    }
                 }
             }
-        }
-        if (state.askConsent) block("consent") { ConsentCard(state, viewModel) }
-        block("summary") { Summary(state, viewModel) }
-        if (scan.running) block("progress") { LanProgress(progressOf(scan.done, scan.total)) }
-        else if (state.identification == LanRunStatus.RUNNING) block("progress") { LanProgress(null) }
-        if (state.icmpUnavailable) block("icmp") { StatusBanner(stringResource(R.string.lan_devices_icmp_fallback), StatusKind.WARNING) }
-        if (state.error != null) block("error") { ErrorBanner(state, viewModel) }
-        state.network?.info?.let { info -> block("network_info") { NetworkInfoCard(info) } }
-        if (state.devices.isNotEmpty()) deviceRows(state.devices, viewModel::openDevice)
-        else if (!scan.running && !state.loadingNetwork) block("empty") {
-            EmptyState(stringResource(R.string.lan_devices_empty), NetKitIcons.Devices) {
-                PrimaryButton(stringResource(R.string.lan_devices_refresh), viewModel::refresh, Modifier.testTag("devices_empty_refresh"),
-                    icon = NetKitIcons.Refresh, enabled = canRefresh)
+            if (state.askConsent) block("consent") { ConsentCard(state, viewModel) }
+            if (inventory.notice != null) block("inventory_status") { InventoryStatus(inventory, viewModel.inventory) }
+            block("summary") {
+                Summary(state, viewModel, inventory, onChangeConsent = {
+                    viewModel.resetAutoDiscoveryConsent()
+                    revealConsent = true
+                })
             }
+            if (scan.running) block("progress") { LanProgress(progressOf(scan.done, scan.total)) }
+            else if (state.identification == LanRunStatus.RUNNING) block("progress") { LanProgress(null) }
+            if (state.icmpUnavailable) block("icmp") { StatusBanner(stringResource(R.string.lan_devices_icmp_fallback), StatusKind.WARNING) }
+            if (state.error != null) block("error") { ErrorBanner(state, viewModel) }
+            state.network?.info?.let { info -> block("network_info") { NetworkInfoCard(info) } }
+            val previous = network?.devices.orEmpty().filter { !it.missing && it.address !in live }
+            val hasSavedRows = previous.isNotEmpty() || missing.isNotEmpty()
+            if (network != null && network.devices.any { it.isNew }) block("inventory_known") {
+                NeutralButton(stringResource(R.string.inventory_known), {
+                    viewModel.inventory.edit(network.id) { it.copy(devices = it.devices.map { row -> row.copy(isNew = false) }) }
+                }, small = true)
+            }
+            if (visible.isNotEmpty()) deviceRows(visible, live, endsPanel = !hasSavedRows, onOpen = viewModel::openDevice)
+            else if (!hasSavedRows && !scan.running && !state.loadingNetwork) block("empty") {
+                EmptyState(stringResource(R.string.lan_devices_empty), NetKitIcons.Devices) {
+                    PrimaryButton(stringResource(R.string.lan_devices_refresh), viewModel::refresh, Modifier.testTag("devices_empty_refresh"),
+                        icon = NetKitIcons.Refresh, enabled = canRefresh)
+                }
+            }
+            if (previous.isNotEmpty()) {
+                item("inventory_previous") {
+                    PanelSegment(first = visible.isEmpty(), last = false, padding = Spacing.normal) {
+                        Eyebrow(stringResource(R.string.inventory_previous), Modifier.semantics { heading() }.padding(vertical = Spacing.small))
+                    }
+                }
+                savedRows(previous, endsPanel = missing.isEmpty(), onOpen = openSaved)
+            }
+            if (missing.isNotEmpty()) {
+                item("inventory_missing") {
+                    PanelSegment(first = visible.isEmpty() && previous.isEmpty(), last = !expanded, padding = Spacing.normal) {
+                        val status = stringResource(if (expanded) R.string.cell_detail_expanded else R.string.cell_detail_collapsed)
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded }
+                            .semantics { heading(); stateDescription = status }.heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.inventory_missing, missing.size), Modifier.weight(1f),
+                                style = NetKitType.panelTitle, color = NetKitTheme.colors.muted)
+                            Icon(NetKitIcons.ChevronRight, null, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f),
+                                tint = NetKitTheme.colors.muted)
+                        }
+                    }
+                }
+                if (expanded) savedRows(missing, endsPanel = true, onOpen = openSaved)
+            }
+            item(key = "info") { InfoNote(stringResource(R.string.lan_devices_ui_info_summary), stringResource(R.string.lan_devid_info_detail)) }
         }
-        item(key = "info") { InfoNote(stringResource(R.string.lan_devices_ui_info_summary), stringResource(R.string.lan_devid_info_detail)) }
     }
     if (exportOpen && exportModel != null) {
         DevicesExportDialog(onDismiss = { exportOpen = false }) { format ->
@@ -229,12 +319,32 @@ private fun LazyListScope.block(key: String, content: @Composable () -> Unit) =
  * (the first visible key) while discovery adds hosts above it. Consecutive [PanelSegment]s draw
  * the former single panel.
  */
-internal fun LazyListScope.deviceRows(devices: List<LanDevice>, onOpen: (String) -> Unit) {
+internal fun LazyListScope.deviceRows(devices: List<LanDevice>, inventory: Map<String, InventoryDevice> = emptyMap(),
+    endsPanel: Boolean = true, onOpen: (String) -> Unit) {
     itemsIndexed(devices, key = { _, device -> "device:" + device.address }, contentType = { _, _ -> "device" }) { index, device ->
-        val last = index == devices.lastIndex
+        val last = endsPanel && index == devices.lastIndex
         PanelSegment(first = index == 0, last = last, modifier = animateListItem(if (last) Modifier.padding(bottom = Spacing.medium) else Modifier),
             padding = Spacing.normal) {
-            DeviceRow(device, showDivider = index > 0, onOpen = onOpen)
+            DeviceRow(device, showDivider = index > 0, saved = inventory[device.address], onOpen = onOpen)
+        }
+    }
+}
+
+private fun LazyListScope.savedRows(rows: List<InventoryDevice>, endsPanel: Boolean, onOpen: (String) -> Unit) {
+    itemsIndexed(rows, key = { _, row -> "saved-" + row.id }) { index, row ->
+        val last = endsPanel && index == rows.lastIndex
+        PanelSegment(first = false, last = last, padding = Spacing.normal,
+            modifier = animateListItem(if (last) Modifier.padding(bottom = Spacing.medium) else Modifier)) {
+            val subtitle = buildAnnotatedString {
+                if (row.title != row.address) {
+                    withStyle(NetKitType.addressFor(NetKitType.label).toSpanStyle()) { append(row.address) }
+                    append(SEPARATOR)
+                }
+                append(stringResource(R.string.inventory_last, inventoryTime(row.lastSeen)))
+            }
+            LanRow(AnnotatedString(row.title), subtitle,
+                titleStyle = if (row.title == row.address) NetKitType.addressFor(LanRowTitle) else LanRowTitle,
+                muted = true, icon = NetKitIcons.Device, showDivider = true, isNew = row.isNew, onClick = { onOpen(row.id) })
         }
     }
 }
@@ -278,7 +388,7 @@ private fun ConsentCard(state: LanDevicesState, viewModel: LanDevicesViewModel) 
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Summary(state: LanDevicesState, viewModel: LanDevicesViewModel) {
+private fun Summary(state: LanDevicesState, viewModel: LanDevicesViewModel, inventory: InventoryState, onChangeConsent: () -> Unit) {
     val colors = NetKitTheme.colors
     val scan = state.scan
     val identifying = !scan.running && state.identification == LanRunStatus.RUNNING
@@ -290,7 +400,7 @@ private fun Summary(state: LanDevicesState, viewModel: LanDevicesViewModel) {
     val count = state.devices.size
     val showCount = !scan.running && (count > 0 || scan.status == LanRunStatus.FINISHED)
     val cancelled = !scan.running && scan.status == LanRunStatus.CANCELLED
-    if (!scan.running && !showCount && !cancelled && consent == null && !identifying) return
+    if (!scan.running && !showCount && !cancelled && consent == null && !identifying && state.network == null) return
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
             val middle = Modifier.align(Alignment.CenterVertically)
@@ -305,8 +415,9 @@ private fun Summary(state: LanDevicesState, viewModel: LanDevicesViewModel) {
             val cancel = stringResource(R.string.lan_cancel)
             if (scan.running) NeutralButton(cancel, viewModel::cancel, middle.testTag("devices_cancel"), small = true)
             else if (identifying) NeutralButton(cancel, viewModel::cancelIdentification, middle.testTag("devices_identify_cancel"), small = true)
-            if (consent != null) NeutralButton(stringResource(R.string.lan_devices_ui_consent_change), viewModel::resetAutoDiscoveryConsent,
+            if (consent != null) NeutralButton(stringResource(R.string.lan_devices_ui_consent_change), onChangeConsent,
                 middle.testTag("devices_consent_change"), small = true)
+            if (state.network != null) InventoryOptions(state, inventory, viewModel.inventory)
         }
         if (state.consent == DiscoveryConsent.ALLOWED && !state.consentRemembered && state.network?.ssid == null)
             Text(stringResource(R.string.lan_devices_consent_session), style = NetKitType.label, color = colors.muted)
@@ -317,7 +428,10 @@ private fun Summary(state: LanDevicesState, viewModel: LanDevicesViewModel) {
 internal fun DeviceScanTag(state: LanDevicesState, modifier: Modifier = Modifier) {
     val scan = state.scan
     val count = state.devices.size
-    val label = if (scan.running) stringResource(R.string.lan_devices_ui_scan_running, scan.done, scan.total)
+    // Revize 69 V7: done is padded with figure spaces (U+2007, digit width with tnum) to the digits of total, so the
+    // tag keeps its width during the scan and the FlowRow does not rewrap (35/253 → 242/253 moved "Změnit").
+    val done = scan.done.toString().padStart(scan.total.toString().length, '\u2007')
+    val label = if (scan.running) stringResource(R.string.lan_devices_ui_scan_running, done, scan.total)
         else pluralStringResource(R.plurals.lan_devices_ui_scan_found, count, count)
     val status = when {
         scan.running -> modifier.testTag("devices_scan_running").spokenStatus(stringResource(R.string.a11y_scanning))
@@ -337,8 +451,10 @@ private fun ErrorBanner(state: LanDevicesState, viewModel: LanDevicesViewModel) 
 }
 
 @Composable
-internal fun DeviceRow(device: LanDevice, showDivider: Boolean, onOpen: (String) -> Unit) {
-    val name = lanDeviceDisplayName(device)
+internal fun DeviceRow(device: LanDevice, showDivider: Boolean, saved: InventoryDevice? = null, onOpen: (String) -> Unit) {
+    val name = saved?.let { cz.netkit.shared.lan.LanDisplayName(it.title, it.source) } ?: lanDeviceDisplayName(device)
+    val custom = saved?.alias?.takeIf { it.isNotEmpty() }
+    val showAddress = name.source != null || custom != null
     val parts = listOfNotNull(
         name.source?.let { stringResource(nameSourceChip(it)) },
         stringResource(R.string.lan_devices_ui_chip_gateway).takeIf { device.isGateway },
@@ -346,16 +462,16 @@ internal fun DeviceRow(device: LanDevice, showDivider: Boolean, onOpen: (String)
         stringResource(R.string.lan_devices_ui_chip_stale).takeIf { device.stale },
     )
     // Unnamed devices already show the IP as the title; it is not repeated below.
-    val subtitle = if (name.source == null && parts.isEmpty()) null else buildAnnotatedString {
-        if (name.source != null) withStyle(NetKitType.addressFor(NetKitType.label).toSpanStyle()) { append(device.address) }
-        parts.forEachIndexed { index, part -> if (index > 0 || name.source != null) append(SEPARATOR); append(part) }
+    val subtitle = if (!showAddress && parts.isEmpty()) null else buildAnnotatedString {
+        if (showAddress) withStyle(NetKitType.addressFor(NetKitType.label).toSpanStyle()) { append(device.address) }
+        parts.forEachIndexed { index, part -> if (index > 0 || showAddress) append(SEPARATOR); append(part) }
     }
     val rtt = device.lastRttMs?.takeUnless { device.isSelf }?.let { stringResource(R.string.lan_rtt, formatRtt(it)) }
-    LanRow(AnnotatedString(name.text), subtitle, Modifier.testTag("devices_row_${device.address}"),
-        titleStyle = if (name.source == null) NetKitType.addressFor(LanRowTitle) else LanRowTitle,
+    LanRow(AnnotatedString(custom ?: name.text), subtitle, Modifier.testTag("devices_row_${device.address}"),
+        titleStyle = if (showAddress) LanRowTitle else NetKitType.addressFor(LanRowTitle),
         icon = deviceIcon(device), iconTone = if (device.isGateway) Tone.ACCENT else Tone.NEUTRAL,
         subtitleModifier = Modifier.testTag("device_source_${device.address}"),
-        showDivider = showDivider, onClick = { onOpen(device.address) }) {
+        showDivider = showDivider, isNew = saved?.isNew == true, onClick = { onOpen(device.address) }) {
         rtt?.let { Text(it, style = LanRowValue, color = NetKitTheme.colors.text, maxLines = 1, softWrap = false) }
     }
 }
@@ -367,7 +483,7 @@ internal fun DeviceRow(device: LanDevice, showDivider: Boolean, onOpen: (String)
 private fun DeviceDetail(
     state: LanDevicesState, device: LanDevice, viewModel: LanDevicesViewModel,
     onTrace: (String) -> Unit, onSsh: (String) -> Unit, modifier: Modifier, wol: LanWolBridge?,
-    onPortAction: (String, Int, PortAction) -> Unit,
+    onPortAction: (String, Int, PortAction) -> Unit, saved: InventoryDevice?, fields: @Composable (InventoryDevice) -> Unit,
 ) {
     val address = device.address
     LazyColumn(modifier.testTag("device_detail"), contentPadding = PaddingValues(Spacing.normal),
@@ -375,9 +491,11 @@ private fun DeviceDetail(
         item(key = "hero") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 BackRow(viewModel::closeDevice)
-                DeviceHero(device)
+                DeviceHero(device, saved)
             }
         }
+        if (saved != null) item("inventory") { fields(saved) }
+        if (device.isGateway) item("gateway") { GatewayAction(address) }
         if (!device.isSelf) item(key = "ping") { PingStats(state, device, viewModel) }
         if (state.error != null) item(key = "error") { ErrorBanner(state, viewModel) }
         if (!device.isSelf || device.names.isNotEmpty()) item(key = "identity") { IdentityPanel(state, device) }
@@ -391,7 +509,9 @@ private fun DeviceDetail(
                     icon = NetKitIcons.Terminal)
             }
         }
-        if (wol != null) lanWolAction(device, wol.state.devices)?.let { action -> item(key = "wol") { WolAction(action, wol) } }
+        if (wol != null) liveInventoryWolAction(device, saved, wol.state.devices)?.let { action ->
+            item(key = "wol") { WolAction(action, wol) }
+        }
     }
 }
 
@@ -399,7 +519,7 @@ private fun DeviceDetail(
 class LanWolBridge(val state: WolUiState, val onWake: (String) -> Unit, val onAdd: (WolDeviceDraft) -> Unit)
 
 @Composable
-private fun WolAction(action: LanWolAction, wol: LanWolBridge) {
+internal fun WolAction(action: LanWolAction, wol: LanWolBridge) {
     val colors = NetKitTheme.colors
     val ready = !wol.state.loading && !wol.state.loadFailed
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
@@ -434,7 +554,7 @@ private fun WolAction(action: LanWolAction, wol: LanWolBridge) {
 
 /** "‹ Zařízení v síti": a text back link (the system back gesture does the same). */
 @Composable
-private fun BackRow(onBack: () -> Unit) {
+internal fun BackRow(onBack: () -> Unit) {
     val colors = NetKitTheme.colors
     Row(Modifier.testTag("device_back").heightIn(min = 48.dp).clip(NetKitShape.buttonSmall).clickable(role = Role.Button, onClick = onBack)
         .padding(end = Spacing.small), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
@@ -446,22 +566,23 @@ private fun BackRow(onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeviceHero(device: LanDevice) {
+internal fun DeviceHero(device: LanDevice?, saved: InventoryDevice?) {
     val colors = NetKitTheme.colors
-    val name = lanDeviceDisplayName(device)
+    val address = saved?.address ?: requireNotNull(device).address
+    val title = saved?.title ?: lanDeviceDisplayName(requireNotNull(device)).text
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.cardGap)) {
         Box(Modifier.size(56.dp).clip(NetKitShape.card).background(colors.accentSoft), contentAlignment = Alignment.Center) {
-            Icon(deviceIcon(device), null, Modifier.size(28.dp), tint = colors.accent)
+            Icon(device?.let(::deviceIcon) ?: NetKitIcons.Device, null, Modifier.size(28.dp), tint = colors.accent)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
-            // A name is data: it wraps instead of being cut; without a name the title is the IP.
-            Text(name.text, style = if (name.source == null) NetKitType.addressFor(HeroTitle) else HeroTitle, color = colors.text)
-            if (name.source != null) Text(device.address, style = NetKitType.address, color = colors.muted)
-            if (device.isGateway || device.isSelf || device.stale) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.tiny),
-                verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
-                if (device.isGateway) Tag(stringResource(R.string.lan_devices_ui_chip_gateway), Tone.INFO)
-                if (device.isSelf) Tag(stringResource(R.string.lan_devices_ui_chip_self))
-                if (device.stale) Tag(stringResource(R.string.lan_devices_ui_chip_stale))
+            Text(title, style = if (title == address) NetKitType.addressFor(HeroTitle) else HeroTitle, color = colors.text)
+            if (title != address) Text(address, style = NetKitType.address, color = colors.muted)
+            if (device == null || device.isGateway || device.isSelf || device.stale) FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.tiny), verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
+                if (device?.isGateway == true) Tag(stringResource(R.string.lan_devices_ui_chip_gateway), Tone.INFO)
+                if (device?.isSelf == true) Tag(stringResource(R.string.lan_devices_ui_chip_self))
+                if (device?.stale == true) Tag(stringResource(R.string.lan_devices_ui_chip_stale))
+                if (device == null) Tag(stringResource(if (saved?.missing == true) R.string.inventory_missing_tag else R.string.inventory_previous))
             }
         }
     }
@@ -539,6 +660,7 @@ private fun IdentityPanel(state: LanDevicesState, device: LanDevice) {
         }) else null) {
             if (known.isNotEmpty() || device.mdnsServices.isNotEmpty()) Column {
                 KeyValueRows(known)
+                device.netBiosMac?.let { MacCopyMenu(it) }
                 if (device.mdnsServices.isNotEmpty()) Box(Modifier.testTag("device_mdns_services")) {
                     KeyValueRow(stringResource(R.string.lan_devid_services), device.mdnsServices.joinToString(", "), showDivider = known.isNotEmpty())
                 }
@@ -595,7 +717,7 @@ private fun UpnpRows(info: LanUpnpInfo) {
 }
 
 /** User-initiated only; the browser, not NetKit, makes the (possibly cleartext) request. */
-private fun openInBrowser(context: Context, url: String) {
+internal fun openInBrowser(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
     try { context.startActivity(intent) }
     catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.lan_devid_upnp_open_failed, Toast.LENGTH_SHORT).show() }
@@ -710,11 +832,14 @@ private fun portActionLabel(action: PortAction): Int = when (action) {
  * it can be mono. At most one action on the right.
  */
 @Composable
-internal fun LanHeader(title: String, subtitle: AnnotatedString?, trailing: @Composable RowScope.() -> Unit) {
+internal fun LanHeader(title: String, subtitle: AnnotatedString?, compact: Boolean = false, leading: (@Composable () -> Unit)? = null, trailing: @Composable RowScope.() -> Unit) {
     val colors = NetKitTheme.colors
     // Same wrapping as ScreenHeader: the action moves below the title rather than splitting a word.
-    AdaptiveHeader(title, titleGap = Spacing.tiny, subtitle = subtitle?.let { { Text(it, style = NetKitType.subtitle, color = colors.muted) } },
-        trailing = trailing)
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+        leading?.invoke()
+        AdaptiveHeader(title, compact = compact, titleGap = Spacing.tiny,
+            subtitle = subtitle?.let { { Text(it, style = NetKitType.subtitle, color = colors.muted) } }, trailing = trailing)
+    }
 }
 
 /** 40 × 40 icon action on `surface2`, radius 12; the touch target stays 48 dp. */
@@ -737,7 +862,7 @@ internal fun LanRow(
     title: AnnotatedString, subtitle: AnnotatedString?, modifier: Modifier = Modifier,
     titleStyle: TextStyle = LanRowTitle, icon: ImageVector? = null, iconTone: Tone = Tone.NEUTRAL,
     subtitleModifier: Modifier = Modifier, showDivider: Boolean = false, onClick: (() -> Unit)? = null,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
+    isNew: Boolean = false, muted: Boolean = false, trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = NetKitTheme.colors
     val divider = colors.divider
@@ -753,8 +878,9 @@ internal fun LanRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
-            Text(title, style = titleStyle, color = colors.text)
+            Text(title, style = titleStyle, color = if (muted) colors.muted else colors.text)
             subtitle?.let { Text(it, subtitleModifier, style = NetKitType.label, color = colors.muted) }
+            if (isNew) Tag(stringResource(R.string.inventory_new), Tone.ACCENT)
         }
         trailing?.invoke(this)
         if (onClick != null) Icon(NetKitIcons.ChevronRight, null, Modifier.size(18.dp), tint = colors.dim)
@@ -814,7 +940,7 @@ private fun deviceIcon(device: LanDevice): ImageVector = when (lanDeviceKind(dev
     LanDeviceKind.GENERIC -> NetKitIcons.Device
 }
 
-private fun nameSourceLabel(source: LanNameSource): Int = when (source) {
+internal fun nameSourceLabel(source: LanNameSource): Int = when (source) {
     LanNameSource.NETBIOS -> R.string.lan_devices_name_netbios
     LanNameSource.MDNS -> R.string.lan_devices_name_mdns
     LanNameSource.PTR -> R.string.lan_devices_name_ptr

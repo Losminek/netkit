@@ -9,13 +9,25 @@ Podobrazovka Přehledu jako O aplikaci (počet záložek se nemění): menu „�
 **Nastavení** (nad „O aplikaci“); z O aplikaci vede na Nastavení řádek „Aktualizace“. Zpět vrací tam,
 odkud se otevřela. Klepnutí na kteroukoli záložku podobrazovky zavře.
 
+**Ze všech záložek (zadání 74).** Terminál (seznam profilů) a WoL mají „Nastavení“ v nabídce ⋮, Spektrum,
+Zařízení a Nástroje jako poslední tlačítko hlavičky (`ui/SettingsEntry.kt`, `LocalOpenSettings`). WoL ukáže tlačítko i tehdy,
+když se seznam zařízení nenačetl a nabídka chybí. Nad otevřeným terminálem, na zamčené záložce Terminál a v segmentu
+Rychlost se nenabízí.
+
+- Otevření je běžné přepnutí na Přehled (`open`), proto platí stejná pravidla: ping a TCP ping běží dál, ostatní běhy
+  skončí jako při každé změně záložky (`lanRunSurvivesNavigation`).
+- Zpět (tlačítko i systémové gesto) vrátí záložku a segment Zařízení/Nástroje, odkud bylo Nastavení otevřené
+  (`shared/nav/SettingsReturn.kt`). Původ přežije otočení a obnovení procesu. Klepnutí na záložku, zkratka, dlaždice
+  nebo čip běžícího pingu původ zapomene.
+
 | Sekce | Obsah | Kde je stav |
 |---|---|---|
 | Vzhled | Motiv: Systém / Světlý / Tmavý (`NetKitTheme(darkTheme = …)`), ikony systémových lišt podle motivu. Barevné schéma (zadání 55 §3): NetKit (výchozí) / Dynamické (Material You, Android 12+, jinak neaktivní s vysvětlením) / Oceán / Orchidej / Grafit, každé s miniaturou v aktuálním režimu; Čistě černá (AMOLED, jen tmavý režim). Změna platí hned, bez restartu; na Androidu 12+ se motiv a černé startovní okno předají systému (studený start bez probliknutí, [design.md](../design.md) §2.1) | `AppSettings.theme`, `colorScheme`, `pureBlack`, DataStore `filesDir/datastore/settings.json`; poslední hodnoty předané systému v `SharedPreferences` `window-appearance` |
 | Jazyk | Systém / Čeština / English (Android 13+, `LocaleManager.applicationLocales`); odkaz na systémové nastavení jazyka aplikace. Pod Androidem 13 jen informace, že se jazyk řídí systémem | systém (per-app language), ne DataStore |
 | Měření | „Displej zapnutý během měření“, výchozí zapnuto | `AppSettings.keepScreenOn` |
 | Souhlasy a online dotazy | Přepínač Online dotazy (veřejná IP a poskytovatel v Přehledu, RDAP v Nástrojích a veřejná IP ve widgetu stavu sítě); Automatické hledání v LAN → Zapomenout (potvrzení, všechny sítě); Upozornění M-Lab (NDT7) → Zobrazit znovu | `overview` SharedPreferences, `lan-devices` SharedPreferences, `speedtest.json` |
-| Historie a cíle | Historie rychlosti (LibreSpeed, NDT7) → Smazat; Historie iperf3 → Smazat (obojí s potvrzením a počtem záznamů); Poslední server iperf3 → Zapomenout; Vymazat historii cílů → potvrzení s počtem záznamů, oblíbené zůstávají | `speedtest.json` (`noBackupFilesDir`), `filesDir/datastore/lan-tools.json` |
+| Historie a cíle | Historie rychlosti (LibreSpeed, NDT7) → Smazat; Historie iperf3 → Smazat (obojí s potvrzením a počtem záznamů); Poslední server iperf3 → Zapomenout; Historie cílů nástrojů → Smazat, potvrzení s počtem záznamů, oblíbené zůstávají | `speedtest.json` (`noBackupFilesDir`), `filesDir/datastore/lan-tools.json` |
+| Záloha | Řádek „Záloha konfigurace“ otevře zálohu a obnovu (zadání 74, dřív samostatné tlačítko nahoře). Výsledek obnovy po startu zůstává nahoře jako banner | viz [Záloha konfigurace](#záloha-konfigurace) |
 | Aktualizace | Přesunutá karta z O aplikaci (přepínač, stav, Zkontrolovat teď, Stáhnout) a poznámka, co kontrola odesílá | beze změny (`update` SharedPreferences) |
 
 Každá akce jde přes ViewModel, který data vlastní (`LanDevicesViewModel.forgetAllConsents`,
@@ -24,7 +36,7 @@ takže otevřené obrazovky vidí změnu hned. Celá akce (zápis, změna stavu,
 ve `viewModelScope`; Nastavení jen čeká na výsledek, takže odchod z obrazovky nebo
 rotace akci nepřeruší v půli (revize kolo 1). Řádek „Poslední server iperf3“ ukazuje uložený cíl
 (`SpeedUiState.savedIperfTarget`), ne rozepsaný formulář. Výsledek akce („Hotovo“ / „Nepodařilo se uložit“) je pod
-řádkem. Po potvrzení akce „Vymazat historii cílů“ vidí Nástroje změnu přes odběr z DataStore.
+řádkem. Po smazání řádku „Historie cílů nástrojů“ vidí Nástroje změnu přes odběr z DataStore.
 
 Soubor nastavení: přísný JSON (`AppSettingsCodec` v `commonMain`, schéma 1, nejvýš 4 KiB, hloubka JSON
 podle `JSON_MAX_DEPTH`); poškozený soubor DataStore nahradí výchozími hodnotami. Pole `colorScheme`
@@ -81,6 +93,7 @@ skončí, protože na pozadí neběží (D29).
 - `commonTest`: `AppSettingsTest` (motiv, barevné schéma a Čistě černá včetně souboru ze 2.0, pád
   Dynamického na NetKit bez podpory, kodek a odmítnutí poškozeného souboru, jazyk z tagů, zpět,
   podmínka a počítání držitelů), `ConfigurationBackupTest` (schéma a Čistě černá v záloze, starší záloha bez polí = výchozí), `SpeedHistoryClearTest` (mazání po skupinách, cíl iperf3, souhlas NDT7).
+- `commonTest`: `SettingsReturnTest` (návrat do každé záložky a segmentu, poškozený původ, ping přežije otevření i návrat).
 - JVM: `ColorSchemesTest` (palety všech schémat, stejné sémantické barvy, Čistě černá, Dynamické
   z Material schématu, kontrast textu a grafů, štítky výběru), `WindowAppearanceTest` (noční režim
   aplikace, startovní okno), `BackupRepositoryTest` (schéma projde zálohou až do souboru nastavení),
@@ -91,7 +104,7 @@ skončí, protože na pozadí neběží (D29).
 
 ## Záloha konfigurace
 
-V Nastavení otevřete **Záloha konfigurace**. NetKit přes systémový výběr dokumentů uloží jeden JSON.
+V Nastavení v sekci Záloha otevřete **Záloha konfigurace**. NetKit přes systémový výběr dokumentů uloží jeden JSON.
 Šifrování heslem je předvolené. Vypnutí vyžaduje potvrzení, protože soubor obsahuje i adresy,
 uživatelská jména, příkazy a veřejné otisky serverů. Ztracené heslo nelze obnovit.
 
@@ -112,3 +125,19 @@ a přeskočených položek. U předvoleb, seznamu oblíbených, serverů a nasta
 náhradu celé sekce. Před potvrzením lze sekce přepínat nebo operaci zrušit. Po potvrzení se
 NetKit zavře. Při dalším spuštění přepne všechny vybrané soubory najednou. Změnu úložiště od náhledu
 ohlásí v Nastavení a ponechá dosavadní konfiguraci. Brána SSH chrání také obrazovku zálohy.
+
+## Soupisy zařízení
+
+U každé sítě vidíte popisek, počet zařízení a poslední dokončený sken. V nabídce ⋮ u sítě můžete popisek přejmenovat nebo soupis smazat.
+Smazání jednoho soupisu i všech soupisů vyžaduje potvrzení. Zapomenutí souhlasů s automatickým
+hledáním ponechá soupisy i jejich vazby. Smazání soupisů ponechá souhlasy s hledáním.
+
+Při exportu můžete přepnout **Soupisy zařízení**. U šifrované zálohy jsou předvolené, u otevřené
+je musíte vybrat. Při vynechání soupisů zůstane jejich sekce mimo JSON. Zálohu nastavení dostupných
+ve verzi 2.1.1 lze v této verzi načíst. Novější volba SSH „Jen tunel“ má vlastní rozšíření formátu.
+Překročení limitu celé zálohy (4 MiB před
+šifrováním) export zastaví před výběrem cílového souboru. V náhledu obnovy můžete sekci vynechat.
+Starší záloha soupisy ponechá. Obnova slučuje náhodná ID sítí a ID zařízení uvnitř každé sítě,
+zachová místní záznamy a vyplněné místní názvy a poznámky. Nově přenesená síť nemá vazbu ani
+souhlas v telefonu. V příslušné Wi-Fi otevřete Zařízení → **Pamatovat zařízení v této síti** (při zapnutém ukládání **Soupis zapnutý**) → **Použít uložený soupis…** a vyberte
+popisek. Stejné SSID samo o sobě nic nepřiřadí. Při výměně vazby zůstane dosavadní soupis uložený bez přiřazení.

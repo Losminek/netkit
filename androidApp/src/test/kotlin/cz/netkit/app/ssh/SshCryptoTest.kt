@@ -19,6 +19,8 @@ class SshCryptoTest {
                 try {
                     SshCrypto.validate(loaded)
                     assertEquals(type, loaded.keyType)
+                    assertFalse(SshCrypto.weakerRsa(public))
+                    if (type == KeyPair.RSA) assertTrue(loaded.keySize >= 3072)
                     val message = "NetKit local test".toByteArray()
                     val algorithm = if (type == KeyPair.RSA) "rsa-sha2-512" else public.substringBefore(' ')
                     val signature = loaded.getSignature(message, algorithm)
@@ -52,11 +54,29 @@ class SshCryptoTest {
             } finally { pair.dispose() }
         }
     }
-    @Test fun rsaBelow3072AndDsaAreRejected() {
+    @Test fun rsa1024AndDsaAreRejected() {
         for (type in listOf(KeyPair.RSA, KeyPair.DSA)) {
             val pair = KeyPair.genKeyPair(JSch(), type, 1024)
-            try { assertFailsWith<IllegalArgumentException> { SshCrypto.validate(pair) } } finally { pair.dispose() }
+            try {
+                val key = ByteArrayOutputStream().also { pair.writePrivateKey(it) }.toByteArray()
+                try {
+                    val rejection = assertFailsWith<SshImportException> { SshCrypto.import(key, byteArrayOf()) }
+                    assertEquals(if (type == KeyPair.RSA) cz.netkit.shared.ssh.SshFailure.IMPORT_RSA_SMALL else cz.netkit.shared.ssh.SshFailure.IMPORT_DSA, rejection.category)
+                } finally { key.fill(0) }
+            } finally { pair.dispose() }
         }
+    }
+    @Test fun importedRsa2048IsMarkedFromItsPublicHalf() {
+        val pair = KeyPair.genKeyPair(JSch(), KeyPair.RSA, 2048)
+        try {
+            val key = ByteArrayOutputStream().also { pair.writePrivateKey(it) }.toByteArray()
+            try {
+                val (secret, public) = SshCrypto.import(key, byteArrayOf())
+                try { assertTrue(SshCrypto.weakerRsa(public)) } finally { secret.fill(0) }
+            } finally { key.fill(0) }
+        } finally { pair.dispose() }
+        for (invalid in listOf("ssh-rsa ////", "ssh-rsa !!!!", "ssh-rsa AAAAAQ==", "ssh-rsa " + "A".repeat(17000)))
+            assertFalse(SshCrypto.weakerRsa(invalid))
     }
     @Test fun jsonSerializerRoundtripDoesNotContainCredentials() = runTest {
         val original = SshData(profiles = listOf(SshProfile("id-1", "local", "localhost", username = "test", secretRef = "reference-1")))

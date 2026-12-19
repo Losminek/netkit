@@ -79,8 +79,8 @@ internal suspend fun cellularHeroEvidence(test: Instrumentation, activity: Compo
         val scene = if (dual) "dual" else "single"
         if (dual) {
             val missing = if (language == "cs") "neuvedeno" else "not reported"
-            for (row in listOf("LTE, RSRP −103 dBm, RSRQ −11 dB, SINR 17 dB",
-                "5G NR, RSRP −109 dBm, RSRQ −12 dB, SINR $missing")) {
+            for (row in listOf("LTE, RSRP −103 dBm, RSRQ −11 dB, SINR 17 dB",
+                "5G NR, RSRP −109 dBm, RSRQ −12 dB, SINR $missing")) {
                 val node = ui.await { it.isVisibleToUser && it.contentDescription?.contains(row) == true }
                 marker("CELL_HERO:$language:DESCRIPTION:" + node.contentDescription.toString().replace('\n', ' '))
             }

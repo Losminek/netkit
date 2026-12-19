@@ -52,9 +52,7 @@ fun sftpParentRequest(directory: String): String {
 
 /** Server names may carry control or bidi characters that disguise the real name on screen. */
 fun displaySftpName(name: String): String = buildString {
-    for (char in name.take(SFTP_MAX_NAME)) append(
-        if (char.code < 0x20 || char.code == 0x7f || char.code in 0x80..0x9f || char.code in 0x202a..0x202e ||
-            char.code in 0x2066..0x2069 || char.code == 0x200e || char.code == 0x200f) '?' else char)
+    for (char in name.take(SFTP_MAX_NAME)) append(if (isUnsafeDisplayChar(char)) '?' else char)
 }
 
 /** Directories first, then by name ignoring case, then by exact name (stable for case-only differences). */

@@ -120,7 +120,7 @@ mají jen Čistě černá vlastní styl.
 
 **Kontrast:** `python3 -I tools/check_contrast.py` čte všechny palety `val <Schéma>(Dark|Light)NetKitColors`
 z adresáře `ui/theme` a pro každé schéma ověří světlou, tmavou a čistě černou variantu stejnými
-pravidly jako výše (28 kontrol na variantu). Widgety (`netKitMaterialColorScheme(dark)`) dál
+pravidly jako výše (44 kontrol na variantu včetně čar signálu a událostí nad pásmy kvality). Widgety (`netKitMaterialColorScheme(dark)`) dál
 používají NetKit; schéma aplikace na ně nemá vliv, styly widgetů řeší řez S1.
 
 Série v grafech: první série `accent` (signál, brána) nebo `info` (příjem, internet), druhá
@@ -174,6 +174,14 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
   skládají pod sebe (`BoxWithConstraints`). Uzly karty cesty se skládají pod sebe, když se
   kterákoli strojová hodnota (IP, AS) nevejde na jeden řádek svého sloupce, a vždy při
   `font_scale` ≥ 1,3 (M4).
+
+### Rozložení Nástrojů, Spektra a Přehledu
+
+- Segment Nástroje začíná rozcestníkem. Každý nástroj má vlastní ikonu, název v řezu `panelTitle` a jednořádkový popis v řezu `label`. Dlaždice v témže řádku mají společnou výšku podle nejvyšší z nich. Při výšce okna pod 480 dp stojí ikona vedle názvu. Běžící nástroj označuje akcentová tečka a štítek „Probíhá měření“. Pět skupin pokrývá dostupnost, DNS a jména, síť, web a registr a kalkulačky. Nad nimi jsou až tři naposledy otevřené nástroje uložené v předvolbách telefonu. Telefon používá dva sloupce, širší okno další podle místa. Při měřítku písma alespoň 1,3 má mřížka jediný sloupec.
+- Šířka okna od 840 dp nebo okno širší než vyšší s výškou pod 480 dp aktivuje dva nezávisle posuvné sloupce. Na Spektru je vlevo graf s volbou pásma, vpravo sítě a zdraví kanálů. Na živém Přehledu jsou vlevo měřidlo a cesta, vpravo graf a latence. Práh 600 dp vybírá umístění systémové navigace aplikace.
+- Hlavička Spektra, seznamu Zařízení a Nástrojů zůstává při posunu nahoře. Sbalí se na řádek s názvem a akcemi včetně Nastavení. Pod 480 dp výšky zůstává sbalená i na začátku seznamu. Ve vyšším okně obnoví podtitul při posunu zpět na začátek všech viditelných sloupců. Pokud se po sbalení celý obsah vejde, další tah k začátku hlavičku rozbalí. V detailu nástroje je před názvem zpětná šipka na dlaždici 40 dp s dotykovým cílem 48 dp. Nástroje mají jediný vstup do Nastavení přes ikonu v hlavičce. Přechod je okamžitý i při omezení pohybu.
+- Popisek a číselnou hodnotu i číslo s jednotkou spojuje v textových resources nezlomitelná mezera U+00A0. Záporné hodnoty signálu a popisky os používají znaménko minus U+2212.
+- Dlaždice nástrojů a hlavička obchůzky mají roli tlačítka. Obchůzka oznamuje stav „Rozbaleno“ nebo „Sbaleno“, během záznamu zůstává rozbalená.
 
 ## 5. Komponenty
 
@@ -236,6 +244,9 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
     s časem a hodnotami, případně událost). Dva prsty zoom a posun. Posun je omezený na
     dostupnou historii (15 min).
 - **Historie:** živý monitor drží 15 min (900 vzorků), ohraničeno, neukládá se na disk.
+
+- **Pásma signálu** mají 6% krytí tónů kvality. Hranice odpovídají klasifikaci RSSI u Wi-Fi a aktuální technologii datové SIM. Křivka a značky událostí se kreslí nad podkladem. Ve Spektru mají místo nejvýše tři celé SSID nad vrcholy podle síly signálu a volného místa.
+- **Historie rychlosti** používá společnou osu v Mbit/s, dvojice sloupců pro příjem a odesílání a textový výpis jednotlivých měření s časem. Odesílání odlišuje také obrys sloupce.
 
 ## 7. Pohyb
 

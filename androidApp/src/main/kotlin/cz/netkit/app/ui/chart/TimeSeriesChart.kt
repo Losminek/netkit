@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cz.netkit.app.R
+import cz.netkit.app.ui.motion.MINUS_SIGN
 import cz.netkit.app.ui.theme.NetKitColors
 import cz.netkit.app.ui.theme.NetKitTheme
 import cz.netkit.app.ui.theme.NetKitType
@@ -80,6 +81,8 @@ internal fun ChartEventKind.labelResource(): Int = when (this) {
     ChartEventKind.DATA_SIM_SWITCH -> R.string.chart_event_data_sim
 }
 
+internal fun NumberFormat.chartReading(value: Number): String = format(value).replace('-', MINUS_SIGN)
+
 internal fun elapsedSeconds(samples: Int, intervalMs: Long): Long =
     (samples.coerceAtLeast(0).toDouble() * intervalMs.coerceAtLeast(1) / 1000.0).toLong()
 
@@ -122,7 +125,7 @@ internal fun seriesDescription(label: String, values: List<Float?>, visible: Int
         isGroupingUsed = false
         maximumFractionDigits = 2
     } }
-    fun reading(value: Float) = "${format.format(value)} $unit".trimEnd()
+    fun reading(value: Float) = "${format.chartReading(value)} $unit".trimEnd()
     return stringResource(R.string.a11y_series, label, reading(stats.min), reading(stats.max),
         stats.last?.let(::reading) ?: stringResource(R.string.a11y_missing))
 }
@@ -134,6 +137,7 @@ fun TimeSeriesChart(
     events: List<ChartEvent> = emptyList(), viewport: ChartViewport = ChartViewport(capacity),
     scrubFraction: Float? = null, large: Boolean = false,
     modifier: Modifier = Modifier, height: Dp = 190.dp,
+    qualityThresholds: Triple<Int, Int, Int>? = null,
 ) {
     require(capacity > 0 && sampleIntervalMs > 0)
     val colors = NetKitTheme.colors
@@ -179,7 +183,7 @@ fun TimeSeriesChart(
                 withStyle(SpanStyle(color = line.color)) {
                     append(line.label)
                     append("  ")
-                    append(line.values.getOrNull(index)?.takeIf { it.isFinite() }?.let(numberFormat::format) ?: missing)
+                    append(line.values.getOrNull(index)?.takeIf { it.isFinite() }?.let(numberFormat::chartReading) ?: missing)
                     if (unitLabel.isNotEmpty()) { append(' '); append(unitLabel) }
                 }
             }
@@ -209,7 +213,7 @@ fun TimeSeriesChart(
             fun x(index: Int): Float = if (slots == 1) right else left + (index - start).toFloat() / (slots - 1) * width
             fun y(value: Float): Float = bottom - ((value.coerceIn(low, high) - low) / (high - low)) * (bottom - top)
             val tickLabels = axisTicks.filter { it.isFinite() && it in low..high }.map { tick ->
-                y(tick) to labelLayouts.get(numberFormat.format(tick), textStyle.copy(color = colors.muted),
+                y(tick) to labelLayouts.get(numberFormat.chartReading(tick), textStyle.copy(color = colors.muted),
                     maxWidth = (left - 6.dp.toPx()).roundToInt().coerceAtLeast(1))
             }
             val durationSeconds = (slots - 1).toDouble() * sampleIntervalMs / 1000.0
@@ -292,6 +296,15 @@ fun TimeSeriesChart(
                     maxHeight = (bottom - top - 2 * bubblePadding).roundToInt().coerceAtLeast(1)))
             }
             onDrawBehind {
+                qualityThresholds?.let { (excellent, good, fair) ->
+                    fun band(upper: Float, lower: Float, tint: Color) {
+                        drawRect(tint.copy(alpha = 0.06f), Offset(left, y(upper)), Size(width, y(lower) - y(upper)))
+                    }
+                    band(high, excellent.toFloat(), colors.ok)
+                    band(excellent.toFloat(), good.toFloat(), colors.accent)
+                    band(good.toFloat(), fair.toFloat(), colors.warn)
+                    band(fair.toFloat(), low, colors.err)
+                }
                 tickLabels.forEach { (yy, label) ->
                     drawLine(colors.borderSoft, Offset(left, yy), Offset(right, yy), 1.dp.toPx())
                     drawText(label, topLeft = Offset((left - label.size.width - 6.dp.toPx()).coerceAtLeast(0f), yy - label.size.height / 2f))

@@ -78,11 +78,26 @@ class LanToolPreferencesTest {
         }
     }
 
+    @Test fun recentToolsAreOptionalAndCanBeRestoredWithoutReopeningADetail() = runTest {
+        val older = LanPreferencesSerializer.readFrom("""{"ports":"830"}""".byteInputStream())
+        assertEquals(emptyList(), older.recentTools)
+        val output = java.io.ByteArrayOutputStream()
+        LanPreferencesSerializer.writeTo(older, output)
+        kotlin.test.assertFalse("recentTools" in output.toString("UTF-8"))
+        output.reset()
+        LanPreferencesSerializer.writeTo(older.copy(recentTools = listOf("WEB", "future", "WEB", "MDNS")), output)
+        val saved = LanPreferencesSerializer.readFrom(output.toByteArray().inputStream())
+        val restored = ToolNavigation().withStoredRecent(saved.recentTools)
+        assertEquals(ToolNavigation(false, listOf(LanTool.WEB, LanTool.MDNS)), restored)
+        val direct = ToolNavigation().open(LanTool.TRACE).withStoredRecent(saved.recentTools)
+        assertEquals(ToolNavigation(true, listOf(LanTool.TRACE, LanTool.WEB, LanTool.MDNS)), direct)
+    }
+
     @Test fun singleTargetToolsShareTheHistoryField() {
         assertEquals(listOf(LanTool.PING, LanTool.TCP_PING, LanTool.TRACE, LanTool.PORTS, LanTool.DNS),
             LanTool.entries.filter { it.targetField == TargetField.HOST })
         assertEquals(mapOf(LanTool.RECORDS to TargetField.DNS_NAME, LanTool.WEB to TargetField.URL, LanTool.RDAP to TargetField.RDAP),
             LanTool.entries.filter { it.diagnostic }.associateWith { it.targetField })
-        assertEquals(listOf(LanTool.DISCOVERY, LanTool.MDNS, LanTool.SUBNET, LanTool.MAC_VENDOR), LanTool.entries.filter { it.targetField == null })
+        assertEquals(listOf(LanTool.DISCOVERY, LanTool.MDNS, LanTool.SUBNET, LanTool.MAC_VENDOR, LanTool.NEIGHBORS), LanTool.entries.filter { it.targetField == null })
     }
 }

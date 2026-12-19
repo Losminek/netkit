@@ -15,9 +15,17 @@ import cz.netkit.shared.widget.encodeWidgetStyle
 class WidgetStyleStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** Style of [appWidgetId]; a widget never configured gets [defaultStyle]. Disk read. */
-    fun style(appWidgetId: Int): WidgetStyleConfig =
-        prefs.getString(key(appWidgetId), null)?.let(::decodeWidgetStyle) ?: defaultStyle()
+    /**
+     * Style of [appWidgetId]. A widget never configured (placed without its optional configuration) gets
+     * [defaultStyle], which is stored for it at once (revize 69 V11). Saving another widget's style later moves the
+     * default, but must not restyle a widget that is already on the home screen. Disk read; `apply()` write.
+     */
+    fun style(appWidgetId: Int): WidgetStyleConfig {
+        prefs.getString(key(appWidgetId), null)?.let { return decodeWidgetStyle(it) }
+        val fallback = defaultStyle()
+        prefs.edit { putString(key(appWidgetId), encodeWidgetStyle(fallback)) }
+        return fallback
+    }
 
     fun defaultStyle(): WidgetStyleConfig = decodeWidgetStyle(prefs.getString(KEY_DEFAULT, null))
 

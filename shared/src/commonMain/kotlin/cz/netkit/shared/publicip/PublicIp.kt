@@ -15,9 +15,14 @@ enum class IpFamily { V4, V6 }
 data class PublicAddress(val family: IpFamily, val address: String)
 data class AsnOrigin(val asns: List<Long>, val prefix: String, val country: String?, val registry: String?)
 data class AsnName(val asn: Long, val handle: String?, val name: String, val country: String?)
+/**
+ * [providerPending]: the addresses are known, but the provider lookup got no DNS answer (out of time or failed), so a
+ * later lookup may still add the AS and the provider. Such a result is never a fresh cache entry.
+ */
 data class PublicIpInfo(
     val v4: PublicAddress?, val v6: PublicAddress?, val asn: Long?, val prefix: String?,
     val provider: String?, val providerRaw: String?, val country: String?, val fetchedAtMs: Long,
+    val providerPending: Boolean = false,
 )
 
 enum class PublicAddressRejection { INVALID, WRONG_FAMILY, PRIVATE, CGNAT, LOOPBACK, LINK_LOCAL, ULA, NON_PUBLIC }
@@ -142,11 +147,12 @@ fun shortProviderName(raw: String): String {
     return name.replace(Regex(",\\s*[A-Z]{2}$"), "").trim().take(80)
 }
 
-/** Unknown network identity, future timestamps and non-positive TTL always miss. Expiry is exclusive. */
+/** Unknown network identity, a pending provider, future timestamps and non-positive TTL always miss. Expiry is exclusive. */
 fun isPublicIpCacheFresh(
     info: PublicIpInfo?, networkKey: String?, cachedKey: String?, nowMs: Long, ttlMs: Long = 600_000,
 ): Boolean {
     if (info == null || networkKey.isNullOrBlank() || networkKey != cachedKey || ttlMs <= 0) return false
+    if (info.providerPending) return false
     if (info.fetchedAtMs < 0 || nowMs < info.fetchedAtMs) return false
     return nowMs - info.fetchedAtMs < ttlMs
 }

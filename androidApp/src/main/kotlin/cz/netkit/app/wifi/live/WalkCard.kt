@@ -1,5 +1,16 @@
 package cz.netkit.app.wifi.live
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import cz.netkit.app.ui.Panel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +31,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import cz.netkit.app.R
+import cz.netkit.app.overview.signed
 import cz.netkit.app.ui.NetKitDialog
 import cz.netkit.app.ui.KeyValue
 import cz.netkit.app.ui.KeyValueRows
@@ -27,7 +39,6 @@ import cz.netkit.app.ui.LiveBadge
 import cz.netkit.app.ui.NeutralButton
 import cz.netkit.app.ui.NetKitIcons
 import cz.netkit.app.ui.PrimaryButton
-import cz.netkit.app.ui.SectionCard
 import cz.netkit.app.ui.Spacing
 import cz.netkit.app.ui.StatusBanner
 import cz.netkit.app.ui.StatusKind
@@ -68,14 +79,25 @@ internal fun WalkCard(
     onExport: () -> Unit,
     onDiscard: () -> Unit,
     modifier: Modifier = Modifier,
+    expansion: androidx.compose.runtime.MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
 ) {
     val colors = NetKitTheme.colors
     var markOpen by rememberSaveable { mutableStateOf(false) }
     var markAdded by rememberSaveable { mutableStateOf(false) }
     val summary = walk.summary
-    Column(modifier.testTag("walk_card")) { SectionCard(stringResource(R.string.walk_title), trailing = {
-        if (walk.status == WalkStatus.RECORDING) LiveBadge(walkDurationText(summary?.durationMs ?: 0))
-    }) {
+    val recording = walk.status == WalkStatus.RECORDING
+    val expanded = recording || expansion.value
+    val stateText = stringResource(if (expanded) R.string.cell_detail_expanded else R.string.cell_detail_collapsed)
+    Panel(modifier.testTag("walk_card"), padding = Spacing.medium) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .semantics { stateDescription = stateText }
+            .clickable(enabled = !recording, role = Role.Button) { expansion.value = !expansion.value }.testTag("walk_toggle")
+            .padding(horizontal = Spacing.small), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.walk_title), Modifier.weight(1f), style = NetKitType.panelTitle, color = colors.text)
+            if (recording) LiveBadge(walkDurationText(summary?.durationMs ?: 0))
+            else Icon(if (expansion.value) NetKitIcons.Minus else NetKitIcons.Plus, null, tint = colors.muted)
+        }
+        if (!expanded) return@Panel
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
             when (walk.status) {
                 WalkStatus.IDLE -> {
@@ -118,7 +140,7 @@ internal fun WalkCard(
             Text(stringResource(R.string.walk_limits, number.format(WALK_MAX_DURATION_MS / 3_600_000), number.format(WALK_MAX_SAMPLES)),
                 style = NetKitType.label, color = colors.muted)
         }
-    } }
+    }
     if (markOpen) WalkMarkDialog(onDismiss = { markOpen = false }, onSubmit = { text ->
         when (onMark(text)) {
             WalkMarkResult.ADDED -> { markOpen = false; markAdded = true; true }
@@ -137,7 +159,7 @@ private fun WalkSummaryRows(summary: WalkSummary) {
         KeyValue(stringResource(R.string.walk_summary_roamings), summary.roamings.toString(),
             if (summary.roamings > 0) Tone.ACCENT else Tone.NEUTRAL),
         KeyValue(stringResource(R.string.walk_summary_channel_changes), summary.channelChanges.toString()),
-        KeyValue(stringResource(R.string.walk_summary_min_rssi), summary.minRssiDbm?.let { stringResource(R.string.wifi_dbm_value, it) } ?: unknown),
+        KeyValue(stringResource(R.string.walk_summary_min_rssi), summary.minRssiDbm?.let { stringResource(R.string.wifi_dbm_value, signed(it)) } ?: unknown),
         KeyValue(stringResource(R.string.walk_summary_ping_loss),
             stringResource(R.string.walk_summary_ping_loss_value, summary.gatewayLost, summary.gatewaySent),
             if (summary.gatewayLost > 0) Tone.WARN else Tone.NEUTRAL),

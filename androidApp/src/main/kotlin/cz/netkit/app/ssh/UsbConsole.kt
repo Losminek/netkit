@@ -67,7 +67,7 @@ internal class UsbConsole(private val context: Context) {
     fun ports() = manager?.deviceList.orEmpty().values.flatMap { device -> driver(device)?.ports.orEmpty().map(::key) }
         .sortedBy { it.label }
 
-    suspend fun open(selected: ConsoleUsbPort, config: SerialSettings): SerialWire {
+    suspend fun open(selected: ConsoleUsbPort, config: SerialSettings, lineEnding: ConsoleLineEnding): SerialWire {
         val usb = manager ?: throw IOException()
         val device = usb.deviceList[selected.deviceName] ?: throw IOException()
         val port = driver(device)?.ports?.firstOrNull { key(it) == selected } ?: throw IOException()
@@ -83,7 +83,7 @@ internal class UsbConsole(private val context: Context) {
         }
         val wire = SerialWire(port, attached = { usb.deviceList.containsKey(device.deviceName) },
             release = { claimed.remove(selected) },
-            packetSize = port.readEndpoint?.maxPacketSize?.takeIf { it > 0 } ?: DEFAULT_USB_PACKET_SIZE)
+            packetSize = port.readEndpoint?.maxPacketSize?.takeIf { it > 0 } ?: DEFAULT_USB_PACKET_SIZE, lineEnding = lineEnding)
         try { wire.configure(config); return wire }
         catch (e: Exception) { wire.close(); throw e }
     }
@@ -96,6 +96,8 @@ internal class UsbConsole(private val context: Context) {
 /** Full-speed bulk packet; used only if the driver does not expose its read endpoint. */
 internal const val DEFAULT_USB_PACKET_SIZE = 64
 private const val SERIAL_READ_TARGET = 8192
+/** The driver limit of 5 s covers one whole write; at 1200 Bd that is about 600 bytes. */
+internal const val SERIAL_WRITE_CHUNK = 256
 
 /** Largest multiple of [packetSize] not above 8 KiB (at least one packet): the driver's read request size. */
 internal fun alignedSerialReadSize(packetSize: Int): Int {
@@ -105,7 +107,7 @@ internal fun alignedSerialReadSize(packetSize: Int): Int {
 
 internal class SerialWire(
     private val port: UsbSerialPort, private val attached: () -> Boolean, private val release: () -> Unit,
-    packetSize: Int = DEFAULT_USB_PACKET_SIZE,
+    packetSize: Int = DEFAULT_USB_PACKET_SIZE, private val lineEnding: ConsoleLineEnding = ConsoleLineEnding.CR,
 ) : ConsoleWire {
     private val closed = AtomicBoolean()
     private var breaking = false
@@ -166,7 +168,13 @@ internal class SerialWire(
      * while the adapter is still attached stays an error.
      */
     override fun write(text: String) {
-        try { port.write(text.encodeToByteArray(), 5000) }
+        val bytes = withLineEnding(text, lineEnding).encodeToByteArray()
+        try {
+            for (start in bytes.indices step SERIAL_WRITE_CHUNK) {
+                if (closed.get()) return
+                port.write(bytes.copyOfRange(start, minOf(start + SERIAL_WRITE_CHUNK, bytes.size)), 5000)
+            }
+        }
         catch (e: IOException) {
             if (closed.get()) return
             if (attached()) throw e

@@ -9,11 +9,11 @@
     <string name="ssh_rejected_fingerprint">Poslední odmítnutý otisk: %1$s</string>
     <string name="ssh_error_host_changed">Klíč serveru se změnil. Připojení bylo odmítnuto.</string>
     <string name="ssh_error_authentication">Autentizace selhala. Ověřte uživatele a přihlašovací údaje.</string>
-    <string name="ssh_error_algorithms">Se serverem není společný povolený algoritmus. Bezpečnostní politika nebyla oslabena.</string>
+    <string name="ssh_error_algorithms">Se serverem není společný povolený algoritmus. Zkontrolujte nastavení profilu.</string>
     <string name="ssh_error_dns">Název serveru se nepodařilo přeložit.</string>
     <string name="ssh_error_timeout">Vypršel čas připojení nebo odpovědi.</string>
     <string name="ssh_error_connection">Síťové spojení selhalo.</string>
-    <string name="ssh_error_import_rsa">RSA klíč musí mít alespoň 3072 bitů.</string>
+    <string name="ssh_error_import_rsa">RSA klíč musí mít alespoň 2048 bitů.</string>
     <string name="ssh_error_import_dsa">DSA klíče nejsou povolené.</string>
     <string name="ssh_error_import_phrase">Klíč se nepodařilo odemknout zadanou passphrase.</string>
     <string name="ssh_error_import_format">Nepodporovaný nebo poškozený formát klíče.</string>

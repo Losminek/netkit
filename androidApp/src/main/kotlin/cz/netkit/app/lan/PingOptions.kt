@@ -1,5 +1,8 @@
 package cz.netkit.app.lan
 
+import cz.netkit.shared.backup.TOOL_DEFAULT_PING_COUNT
+import cz.netkit.shared.backup.TOOL_DEFAULT_PING_PAYLOAD
+import cz.netkit.shared.backup.TOOL_DEFAULT_PING_SECONDS
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -8,9 +11,9 @@ import kotlin.math.roundToLong
 
 @Serializable
 data class PingFields(
-    val count: String = "",
-    val seconds: String = "1",
-    val payload: String = "16",
+    val count: String = TOOL_DEFAULT_PING_COUNT,
+    val seconds: String = TOOL_DEFAULT_PING_SECONDS,
+    val payload: String = TOOL_DEFAULT_PING_PAYLOAD,
     val df: Boolean = false,
 ) {
     internal fun options(dfSupported: Boolean): PingOptions? {

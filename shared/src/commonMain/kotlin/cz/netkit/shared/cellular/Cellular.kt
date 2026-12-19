@@ -267,18 +267,21 @@ fun primaryDbm(signal: CellSignal?): Int? = when (signal?.source) {
  */
 fun cellQuality(signal: CellSignal?): CellQuality {
     val dbm = primaryDbm(signal) ?: return CellQuality.NONE
-    val (excellent, good, fair) = when (signal!!.source) {
-        CellRat.UMTS -> Triple(-85, -95, -105)
-        CellRat.GSM -> Triple(-89, -97, -103)
-        CellRat.UNKNOWN -> if (signal.rsrpDbm != null) Triple(-80, -90, -100) else Triple(-89, -97, -103)
-        CellRat.LTE, CellRat.NR_NSA, CellRat.NR_SA -> Triple(-80, -90, -100)
-    }
+    val (excellent, good, fair) = cellQualityThresholds(requireNotNull(signal))
     return when {
         dbm >= excellent -> CellQuality.EXCELLENT
         dbm >= good -> CellQuality.GOOD
         dbm >= fair -> CellQuality.FAIR
         else -> CellQuality.POOR
     }
+}
+
+/** Inclusive lower bounds for excellent, good and fair signal. */
+fun cellQualityThresholds(signal: CellSignal): Triple<Int, Int, Int> = when (signal.source) {
+    CellRat.UMTS -> Triple(-85, -95, -105)
+    CellRat.GSM -> Triple(-89, -97, -103)
+    CellRat.UNKNOWN -> if (signal.rsrpDbm != null) Triple(-80, -90, -100) else Triple(-89, -97, -103)
+    CellRat.LTE, CellRat.NR_NSA, CellRat.NR_SA -> Triple(-80, -90, -100)
 }
 
 /** Maps `TelephonyManager.NETWORK_TYPE_*` to a RAT; null, UNKNOWN, IWLAN and unknown codes = UNKNOWN. */

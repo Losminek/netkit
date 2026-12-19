@@ -10,6 +10,7 @@ import cz.netkit.app.ssh.SshDataSerializer
 import cz.netkit.app.wol.DeviceEnvelope
 import cz.netkit.app.wol.DeviceSerializer
 import cz.netkit.shared.backup.*
+import cz.netkit.shared.lan.*
 import cz.netkit.shared.settings.*
 import cz.netkit.shared.speed.*
 import java.io.ByteArrayOutputStream
@@ -18,19 +19,29 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal class InventoryBackupUnavailable(cause: Exception) : Exception(cause)
+
 internal class BackupSnapshot(val state: ConfigurationState, val stamps: Map<ConfigFile, String>,
     val lan: LanToolPreferences, val speed: SpeedStoreData, val language: AppLanguage?,
     /** The settings file as read; a restore rewrites only the backed-up fields of it. */
     val appSettings: AppSettings = AppSettings()) {
-    fun export() = with(state) { encodeBackup(configurationBackup(ssh, devices, tools, favorites, servers, settings)) }
+    fun export(includeInventory: Boolean = false) = with(state) {
+        encodeBackup(configurationBackup(ssh, devices, tools, favorites, servers, settings)
+            .copy(inventory = inventory.networks.takeIf { includeInventory && it.isNotEmpty() }))
+    }
 }
 
 internal class BackupRepository(private val files: RestoreFiles, private val currentLanguage: () -> AppLanguage?) {
     constructor(app: Context) : this(RestoreFiles(app), { AppLanguageSystem.current(app) })
 
-    suspend fun snapshot(): BackupSnapshot = withContext(Dispatchers.IO) {
+    suspend fun snapshot(includeInventory: Boolean = true): BackupSnapshot = withContext(Dispatchers.IO) {
         // Hash and decode the same bytes. Each existing writer publishes its file by atomic move.
-        val bytes = ConfigFile.entries.associateWith(files::contents)
+        val bytes = ConfigFile.entries.filterNot { it == ConfigFile.INVENTORY }.associateWith(files::contents).toMutableMap()
+        val inventory = if (includeInventory) try {
+            val raw = files.contents(ConfigFile.INVENTORY)
+            bytes[ConfigFile.INVENTORY] = raw
+            raw?.let(::decodeInventory) ?: LanInventory.empty
+        } catch (e: Exception) { throw InventoryBackupUnavailable(e) } else LanInventory.empty
         suspend fun <T> read(key: ConfigFile, codec: Serializer<T>) =
             bytes[key]?.inputStream()?.use { codec.readFrom(it) } ?: codec.defaultValue
         val ssh = read(ConfigFile.SSH, SshDataSerializer)
@@ -42,7 +53,7 @@ internal class BackupRepository(private val files: RestoreFiles, private val cur
         BackupSnapshot(ConfigurationState(ssh, devices,
             with(lan) { BackupTools(ping.count, ping.seconds, ping.payload, ping.df, subnetInput, ports, maskInterpretation) },
             lan.targets.favorites, BackupServers(speed.customUrl, speed.iperfHost, speed.iperfPort),
-            settings.toBackup(language ?: AppLanguage.SYSTEM)),
+            settings.toBackup(language ?: AppLanguage.SYSTEM), inventory),
             bytes.mapValues { files.stamp(it.value) }, lan, speed, language, settings)
     }
 
@@ -83,12 +94,14 @@ internal class BackupRepository(private val files: RestoreFiles, private val cur
         if (settingsFileChanges(before.settings, after.settings)) {
             encode(ConfigFile.SETTINGS, AppSettingsSerializer, snapshot.appSettings.restoredFrom(after.settings))
         }
+        if (after.inventory != before.inventory) filesAfter[ConfigFile.INVENTORY] = encodeInventory(after.inventory)
         val sections = plan.changes.keys
         val touched = buildSet {
             if (sections.any { it in sshSections }) add(ConfigFile.SSH)
             if (BackupSection.WOL in sections) add(ConfigFile.WOL)
             if (BackupSection.TOOLS in sections || BackupSection.FAVORITES in sections) add(ConfigFile.LAN)
             if (BackupSection.SERVERS in sections) add(ConfigFile.SPEED)
+            if (BackupSection.INVENTORY in sections) add(ConfigFile.INVENTORY)
             if (BackupSection.SETTINGS in sections) add(ConfigFile.SETTINGS)
         }
         if (BackupSection.SETTINGS in sections && currentLanguage() != snapshot.language) throw StaleBackupPreview()

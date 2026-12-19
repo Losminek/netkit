@@ -15,7 +15,7 @@
     <string name="settings_scheme_netkit_detail">Výchozí, tyrkysový akcent</string>
     <string name="settings_scheme_dynamic">Dynamické</string>
     <string name="settings_scheme_dynamic_detail">Barvy podle tapety (Material You)</string>
-    <string name="settings_scheme_dynamic_unsupported">Vyžaduje Android 12 nebo novější</string>
+    <string name="settings_scheme_dynamic_unsupported">Vyžaduje Android 12 nebo novější</string>
     <string name="settings_scheme_ocean">Oceán</string>
     <string name="settings_scheme_ocean_detail">Námořnická modrá, azurový akcent</string>
     <string name="settings_scheme_orchid">Orchidej</string>
@@ -35,7 +35,7 @@
     <string name="settings_language_open">Systémové nastavení jazyka</string>
     <string name="settings_language_open_detail">Jazyk aplikace v Androidu</string>
     <string name="settings_language_open_failed">Systémové nastavení jazyka se nepodařilo otevřít.</string>
-    <string name="settings_language_unsupported">Volba jazyka aplikace je v Androidu 13 a novějším. Tady se NetKit řídí jazykem systému: angličtina pro anglický systém, jinak čeština.</string>
+    <string name="settings_language_unsupported">Volba jazyka aplikace je v Androidu 13 a novějším. Tady se NetKit řídí jazykem systému: angličtina pro anglický systém, jinak čeština.</string>
     <!-- Měření -->
     <string name="settings_measure">Měření</string>
     <string name="settings_keep_screen">Displej zapnutý během měření</string>
@@ -63,7 +63,7 @@
     </plurals>
     <string name="settings_iperf_target">Poslední server iperf3</string>
     <string name="settings_iperf_target_none">Žádný</string>
-    <string name="settings_target_history">Vymazat historii cílů</string>
+    <string name="settings_target_history">Historie cílů nástrojů</string>
     <string name="settings_confirm_targets">Smazat z historie cílů %1$s? Oblíbené cíle zůstanou uložené.</string>
     <string name="settings_delete">Smazat</string>
     <!-- Potvrzení a výsledek -->

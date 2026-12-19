@@ -60,6 +60,7 @@ import cz.netkit.app.widget.WidgetStyles
 import cz.netkit.app.widget.WidgetSurface
 import cz.netkit.app.widget.WidgetTheme
 import cz.netkit.app.widget.WidgetType
+import cz.netkit.app.widget.widgetListMore
 import cz.netkit.app.widget.widgetPalette
 import cz.netkit.app.widget.widgetText
 import cz.netkit.app.wol.NetKitApplication
@@ -161,7 +162,8 @@ private fun SshContent(items: List<SshWidgetItem>, palette: WidgetPalette, appWi
     }
     val lockscreen = isLockscreenHost(LocalAppWidgetOptions.current)
     val title = context.getString(R.string.ssh_widget_label)
-    val summary = buildList {
+    // Revize 69 V10: on a lock screen host the TalkBack summary carries no profile names either.
+    val summary = if (lockscreen) "$title. ${context.getString(R.string.ssh_widget_locked)}" else buildList {
         add(title)
         if (!configured) add(context.getString(R.string.ssh_widget_unconfigured))
         items.forEach { add(if (it.deleted) context.getString(R.string.ssh_widget_deleted_item, it.label) else "${it.label}, ${context.kindText(it.slot.kind)}") }
@@ -206,7 +208,7 @@ private fun SshContent(items: List<SshWidgetItem>, palette: WidgetPalette, appWi
             val left = size.height.value - 16 - layout.rows * 50 - (if (layout.header) 40 else 0)
             if (layout.overflow > 0 && left >= 14) {
                 // Revize S4: the overflow row opens the SSH tab (the profile list), like the WoL list's overflow row.
-                Text(context.getString(R.string.widget_list_more, layout.overflow), maxLines = 1,
+                Text(widgetListMore(context, layout.overflow), maxLines = 1,
                     style = widgetText(palette.muted, WidgetType.small, FontWeight.Medium),
                     modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp)
                         .clickable(actionStartActivity(AppShortcuts.openIntent(context, AppTarget.Ssh))))

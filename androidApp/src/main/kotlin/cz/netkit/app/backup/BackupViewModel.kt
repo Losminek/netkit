@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cz.netkit.app.R
+import cz.netkit.app.lan.LanInventoryController
 import cz.netkit.app.wol.BoundedStreamIo
 import cz.netkit.shared.backup.*
 import kotlinx.coroutines.*
@@ -21,6 +22,7 @@ internal data class BackupUiState(val busy: Boolean = false, val needsPassword: 
 
 class BackupViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = BackupRepository(application)
+    private val inventories = LanInventoryController.forApplication(application)
     private val resolver = application.contentResolver
     private val mutable = MutableStateFlow(BackupUiState())
     internal val state = mutable.asStateFlow()
@@ -51,6 +53,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                 currentCoroutineContext().ensureActive()
                 mutable.value = state.value.copy(message = R.string.backup_failed)
             }
+            catch (_: InventoryBackupUnavailable) { mutable.value = state.value.copy(message = R.string.inventory_unreadable) }
+            catch (_: BackupTooLarge) { mutable.value = state.value.copy(message = R.string.inventory_backup_large) }
+            catch (_: cz.netkit.shared.lan.InventoryFull) { mutable.value = state.value.copy(message = R.string.inventory_full) }
             catch (_: BackupContainsCredential) { mutable.value = state.value.copy(message = R.string.backup_credential_text) }
             catch (_: cz.netkit.shared.ssh.SshProfileExportException) { mutable.value = state.value.copy(message = R.string.backup_profile_error) }
             catch (_: BackupAuthenticationFailed) { mutable.value = state.value.copy(message = R.string.backup_wrong_password) }
@@ -64,11 +69,12 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
      * Without [ready] the result is a state flag, never a callback: PBKDF2 can outlive a rotation, and a
      * launcher captured by the old composition is unregistered by then.
      */
-    internal fun prepare(password: CharArray?, ready: (() -> Unit)? = null) = run {
+    internal fun prepare(password: CharArray?, includeInventory: Boolean = password != null, ready: (() -> Unit)? = null) = run {
         try {
-            val portable = repo.snapshot()
+            if (includeInventory) inventories.awaitPendingWrites()
+            val portable = repo.snapshot(includeInventory)
             export = withContext(Dispatchers.Default) {
-                val plain = portable.export()
+                val plain = portable.export(includeInventory)
                 if (password == null) plain else try { BackupCrypto.seal(plain, password) } finally { plain.fill(0) }
             }
             if (ready != null) ready() else mutable.value = state.value.copy(pickDocument = true)
@@ -116,8 +122,17 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun preview(plain: ByteArray) {
         incoming = withContext(Dispatchers.Default) { repo.validate(plain) }
-        snapshot = repo.snapshot()
-        replan(BackupSection.entries.toSet() - BackupSection.KNOWN_HOSTS)
+        val hasInventory = incoming?.file?.inventory != null
+        if (hasInventory) inventories.awaitPendingWrites()
+        var inventoryReadable = true
+        snapshot = try { repo.snapshot(includeInventory = hasInventory) }
+        catch (_: InventoryBackupUnavailable) {
+            inventoryReadable = false
+            repo.snapshot(includeInventory = false)
+        }
+        replan(BackupSection.entries.filter { it != BackupSection.KNOWN_HOSTS &&
+            (it != BackupSection.INVENTORY || hasInventory && inventoryReadable) }.toSet())
+        if (!inventoryReadable) mutable.value = state.value.copy(message = R.string.inventory_unreadable)
     }
 
     private suspend fun replan(sections: Set<BackupSection>) {
@@ -126,6 +141,10 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         mutable.value = state.value.copy(plan = plan, busy = false)
     }
     internal fun select(section: BackupSection, enabled: Boolean) = run {
+        if (section == BackupSection.INVENTORY && enabled && ConfigFile.INVENTORY !in requireNotNull(snapshot).stamps) {
+            mutable.value = state.value.copy(message = R.string.inventory_unreadable)
+            return@run
+        }
         replan(if (enabled) state.value.selected + section else state.value.selected - section)
     }
 
@@ -134,6 +153,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     internal val importedProfiles get() = incoming?.profiles
     internal fun apply(closed: () -> Unit) = run {
         val current = requireNotNull(snapshot)
+        inventories.awaitPendingWrites()
         repo.stage(current, requireNotNull(state.value.plan))
         closed()
     }

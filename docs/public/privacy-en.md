@@ -1,13 +1,12 @@
 # NetKit — privacy policy
 
-**English translation for convenience. The binding text is the Czech page
-<https://www.daniel.losak.cz/netkit/privacy>, effective from 3 December 2026.**
+**English translation for convenience. The binding Czech text is published at
+<https://www.daniel.losak.cz/netkit/privacy>. Effective date for version 2.2.0: 19 December 2026.**
 Controller and contact: Daniel Lošák, info@losak.cz.
 
-This is the technical source for Android 2.1.1. Sections 2 and 7 contain proposed changes for the next release.
-Section 10 mirrors the website. Numbered D references link to the technical evidence.
-If this translation and
-the Czech website differ, the website prevails.
+Technical source for Android 2.2.0, prepared for publication on the website before release.
+Numbered D references link to technical evidence and are omitted on the website.
+If the texts differ, the Czech website prevails.
 
 ## 1. Why NetKit uses data
 
@@ -45,7 +44,7 @@ Single-target tools share a local history of up to 10 recent targets (IP address
 hostnames, DNS names, ASNs or URLs) and up to 30 favourites with optional labels on the phone.
 URL history includes the path. Saving a full URL as a favourite also keeps its query and fragment.
 You can clear the history in Settings or from the menu next to the target field, and remove
-individual favourites. [D29](data-toky.md#d29)
+individual favourites. The tool directory separately remembers the names of the three most recently opened tools. This list is excluded from backups. [D29](data-toky.md#d29)
 
 Speed history also includes iperf3 measurements with the name or address and port
 of your server. In Settings you can separately forget the last iperf3 server and delete
@@ -56,7 +55,7 @@ in snippets.
 [D28](data-toky.md#d28), [D30](data-toky.md#d30)
 
 Lists of devices found by Wi-Fi and LAN scans, live charts, public IP, and cellular card data
-are normally held in memory. Only these exceptions are stored persistently: selected Wi-Fi
+are normally held in memory. Only these exceptions are stored persistently: optional LAN inventories, selected Wi-Fi
 details with speed measurements (see above), local snapshots of the Network status, Mobile
 network, Public IP, Speed, and Target reachability widgets (see below), exports you create, and
 Wake-on-LAN devices you create from the detail of a device found in a LAN scan (the name,
@@ -64,6 +63,13 @@ address, and MAC are saved only after you confirm the form). No other cellular c
 stored (section 7). NetKit reads byte counters for the traffic chart, not the contents of other
 people's packets.
 [D07](data-toky.md#d07), [D08](data-toky.md#d08), [D15](data-toky.md#d15)
+
+You can enable a LAN inventory for an individual network when its SSID and gateway are known.
+A private file on your phone then retains the network label (usually its SSID), IPv4 addresses,
+MAC addresses available from NetBIOS, discovered names and their sources, first and last sightings,
+and your labels and notes. The file is not separately encrypted. The inventory is updated after a completed scan. Enabling it does not start a scan or background monitoring. When you stop recording, you can keep or delete the inventory.
+Forget one device in its detail view, or delete one or all inventories in Settings.
+[D35](data-toky.md#d35)
 
 The network status widget shows the latest signal and link readings, gateway latency,
 speed test result and, without Wi-Fi, the mobile operator, network type and signal
@@ -79,7 +85,7 @@ Wake-on-LAN widget and pinned device or profile shortcuts. The signal tile opens
 The Mobile network widget reads its data while Overview is open, when you tap refresh or
 when you save the widget settings. Your phone makes no network request for this. For each SIM it keeps the local slot index, operator, network type,
 signal strength and quality, and measurement time on your phone. If the system supplies the
-channel and its radio technology, the widget also saves the serving cell band (for example B3),
+channel and its radio technology, the widget also saves the serving cell band (such as B3),
 when it was observed and whether it is an estimate. The widget does not request location for
 this. It does not store channel numbers, cell identifiers or SIM numbers. The Public IP widget shows the public IPv4/IPv6 and provider looked up by Overview
 or by a tap on the widget, and only while public IP lookup is on; turning the lookup off
@@ -115,10 +121,19 @@ the app in the background. You can change the targets. Disabling public IP looku
 does not disable these probes.
 [D16](data-toky.md#d16)
 
+On your request, connection diagnostics sends a DNS query for the name configured in Overview and pings the selected target on the active network. On Wi-Fi it also pings the gateway. Android supplies the captive portal status. The result stays in memory. If you share it, the selected app receives the conclusion, step outcomes and any local interface and gateway addresses.
+[D34](data-toky.md#d34)
+
+When you start Neighbours, the app sends unencrypted MNDP and Ubiquiti broadcasts on the connected Wi-Fi network. Replies may contain device IP and MAC addresses, names, models, system versions, interfaces and uptime. Results stay in memory. You can copy an address to the clipboard.
+[D33](data-toky.md#d33)
+
 Wake-on-LAN sends an unencrypted packet containing the target device's MAC address
 to your selected destination or broadcast address. It can optionally check for
-a response. Both the packet and target DNS lookup use the underlying Wi-Fi outside
-the VPN.
+a response. By default, the packet and target DNS lookup use Wi-Fi outside the VPN. If you enable
+Allow VPN for a custom target, the active VPN resolves the name, or Wi-Fi does when no VPN is connected.
+Addresses in the connected Wi-Fi subnet receive the packet via Wi-Fi, even on another network using
+the same address range. Other addresses require an active VPN with a route to the target. The VPN
+may run over mobile data. Response checks use the same network as the packet. Wake-on-LAN JSON exports and configuration backups include the VPN option. CSV exports omit it.
 [D11](data-toky.md#d11)
 
 Tapping Wake in the widget sends the same Wake-on-LAN packet. If the device uses
@@ -132,7 +147,7 @@ commands and terminal input to the selected server over an encrypted SSH
 connection with server key verification. The private key is used locally for
 authentication and is not sent to the server as a file. SSH uses the system
 network route, including a VPN if present. The server operator may keep its own
-session records.
+session records. When changing the host, port or username, you choose whether to keep the saved password for the new destination or delete it. For older devices you can allow weaker algorithms locally for an individual profile. Imports and restores do not transfer this permission. Tunnel-only mode opens the configured forwards without opening a shell or sending the startup command.
 [D12](data-toky.md#d12)
 
 With ProxyJump, you also choose the intermediate (jump) SSH servers; each of them sees the
@@ -143,7 +158,7 @@ connect to the local port. Encryption from the SSH server to the destination dep
 
 Saved commands (snippets) are readable in
 the app and in SSH profile exports. Optional session logging writes server output, including
-any input echoed by the terminal, to a file you select. It may contain sensitive data. [D30](data-toky.md#d30)
+any input echoed by the terminal, to a file you select. When you paste multiple lines from the clipboard, the preview stays in memory. After confirmation, the remote device receives the text. The optional log can capture it if the device echoes it back. The log may contain sensitive data. [D30](data-toky.md#d30)
 
 SFTP transfers only files you select. File names and contents travel over an encrypted connection
 between your phone and your SSH server.
@@ -154,9 +169,9 @@ Telnet sends all terminal input, including passwords and commands, to the select
 The profile stores its name, destination, port and warning preference. You enter credentials in the live session.
 For serial consoles, the device on the selected USB port receives the input. Android controls access to the selected USB adapter. [D31](data-toky.md#d31)
 
-Starting DNS records sends the name and record type to the active network’s resolver.
+By default, DNS records sends the name and record type to the active network’s resolver. If you enter the IP of another DNS server, that server receives the unencrypted query on port 53 over UDP and, for a truncated response, over TCP. The route depends on the server address. Queries to a local server can use Wi-Fi outside the VPN. The resolver address you enter is excluded from history, preferences and backups.
 Choosing to compare sends the same query to the Wi-Fi resolver outside the VPN and may
-disclose an internal name to that resolver. In Web/TLS the chosen server and redirect
+disclose an internal name to that resolver. Comparison is available only when no custom DNS server is entered. In Web/TLS the chosen server and redirect
 destinations receive your source IP, request time, the client identifier `NetKit/<version>` and the requested path including query
 parameters. HTTP sends these details in cleartext. Starting RDAP sends the public IP
 or ASN you entered to rdap.org and the regional registry over HTTPS. Both also receive the client identifier `NetKit/<version>`.
@@ -205,8 +220,7 @@ User-Agent `NetKit/<version> (Android)`. The request adds no cookies or installa
 To identify the provider, NetKit sends DNS TXT queries to `asn.cymru.com`.
 The query contains the public IP in reverse notation and then the autonomous
 system number (ASN). The active network's resolver and Team Cymru therefore
-receive those details. Overview keeps results in memory, with a cache freshness of
-10 minutes. “Look up public IP” in the Connection card menu disables the feature,
+receive those details. Overview can reuse an in-memory result on the same network for up to 10 minutes. If the provider lookup gets no answer in time, Overview and the widget show the available IP. A subsequent lookup can retry sooner. “Look up public IP” in the Connection card menu disables the feature,
 cancels ongoing queries, clears the result from memory and deletes any copies of the
 public IP kept for the widgets. It does not delete
 records held by recipients.
@@ -240,7 +254,8 @@ approximate location permissions are requested for Wi-Fi scanning and access
 point details; NetKit does not obtain GPS coordinates or track background location.
 An already granted location permission may also expose the operator name in the
 system's mobile network service state.
-[D20](data-toky.md#d20)
+Manual neighbour discovery uses the `CHANGE_WIFI_MULTICAST_STATE` permission to receive local discovery packets over Wi-Fi for the duration of the search.
+[D20](data-toky.md#d20), [D33](data-toky.md#d33)
 
 On supported Android versions, NetKit requests notification permission on the first
 connection. A foreground service keeps SSH, Telnet and USB serial sessions connected.
@@ -298,6 +313,12 @@ servers and appearance settings. Saved SSH passwords, private keys, SecureOn pas
 credentials, measurement history and consents are not included. If you turn encryption off,
 anyone who gets the file can read it. [D18](data-toky.md#d18)
 
+Device inventories are selected by default for encrypted backups. You can opt in for a plaintext
+backup. Selecting inventories includes all saved networks and their labels and notes. The local
+network fingerprint and consent to recording stay on the phone. Shared results, widgets, the diagnostic report and live scan exports do not read inventories. On another phone you manually attach the restored inventory
+to the network. Delete exported backup copies at the storage provider you chose.
+[D35](data-toky.md#d35)
+
 NetKit's Android configuration disables system backup and transfer of the app's
 private data to another device. This does not cover files you export to other storage.
 [D19](data-toky.md#d19)
@@ -312,6 +333,9 @@ and port and clear the tool target history; the target field menu clears it too.
 by unchecking their stars. To remove all local data including settings and archives, clear the
 app's storage in Android or uninstall it.
 [D21](data-toky.md#d21), [D17](data-toky.md#d17)
+
+In Settings you can delete one network’s inventory or all inventories. You can forget an individual device in its detail view. Automatic discovery consents are managed separately.
+[D35](data-toky.md#d35)
 
 Delete exports and original imported keys separately where you saved them.
 Deleting local history does not remove data already received by a remote server

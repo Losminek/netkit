@@ -34,8 +34,9 @@ fun wolDeviceKind(name: String?): WolDeviceKind {
 
 /** Colour of the last attempt on the widget: sent = good, running = accent, a failure = error, else neutral. */
 fun wolStatusTone(status: WolWidgetStatus): WidgetTone = when (status) {
-    WolWidgetStatus.SENT -> WidgetTone.GOOD
+    WolWidgetStatus.SENT, WolWidgetStatus.SENT_VPN -> WidgetTone.GOOD
     WolWidgetStatus.SENDING -> WidgetTone.ACCENT
+    WolWidgetStatus.NO_VPN, WolWidgetStatus.NO_VPN_ROUTE, WolWidgetStatus.NETWORK_LOST,
     WolWidgetStatus.NO_WIFI, WolWidgetStatus.NO_BROADCAST, WolWidgetStatus.FAILED, WolWidgetStatus.SECURE_ON_UNAVAILABLE -> WidgetTone.ERROR
     WolWidgetStatus.DELETED -> WidgetTone.FAIR
     WolWidgetStatus.READY, WolWidgetStatus.UNCONFIGURED -> WidgetTone.NEUTRAL

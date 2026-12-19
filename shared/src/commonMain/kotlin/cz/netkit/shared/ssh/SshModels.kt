@@ -31,6 +31,12 @@ data class SshProfile(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     override val group: String? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val legacyAlgorithms: Boolean = false,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val tunnelOnly: Boolean = false,
 ) : TerminalProfile {
     fun valid(): Boolean = validReference(id) && validProfileGroup(group) && name.isNotBlank() && name.length <= 100 &&
         host.isNotBlank() && host.length <= 253 && host.none { it.isWhitespace() || it.code < 32 || it.code == 127 } &&
@@ -39,7 +45,7 @@ data class SshProfile(
         (secretRef == null || validReference(secretRef)) && (keyRef == null || validReference(keyRef)) &&
         startupCommand.length <= 4096 && startupCommand.none { it.code < 32 || it.code == 127 } &&
         keepaliveSeconds in 0..300 && (jumpProfileId == null || validReference(jumpProfileId) && jumpProfileId != id) &&
-        validSshForwards(localForwards, dynamicForwardPort)
+        validSshForwards(localForwards, dynamicForwardPort) && (!tunnelOnly || localForwards.isNotEmpty() || dynamicForwardPort != null)
     val endpoint: String get() = "[${host.lowercase()}]:$port"
 }
 
@@ -65,8 +71,12 @@ data class SshData(val schema: Int = 1, val profiles: List<SshProfile> = emptyLi
     val profileOrder: List<String> = emptyList(),
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val recentProfiles: List<String> = emptyList()) {
-    fun valid(): Boolean = schema == 1 && validProfileKeys(profileOrder) && validProfileKeys(recentProfiles) && profiles.size <= 200 && consoles.size <= 200 && consoles.all { it.valid() } &&
+    val recentProfiles: List<String> = emptyList(),
+    /** Local receipt for an editor save interrupted after detaching a password from its profile. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val retiredPasswordRef: String? = null) {
+    fun valid(): Boolean = schema == 1 && (retiredPasswordRef == null || validReference(retiredPasswordRef)) && validProfileKeys(profileOrder) && validProfileKeys(recentProfiles) && profiles.size <= 200 && consoles.size <= 200 && consoles.all { it.valid() } &&
         consoles.map { it.id }.distinct().size == consoles.size && keys.size <= 100 && hostKeys.size <= 500 &&
         snippets.size <= SSH_MAX_SNIPPETS && snippets.all { it.valid() } && snippets.map { it.id }.distinct().size == snippets.size &&
         profiles.all { it.valid() } && profiles.map { it.id }.distinct().size == profiles.size &&
@@ -81,7 +91,7 @@ data class SshData(val schema: Int = 1, val profiles: List<SshProfile> = emptyLi
 
 /** Legacy export sanitizer retained for compatibility tests. Application files use encodeSshProfileExport (v2). */
 fun exportSshProfiles(data: SshData): SshData = SshData(
-    profiles = data.profiles.map { it.copy(secretRef = null, keyRef = null, group = null) },
+    profiles = data.profiles.map { it.copy(secretRef = null, keyRef = null, group = null, legacyAlgorithms = false, tunnelOnly = false) },
 )
 
 enum class HostKeyDecision { TRUSTED, UNKNOWN, CHANGED }

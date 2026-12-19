@@ -327,6 +327,15 @@ suspend fun captureWifiExtensionsEvidence(
     val summary = recorder.summary(now)!!
     check(summary.roamings == 1 && summary.gatewayLost == 2 && summary.gatewaySent == 30 && summary.marks == 1 && summary.minRssiDbm == -77)
     instrumentation.runOnMainSync { walkState.value = WalkUiState(WalkStatus.STOPPED, start, summary) }
+    val toggle = scrollTo(ui) { it.viewIdResourceName == "walk_toggle" }
+    check(toggle.containsNode { it.className?.toString() == "android.widget.Button" })
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        check(toggle.stateDescription?.toString() == context.getString(R.string.cell_detail_collapsed))
+    }
+    ui.clickTag("walk_toggle")
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        ui.await { it.viewIdResourceName == "walk_toggle" && it.stateDescription?.toString() == context.getString(R.string.cell_detail_expanded) }
+    }
     ui.await { it.text?.toString() == context.getString(R.string.walk_stopped_user) }
     scrollTo(ui) { it.text?.toString() == context.getString(R.string.walk_summary_ping_loss_value, 2, 30) }
     scrollTo(ui) { it.viewIdResourceName == "walk_export" }

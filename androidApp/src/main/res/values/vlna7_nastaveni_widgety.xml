@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zadání 74: Nastavení ze všech záložek a widget Mobilní síť. -->
+<resources>
+    <string name="settings_backup_section">Záloha</string>
+    <string name="settings_backup_detail">Uložit profily, cíle a nastavení do souboru nebo je obnovit</string>
+    <string name="cellwidget_signal_unavailable">signál nedostupný</string>
+    <string name="cellwidget_tap_refreshes">Klepnutím obnovíte</string>
+</resources>

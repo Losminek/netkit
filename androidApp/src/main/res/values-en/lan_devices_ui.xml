@@ -6,7 +6,7 @@
     <string name="lan_devices_ui_consent_legal">Scanning someone else\'s network without the administrator\'s permission may break the law or your provider\'s terms.</string>
     <string name="lan_devices_ui_consent_manual">Manual discovery with the refresh button is always available, even without consent.</string>
     <string name="lan_devices_ui_consent_change">Change</string>
-    <string name="lan_devices_ui_scan_running">searching · %1$d/%2$d</string>
+    <string name="lan_devices_ui_scan_running">searching · %1$s/%2$d</string>
     <plurals name="lan_devices_ui_scan_found">
         <item quantity="one">%d device</item>
         <item quantity="other">%d devices</item>
@@ -18,7 +18,7 @@
     <string name="lan_devices_ui_chip_stale">recently</string>
     <string name="lan_devices_ui_info_summary">What this screen detects</string>
     <string name="lan_devices_ui_method">Reply</string>
-    <string name="lan_devices_ui_ping_range">min %1$s · max %2$s ms</string>
+    <string name="lan_devices_ui_ping_range">min %1$s · max %2$s ms</string>
     <string name="lan_devices_ui_loss">Loss</string>
     <string name="lan_devices_ui_ping_unavailable">ICMP unavailable</string>
     <string name="lan_devices_ui_section_ports">Open ports</string>
@@ -28,5 +28,5 @@
     <string name="lan_devices_ui_open_ssh">SSH</string>
     <string name="lan_devices_ui_title">Network</string>
     <string name="lan_devices_ui_ping_tile">Ping (%1$d×)</string>
-    <string name="lan_devices_ui_ports_meta">%1$d of %2$d</string>
+    <string name="lan_devices_ui_ports_meta">%1$d of %2$d</string>
 </resources>

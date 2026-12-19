@@ -15,6 +15,7 @@ import cz.netkit.app.publicip.PublicIpRepository
 import cz.netkit.app.speed.boundTo
 import cz.netkit.app.net.netKindLabel
 import cz.netkit.app.wifi.OuiAssets
+import cz.netkit.shared.backup.TOOL_DEFAULT_PORTS
 import cz.netkit.shared.lan.*
 import cz.netkit.shared.net.NetKind
 import cz.netkit.shared.net.ToolRouteDecision
@@ -27,10 +28,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-enum class LanTool { DISCOVERY, PING, TCP_PING, TRACE, PORTS, DNS, MDNS, SUBNET, MAC_VENDOR, RECORDS, WEB, RDAP;
+enum class LanTool { DISCOVERY, PING, TCP_PING, TRACE, PORTS, DNS, MDNS, SUBNET, MAC_VENDOR, RECORDS, WEB, RDAP, NEIGHBORS;
     val diagnostic get() = this == RECORDS || this == WEB || this == RDAP
     /** Zadání 48: the single-target tools share history and favourites; null = no target field. */
     val targetField: TargetField? get() = when (this) {
@@ -38,7 +41,7 @@ enum class LanTool { DISCOVERY, PING, TCP_PING, TRACE, PORTS, DNS, MDNS, SUBNET,
         RECORDS -> TargetField.DNS_NAME
         WEB -> TargetField.URL
         RDAP -> TargetField.RDAP
-        DISCOVERY, MDNS, SUBNET, MAC_VENDOR -> null
+        DISCOVERY, MDNS, SUBNET, MAC_VENDOR, NEIGHBORS -> null
     }
 }
 /** Vlna 6 F4: kind of the visible tool's run for the navigation policy in `shared`. */
@@ -54,7 +57,7 @@ internal fun LanUiState.runChip(): PingChip? = if (!busy) null else results.last
 }
 internal data class LanProbeSettings(val timeout: Int = 1000, val parallel: Int = 1, val error: Int? = null)
 internal fun validatedProbeSettings(tool: LanTool, timeoutText: String, parallelText: String): LanProbeSettings {
-    val timeout = if(tool in listOf(LanTool.DNS,LanTool.MDNS)) 1000 else
+    val timeout = if(tool in listOf(LanTool.DNS,LanTool.MDNS,LanTool.NEIGHBORS)) 1000 else
         timeoutText.toIntOrNull()?.takeIf { it in 100..5000 } ?: return LanProbeSettings(error=R.string.lan_invalid_timeout)
     val parallel = if(tool !in listOf(LanTool.DISCOVERY,LanTool.PORTS)) 1 else
         parallelText.toIntOrNull()?.takeIf { it in 1..64 } ?: return LanProbeSettings(error=R.string.lan_invalid_concurrency)
@@ -66,12 +69,16 @@ data class LanUiState(
     val mtuSweep: Boolean = false, val mtuPayload: Int? = null,
     val maskInterpretation: MaskInterpretation = MaskInterpretation.NETMASK,
     val diagnosticInput: String = "", val recordType: RecordType = RecordType.A, val canCompare: Boolean = false,
+    val recordServer: String = "",
+    val neighbors: List<LanNeighbor> = emptyList(), val neighborVendors: Map<String, String?> = emptyMap(),
+    val switchLocations: Map<String, SwitchLocation> = emptyMap(),
     val redirectPrefill: String? = null, val webConfirmation: WebLocalTarget? = null,
     val diagnosticLines: List<Pair<String, String>> = emptyList(),
     val subnetInput: String? = null, val wifiCidr: String = "",
     val exportFormat: LanExport = LanExport.TEXT,
+    val navigation: ToolNavigation = ToolNavigation(),
     val tool: LanTool = LanTool.DISCOVERY,
-    val cidr: String = "", val host: String = "", val ports: String = "22,80,443,445,3389,8080",
+    val cidr: String = "", val host: String = "", val ports: String = TOOL_DEFAULT_PORTS,
     val timeout: String = "1000", val concurrency: String = "32", val serviceType: String = "_http._tcp.",
     val awaitingTrace: Boolean = false, val probeCounts: ProbeCounts = ProbeCounts(), val traceRouteWarning: Boolean = false,
     val readBanner: Boolean = false, val busy: Boolean = false, val progress: Int = 0, val total: Int = 0,
@@ -104,6 +111,7 @@ class LanViewModel internal constructor(
     private val mutable = MutableStateFlow(LanUiState())
     val state = mutable.asStateFlow()
     private var active: Job? = null
+    private val neighborSockets = Mutex()
     private val generation = AtomicInteger()
     /**
      * [wifi] is set for the Wi-Fi-only tools (discovery, mDNS); [route] for DNS, ping, traceroute and
@@ -141,7 +149,8 @@ class LanViewModel internal constructor(
         viewModelScope.launch {
             try {
                 val saved = preferences.data.first()
-                mutable.update { it.copy(subnetInput = it.subnetInput ?: saved.subnetInput,
+                mutable.update { it.copy(navigation = it.navigation.withStoredRecent(saved.recentTools),
+                    subnetInput = it.subnetInput ?: saved.subnetInput,
                     maskInterpretation = if (it.subnetInput == null) saved.maskInterpretation else it.maskInterpretation,
                     pingFields = if (pingEdited) it.pingFields else saved.ping,
                     ports = if (portsEdited) it.ports else saved.ports) }
@@ -179,8 +188,10 @@ class LanViewModel internal constructor(
             val host = current.host.trim()
             val kind = when (current.tool) {
                 // Wi-Fi-only tools always name Wi-Fi; the screen marks it when Wi-Fi is missing.
-                LanTool.DISCOVERY, LanTool.MDNS -> NetKind.WIFI
-                LanTool.RECORDS, LanTool.WEB, LanTool.RDAP -> active?.kind
+                LanTool.DISCOVERY, LanTool.MDNS, LanTool.NEIGHBORS -> NetKind.WIFI
+                LanTool.RECORDS -> if (current.recordServer.isBlank()) active?.kind else
+                    lanNumericAddress(current.recordServer)?.let { (routeFor(it.text, wifi, active) as? RouteChoice.Selected)?.route?.kind }
+                LanTool.WEB, LanTool.RDAP -> active?.kind
                 LanTool.DNS -> if (wifi != null) NetKind.WIFI else active?.kind
                 else -> if (lanNumericAddress(host) != null) (routeFor(host, wifi, active) as? RouteChoice.Selected)?.route?.kind ?: active?.kind
                     else active?.kind ?: if (wifi != null) NetKind.WIFI else null
@@ -222,6 +233,9 @@ class LanViewModel internal constructor(
         }
         networkSnapshot = wifi
         cancelActive()
+        if (state.value.tool == LanTool.NEIGHBORS) mutable.update {
+            it.copy(neighbors = emptyList(), neighborVendors = emptyMap(), runStatus = LanRunStatus.IDLE, notice = null, error = null)
+        }
         mutable.update { it.copy(wifiAddress=wifi?.address, cidr=wifi?.let { selected -> Ipv4Subnet.parse("${selected.address}/${maxOf(selected.prefix,24)}").toString() }.orEmpty()) }
         predictRoute()
     }
@@ -231,7 +245,36 @@ class LanViewModel internal constructor(
             networkChanged(wifi)
         }
     }
-    fun tool(tool: LanTool) { cancelActive(); mutable.update { it.copy(tool=tool,diagnosticInput="",macRows=emptyList(),macError=null,ouiMissing=false,redirectPrefill=null,diagnosticLines=emptyList(),mtuSweep=false,mtuPayload=null,traceRouteWarning=false,runStatus=LanRunStatus.IDLE,results=emptyList(),samples=emptyList(),error=null,notice=null,confirmation=false,progress=0,total=0,runRoute=null) }; predictRoute() }
+    fun showDirectory() {
+        cancelForNavigation()
+        mutable.update { it.openDirectory() }
+    }
+    /** Reopening the running tile or chip is only navigation. Device actions may supply a new target via tool(). */
+    fun openTool(tool: LanTool) {
+        if (state.value.tool != tool) tool(tool)
+        else {
+            mutable.update { it.openDetail() }
+            rememberTool(tool)
+        }
+    }
+
+    fun tool(tool: LanTool) {
+        cancelActive()
+        mutable.update { it.copy(
+            navigation = it.navigation.open(tool), tool = tool, neighbors = emptyList(), neighborVendors = emptyMap(),
+            switchLocations = emptyMap(), diagnosticInput = "", macRows = emptyList(), macError = null, ouiMissing = false,
+            redirectPrefill = null, diagnosticLines = emptyList(), mtuSweep = false, mtuPayload = null,
+            traceRouteWarning = false, runStatus = LanRunStatus.IDLE, results = emptyList(), samples = emptyList(),
+            error = null, notice = null, confirmation = false, progress = 0, total = 0, runRoute = null,
+        ) }
+        rememberTool(tool)
+        predictRoute()
+    }
+
+    private fun rememberTool(tool: LanTool) = savePreference { saved ->
+        val recent = ToolNavigation().open(tool).withStoredRecent(saved.recentTools).recent
+        saved.copy(recentTools = recent.map { it.name })
+    }
     fun cidr(value: String) { pending.set(null); mutable.update { it.copy(cidr=value,confirmation=false) } }
     fun host(value: String) { pending.set(null); mutable.update { it.copy(host=value,confirmation=false,runRoute=if(it.busy) it.runRoute else null) }; predictRoute() }
     fun pingFields(fields: PingFields) {
@@ -295,7 +338,8 @@ class LanViewModel internal constructor(
                 }
                 val database = withContext(Dispatchers.IO) { OuiAssets.loadedOnIo(getApplication()) }
                 val rows = macVendorRows(extraction.macs, database)
-                publish(id) { it.copy(macRows = rows, results = macExportRows(rows), ouiMissing = database.size == 0,
+                val locations = switchLocations(form.macInput)
+                publish(id) { it.copy(macRows = rows, switchLocations = locations, results = macExportRows(rows), ouiMissing = database.size == 0,
                     notice = if (rows.isEmpty()) R.string.tools48_mac_none else null) }
             } finally { finishRun(id) }
         }
@@ -366,6 +410,40 @@ class LanViewModel internal constructor(
         if (!state.value.busy) mutable.update { it.copy(diagnosticInput = value, redirectPrefill = null, webConfirmation = null, results = emptyList(),
             diagnosticLines = emptyList(), error = null, runStatus = LanRunStatus.IDLE) }
     }
+    fun recordServer(value: String) {
+        if (state.value.busy) return
+        diagnosticInput(state.value.diagnosticInput)
+        mutable.update { it.copy(recordServer = value.take(128), runRoute = null) }
+        predictRoute()
+    }
+
+    private fun runDirectRecords(form: LanUiState, server: String) {
+        val name = recordQueryName(form.diagnosticInput, form.recordType) ?: return fail(R.string.diag_bad_name)
+        val choice = routeFor(server, networkSnapshot, activeSnapshot)
+        val route = when (choice) {
+            is RouteChoice.Selected -> choice.route
+            is RouteChoice.Refused -> return fail(choice.resource)
+        }
+        rememberTarget(form.diagnosticInput.trim())
+        val id = generation.incrementAndGet()
+        mutable.update { it.copy(busy = true, results = emptyList(), error = null, notice = null,
+            runRoute = route.kind, runStatus = LanRunStatus.RUNNING) }
+        active = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                backend.checkRoute(route)
+                val response = directDns(route, server, name, form.recordType)
+                val app = getApplication<Application>()
+                val serverInfo = app.getString(R.string.lan73_dns_result, server, response.transport, response.elapsedMs)
+                val rows = response.reply.rows(name, form.recordType, app.getString(netKindLabel(route.kind)), serverInfo)
+                publish(id) { it.copy(results = rows) }
+            } catch (e: CancellationException) { throw e
+            } catch (e: DiagnosticFailure) { failFor(id, e.label)
+            } catch (_: Ipv6ZoneMismatchException) { failFor(id, R.string.lan39_ipv6_zone_mismatch)
+            } catch (e: Exception) { failFor(id, failure(e))
+            } finally { finishRun(id) }
+        }
+    }
+
     fun recordType(type: RecordType) {
         if (!state.value.busy) {
             diagnosticInput(state.value.diagnosticInput)
@@ -382,6 +460,13 @@ class LanViewModel internal constructor(
     private fun runDiagnostic(compare: Boolean, confirmed: WebLocalTarget?) {
         val form = state.value
         if (!form.tool.diagnostic || form.busy) return
+        if (form.tool == LanTool.RECORDS) {
+            val server = try { selectedRecordServer(form.recordServer) } catch (e: DiagnosticFailure) { return fail(e.label) }
+            if (server != null) {
+                if (compare) return fail(R.string.lan73_split_disabled)
+                return runDirectRecords(form, server)
+            }
+        }
         val network = activeSnapshot ?: return fail(R.string.lan_no_network)
         val field = form.tool.targetField
         if (field != null && targetFits(field, form.diagnosticInput)) rememberTarget(form.diagnosticInput.trim())
@@ -486,18 +571,18 @@ class LanViewModel internal constructor(
         if (snapshot.tool == LanTool.MDNS && !Regex("_[A-Za-z0-9-]{1,62}\\._(?:tcp|udp)\\.?").matches(snapshot.serviceType)) return fail(R.string.lan_invalid_service)
         // Hostnames are resolved before the final address confirmation below; no probe yet.
         val runGeneration = generation.incrementAndGet()
-        mutable.update { it.copy(busy=true,mtuSweep=mtuSweep,mtuPayload=null,runStatus=LanRunStatus.RUNNING,error=null,notice=null,confirmation=false,results=emptyList(),samples=emptyList(),sent=0,received=0,progress=0,total=0,probeCounts=ProbeCounts(),traceRouteWarning=false,runRoute=null) }
+        mutable.update { it.copy(busy=true,neighbors=emptyList(),neighborVendors=emptyMap(),mtuSweep=mtuSweep,mtuPayload=null,runStatus=LanRunStatus.RUNNING,error=null,notice=null,confirmation=false,results=emptyList(),samples=emptyList(),sent=0,received=0,progress=0,total=0,probeCounts=ProbeCounts(),traceRouteWarning=false,runRoute=null) }
         active = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val wifi = backend.wifi()
                 val activeNetwork = backend.activeNetwork()
                 currentCoroutineContext().ensureActive()
                 publish(runGeneration) { it.copy(wifiAddress=wifi?.address) }
-                val wifiOnly = snapshot.tool in listOf(LanTool.DISCOVERY,LanTool.MDNS)
+                val wifiOnly = snapshot.tool in listOf(LanTool.DISCOVERY,LanTool.MDNS,LanTool.NEIGHBORS)
                 if (wifiOnly && wifi == null) { failFor(runGeneration,R.string.lan_no_wifi); return@launch }
                 val target = if (snapshot.tool in listOf(LanTool.PING,LanTool.TCP_PING,LanTool.TRACE,LanTool.PORTS)) {
                     val address = resolveTarget(host,wifi,activeNetwork)
-                    ipv6Refusal(snapshot.tool,address,mtuSweep)?.let { throw ToolRefused(it) }
+                    ipv6Refusal(snapshot.tool,address,mtuSweep,snapshot.pingFields.options(snapshot.dfSupported)?.payload?.takeUnless { mtuSweep })?.let { throw ToolRefused(it) }
                     when (val choice = routeFor(address,wifi,activeNetwork)) {
                         is RouteChoice.Selected -> PinnedLanHost(choice.route,address)
                         is RouteChoice.Refused -> throw ToolRefused(choice.resource)
@@ -605,6 +690,14 @@ class LanViewModel internal constructor(
         request.route?.let(backend::checkRoute)
         if (snapshot.tool == LanTool.TRACE && request.route != null && backend.traceNeedsConfirmation(request.route) && !request.traceRouteWarning) throw java.io.IOException("ROUTE_CHANGED")
         when(snapshot.tool) {
+            LanTool.NEIGHBORS -> {
+                // A quick Stop/Start waits for the cancelled run to release its listening ports.
+                val found = neighborSockets.withLock { discoverNeighbors(getApplication(), requireNotNull(request.wifi)) }
+                val database = OuiAssets.loadedOnIo(getApplication())
+                val vendors = found.devices.associate { it.mac to database.vendorFor(it.mac) }
+                publish(runId) { it.copy(neighbors = found.devices, neighborVendors = vendors,
+                    notice = if (found.mndpBusy) R.string.lan73_mndp_busy else null) }
+            }
             LanTool.DISCOVERY -> discover(request.wifi!!,request.subnet!!,request.timeout,request.parallel,runId)
             LanTool.MDNS -> {
                 val wifi=request.wifi!!

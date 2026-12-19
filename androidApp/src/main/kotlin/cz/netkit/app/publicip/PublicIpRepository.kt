@@ -9,19 +9,13 @@ import androidx.core.content.edit
 import cz.netkit.app.BuildConfig
 import cz.netkit.app.speed.boundTo
 import cz.netkit.app.speed.readBounded
-import cz.netkit.shared.publicip.AsnName
-import cz.netkit.shared.publicip.AsnOrigin
 import cz.netkit.shared.publicip.IpFamily
 import cz.netkit.shared.publicip.PublicAddress
 import cz.netkit.shared.publicip.PublicIpInfo
-import cz.netkit.shared.publicip.cymruAsNameQueryName
-import cz.netkit.shared.publicip.cymruOriginQueryName
 import cz.netkit.shared.publicip.encodeTxtQuery
 import cz.netkit.shared.publicip.isPublicIpCacheFresh
+import cz.netkit.shared.publicip.lookupPublicIp
 import cz.netkit.shared.publicip.parseCloudflareTrace
-import cz.netkit.shared.publicip.parseCymruAsName
-import cz.netkit.shared.publicip.selectCymruOrigin
-import cz.netkit.shared.publicip.shortProviderName
 import cz.netkit.shared.publicip.txtAnswersFor
 import java.io.IOException
 import java.net.Proxy
@@ -29,8 +23,6 @@ import java.security.SecureRandom
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
@@ -47,6 +39,8 @@ private const val TRACE_V6_URL = "https://[2606:4700:4700::1111]/cdn-cgi/trace"
 private const val STEP_TIMEOUT_MS = 5_000L
 /** Trace body limit, as [parseCloudflareTrace] accepts it. */
 private const val TRACE_MAX_BYTES = 4_096
+/** DNS response code "no such name" (RFC 1035 §4.1.1): a final answer, unlike a server failure. */
+private const val DNS_RCODE_NXDOMAIN = 3
 /** Networks remembered in the cache (memory only); the oldest is dropped beyond this. */
 private const val CACHE_NETWORKS = 8
 
@@ -61,7 +55,7 @@ private const val KEY_LOOKUP_ENABLED = "public_ip.enabled"
  *   at most 4 KiB). A failed IPv6 request is not an error; the result needs at least one family.
  * - Provider: Team Cymru DNS TXT through the system resolver of the same network
  *   (`DnsResolver.rawQuery`, `FLAG_NO_CACHE_LOOKUP`): origin of the IPv4 (or IPv6 when there is
- *   no IPv4), then the AS name. A failed lookup keeps the IP without a provider.
+ *   no IPv4), then the AS name. A failed or late lookup keeps the IP without a provider ([lookupPublicIp]).
  * - Cache: memory only, per network key ([cz.netkit.shared.overview.publicIpNetworkKey]), fresh
  *   for 10 min ([isPublicIpCacheFresh]); the clock is `elapsedRealtime`. Nothing is written to disk.
  * - Setting "look up the public IP" (default on) in the app-private SharedPreferences file
@@ -110,26 +104,18 @@ internal class PublicIpRepository(context: Context) {
 
     /**
      * Looks the public IP and provider up on [network] and caches the result under [networkKey].
-     * Returns `null` when neither address family answered. Cancellation stops the HTTP calls and
-     * the DNS queries.
+     * Returns `null` when neither address family answered. The whole lookup takes at most
+     * [cz.netkit.shared.publicip.PUBLIC_IP_LOOKUP_MS]; an IP known by then is returned without the provider
+     * (zadání 74). Cancellation stops the HTTP calls and the DNS queries.
      */
     suspend fun fetch(network: Network, networkKey: String?): PublicIpInfo? {
         val bound = client.boundTo(network)
-        val (v4, v6) = coroutineScope {
-            val v4 = async { trace(bound, TRACE_V4_URL, IpFamily.V4) }
-            val v6 = async { trace(bound, TRACE_V6_URL, IpFamily.V6) }
-            v4.await() to v6.await()
-        }
-        if (v4 == null && v6 == null) return null
-        val origin = (v4 ?: v6)?.let { origin(network, it) }
-        val asn = origin?.asns?.firstOrNull()
-        val name = asn?.let { asName(network, it) }
-        val info = PublicIpInfo(
-            v4 = v4, v6 = v6, asn = asn, prefix = origin?.prefix,
-            provider = name?.name?.let(::shortProviderName)?.takeIf { it.isNotBlank() },
-            providerRaw = name?.name, country = name?.country ?: origin?.country,
-            fetchedAtMs = SystemClock.elapsedRealtime(),
-        )
+        val info = lookupPublicIp(
+            nowMs = SystemClock::elapsedRealtime,
+            trace = { family -> trace(bound, if (family == IpFamily.V4) TRACE_V4_URL else TRACE_V6_URL, family) },
+            txt = { name -> txt(network, name) },
+        ) ?: return null
+        // A result without the provider (no time, no DNS answer) replaces an older one, but is never served as fresh.
         networkKey?.let { key ->
             synchronized(cache) {
                 cache.remove(key)
@@ -163,41 +149,38 @@ internal class PublicIpRepository(context: Context) {
         })
     }
 
-    private suspend fun origin(network: Network, address: PublicAddress): AsnOrigin? {
-        val name = runCatching { cymruOriginQueryName(address) }.getOrNull() ?: return null
-        return selectCymruOrigin(txt(network, name))
-    }
-
-    private suspend fun asName(network: Network, asn: Long): AsnName? {
-        val name = runCatching { cymruAsNameQueryName(asn) }.getOrNull() ?: return null
-        return txt(network, name).firstNotNullOfOrNull(::parseCymruAsName)?.takeIf { it.asn == asn }
-    }
-
-    /** TXT answers of one recursive query on [network]; empty on any failure or after [STEP_TIMEOUT_MS]. */
-    private suspend fun txt(network: Network, name: String): List<String> = withTimeoutOrNull(STEP_TIMEOUT_MS) {
-        suspendCancellableCoroutine { cont ->
+    /**
+     * TXT answers of one recursive query on [network]; empty when the resolver answered that there is no such record,
+     * null without an answer (failure, another response code, [STEP_TIMEOUT_MS]).
+     */
+    private suspend fun txt(network: Network, name: String): List<String>? = withTimeoutOrNull(STEP_TIMEOUT_MS) {
+        suspendCancellableCoroutine<List<String>?> { cont ->
             val signal = CancellationSignal()
             cont.invokeOnCancellation { signal.cancel() }
             val id = random.nextInt(65_536)
             val query = runCatching { encodeTxtQuery(id, name) }.getOrNull()
             if (query == null) {
-                cont.resume(emptyList())
+                cont.resume(null)
                 return@suspendCancellableCoroutine
             }
             try {
                 DnsResolver.getInstance().rawQuery(network, query, DnsResolver.FLAG_NO_CACHE_LOOKUP, direct, signal,
                     object : DnsResolver.Callback<ByteArray> {
                         override fun onAnswer(answer: ByteArray, rcode: Int) {
-                            if (cont.isActive) cont.resume(if (rcode == 0) txtAnswersFor(answer, id, name) else emptyList())
+                            if (cont.isActive) cont.resume(when (rcode) {
+                                0 -> txtAnswersFor(answer, id, name)
+                                DNS_RCODE_NXDOMAIN -> emptyList()
+                                else -> null
+                            })
                         }
 
                         override fun onError(error: DnsResolver.DnsException) {
-                            if (cont.isActive) cont.resume(emptyList())
+                            if (cont.isActive) cont.resume(null)
                         }
                     })
             } catch (_: RuntimeException) {
-                if (cont.isActive) cont.resume(emptyList())
+                if (cont.isActive) cont.resume(null)
             }
         }
-    } ?: emptyList()
+    }
 }

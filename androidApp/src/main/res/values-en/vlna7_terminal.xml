@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zadání 72: multi-line paste -->
+    <plurals name="terminal_paste_lines">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <plurals name="terminal_paste_omitted">
+        <item quantity="one">… %1$d line omitted …</item>
+        <item quantity="other">… %1$d lines omitted …</item>
+    </plurals>
+    <string name="terminal_paste_by_lines">Line by line</string>
+    <string name="terminal_paste_one_line">As one line</string>
+    <string name="terminal_paste_one_line_hint">Line ends become spaces. The text goes into the input field; send it yourself.</string>
+    <string name="terminal_paste_insert_hint">The text goes into the input field; send it yourself.</string>
+    <string name="terminal_paste_replaced">Tabs and other control, directional or invisible formatting characters in the pasted text were replaced with spaces.</string>
+    <string name="terminal_paste_runs_warning">The device runs every line at once.</string>
+    <string name="terminal_paste_last_enter">The last line gets Enter too.</string>
+    <string name="terminal_paste_last_open">The last line is sent without Enter.</string>
+    <string name="terminal_paste_block_hint">The remote side accepts a paste as one block. It gets the text at once without pauses and decides when to run it.</string>
+    <string name="terminal_paste_delay">Pause between lines</string>
+    <string name="terminal_paste_delay_value">%1$d ms</string>
+    <string name="terminal_paste_send">Send lines</string>
+    <string name="terminal_paste_rejected">Text cannot be pasted</string>
+    <string name="terminal_paste_too_large">The text is longer than %1$d KiB. Nothing was pasted. Split it into smaller parts.</string>
+    <string name="terminal_paste_too_many_lines">The line count exceeds the limit of %1$d. Nothing was pasted. Split the text into smaller parts.</string>
+    <string name="terminal_paste_running">Pasting: line %1$d of %2$d</string>
+    <plurals name="terminal_paste_running_block">
+        <item quantity="one">Pasting a block: %1$d line</item>
+        <item quantity="other">Pasting a block: %1$d lines</item>
+    </plurals>
+    <string name="terminal_paste_stop">Stop</string>
+    <string name="terminal_paste_stopped">Pasting ended early. Lines confirmed as sent: %1$d of %2$d.</string>
+    <string name="terminal_paste_stopped_block">Pasting the block ended early. The device may have received only part of the text.</string>
+    <!-- Zadání 72: key bar, TalkBack descriptions -->
+    <string name="terminal_question">\?</string>
+    <string name="terminal_ctrl_c">Ctrl+C</string>
+    <string name="terminal_ctrl_z">Ctrl+Z</string>
+    <string name="terminal_key_ctrl">Control for the next key</string>
+    <string name="terminal_key_alt">Alt for the next key</string>
+    <string name="terminal_key_esc">Escape</string>
+    <string name="terminal_key_tab">Tab, complete the command</string>
+    <string name="terminal_key_question">Question mark, help</string>
+    <string name="terminal_key_pipe">Vertical bar</string>
+    <string name="terminal_key_ctrl_c">Control C, interrupt</string>
+    <string name="terminal_key_ctrl_z">Control Z, suspend or leave configuration</string>
+    <string name="terminal_key_up">Up arrow</string>
+    <string name="terminal_key_down">Down arrow</string>
+    <string name="terminal_key_left">Left arrow</string>
+    <string name="terminal_key_right">Right arrow</string>
+    <string name="terminal_key_enter">Enter, send the line</string>
+    <string name="terminal_key_backspace">Backspace, delete the previous character</string>
+    <string name="terminal_key_home">Home, start of line</string>
+    <string name="terminal_key_end">End, end of line</string>
+    <string name="terminal_key_page_up">Page Up</string>
+    <string name="terminal_key_page_down">Page Down</string>
+    <string name="terminal_key_insert">Insert</string>
+    <string name="terminal_key_delete">Delete, delete the next character</string>
+    <string name="terminal_key_shift_tab">Shift and Tab</string>
+    <string name="terminal_key_tilde">Tilde</string>
+    <string name="terminal_key_slash">Slash</string>
+    <string name="terminal_key_function">Function key F%1$d</string>
+    <!-- Zadání 72: console profiles -->
+    <string name="console_baud_range">Range 1200–921600</string>
+    <string name="console_line_ending">Enter sends</string>
+    <string name="console_ending_cr">CR</string>
+    <string name="console_ending_lf">LF</string>
+    <string name="console_ending_crlf">CR LF</string>
+    <string name="console_local_echo">Local echo</string>
+    <string name="console_local_echo_hint">For devices that do not repeat typed text. Passwords will be visible on the screen too.</string>
+</resources>

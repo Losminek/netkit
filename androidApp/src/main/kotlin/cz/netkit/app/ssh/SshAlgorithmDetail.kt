@@ -64,15 +64,17 @@ internal fun sshAlgorithmMismatchLabels(resources: Resources) = SshAlgorithmMism
  * The policy is not changed and there is no "allow anyway" action.
  */
 @Composable
-internal fun SshAlgorithmMismatchDetail(mismatch: SshAlgorithmMismatch) {
+internal fun SshAlgorithmMismatchDetail(mismatch: SshAlgorithmMismatch, legacyHintProfile: String?) {
     val context = LocalContext.current
-    val labels = sshAlgorithmMismatchLabels(LocalResources.current)
+    val defaults = sshAlgorithmMismatchLabels(LocalResources.current)
+    val labels = if (legacyHintProfile != null) defaults.copy(policyNote = stringResource(R.string.ssh_algo_legacy_hint, legacyHintProfile)) else defaults
     val colors = NetKitTheme.colors
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clip(NetKitShape.nested).background(colors.surface2)
         .padding(horizontal = 14.dp, vertical = Spacing.small).testTag("ssh_algo_detail"),
         verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
         Text(sshAlgorithmMismatchHeading(mismatch, labels), style = NetKitType.panelTitle, color = colors.text)
+        if (!expanded && legacyHintProfile != null) Hint(labels.policyNote)
         if (expanded) SelectionContainer {
             Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.tiny)) {
                 Text(labels.server, style = NetKitType.label, color = colors.muted)

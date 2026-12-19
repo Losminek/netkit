@@ -117,13 +117,15 @@ fun SettingsScreen(
     ) {
         item(key = "header") { SubscreenHeader(stringResource(R.string.settings_title), "settings_back", onBack) }
         if (writeFailed) item(key = "write_failed") { StatusBanner(stringResource(R.string.settings_write_failed), StatusKind.WARNING) }
-        item(key = "backup") {
-            NeutralButton(stringResource(R.string.backup_title), onBackup, Modifier.testTag("settings_backup"))
-            val app = context.applicationContext as cz.netkit.app.wol.NetKitApplication
-            if (app.restoreIoError) StatusBanner(stringResource(R.string.backup_retry_start), StatusKind.ERROR)
-            if (app.restoreMapReset) StatusBanner(stringResource(R.string.backup_map_reset), StatusKind.WARNING)
-            app.restoreApplied?.let {
-                StatusBanner(stringResource(if (it) R.string.backup_applied else R.string.backup_stale))
+        // Result of a restore applied at the start: on top, the backup itself is a row of its section below.
+        val app = context.applicationContext as cz.netkit.app.wol.NetKitApplication
+        if (app.restoreIoError || app.restoreMapReset || app.restoreApplied != null) item(key = "restore_result") {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                if (app.restoreIoError) StatusBanner(stringResource(R.string.backup_retry_start), StatusKind.ERROR)
+                if (app.restoreMapReset) StatusBanner(stringResource(R.string.backup_map_reset), StatusKind.WARNING)
+                app.restoreApplied?.let {
+                    StatusBanner(stringResource(if (it) R.string.backup_applied else R.string.backup_stale))
+                }
             }
         }
         item(key = "appearance") {
@@ -213,6 +215,13 @@ fun SettingsScreen(
                     enabled = targetCount > 0) { confirm = SettingsAction.TOOL_TARGETS }
             }
         }
+        item(key = "inventory") { cz.netkit.app.lan.InventorySettings(devices.inventory) }
+        item(key = "backup") {
+            SectionCard(stringResource(R.string.settings_backup_section)) {
+                ListRow(stringResource(R.string.backup_title), stringResource(R.string.settings_backup_detail), NetKitIcons.Document,
+                    onClick = onBackup, modifier = Modifier.testTag("settings_backup"), subtitleMaxLines = 2)
+            }
+        }
         item(key = "updates") {
             UpdatesCard(updateState, onToggle = update::setEnabled, onCheck = update::checkNow, onOpen = { url -> openLink(context, url) })
         }
@@ -222,7 +231,7 @@ fun SettingsScreen(
     confirm?.let { action ->
         val (title, text) = when (action) {
             SettingsAction.LAN_CONSENT -> stringResource(R.string.settings_confirm_lan_title) to stringResource(R.string.settings_confirm_lan_text)
-            SettingsAction.TOOL_TARGETS -> stringResource(R.string.settings_target_history) to stringResource(R.string.settings_confirm_targets,
+            SettingsAction.TOOL_TARGETS -> stringResource(R.string.settings_confirm_delete_title) to stringResource(R.string.settings_confirm_targets,
                 pluralStringResource(R.plurals.settings_history_count, targetCount, targetCount))
             SettingsAction.SPEED_HISTORY -> stringResource(R.string.settings_confirm_delete_title) to stringResource(R.string.settings_confirm_delete_text,
                 stringResource(R.string.settings_history_speed), pluralStringResource(R.plurals.settings_history_count, speedCount, speedCount))

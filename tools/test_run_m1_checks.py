@@ -1,4 +1,5 @@
 import json
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -146,6 +147,15 @@ class OutputParserTests(unittest.TestCase):
             with patch.object(runner, "_adb", return_value=b""):
                 with self.assertRaisesRegex(ValueError, "Missing PNG"):
                     runner.collect_landscape_screenshots()
+
+    def test_wol_vpn_requires_each_scenario(self) -> None:
+        phase = "wol-vpn"
+        output = passing_output(phase)
+        self.assertTrue(parse_output(output, phase=phase, run_id=RUN_ID, exit_code=0).passed)
+        for scenario in ("TUNNEL", "NO_ROUTE", "LOCAL_WIFI", "OPT_OUT", "NETWORK_LOST", "NO_VPN"):
+            with self.subTest(scenario=scenario):
+                partial = output.replace(f"WOL_VPN:{scenario}:PASS", "")
+                self.assertFalse(parse_output(partial, phase=phase, run_id=RUN_ID, exit_code=0).passed)
 
     def test_lan_tool_phases_require_instrumentation_evidence(self) -> None:
         evidence = f"SCREENSHOT:files/m1-data/{RUN_ID}/m1-evidence/"
@@ -308,6 +318,27 @@ class RunnerTests(unittest.TestCase):
         patcher = patch.object(Runner, "collect_build_identity", return_value=identity)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def test_wol_vpn_requires_three_real_host_datagrams(self) -> None:
+        magic = bytes.fromhex("ff" * 6 + "020000123456" * 16)
+        for payloads, passes in (([magic] * 3, True), ([magic] * 2, False),
+                                 ([magic] * 4, False), ([magic, magic, b"wrong"], False)):
+            with self.subTest(passes=passes, payloads=len(payloads)), tempfile.TemporaryDirectory() as root:
+                runner = Runner(adb=ADB, serial="emulator-5556", phase="wol-vpn", run_id=RUN_ID,
+                                output_dir=str(Path(root) / "run"))
+
+                def simulate(command: list[str], **kwargs: object) -> Mock:
+                    port = int(command[command.index("wifiPort") + 1])
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+                        for payload in payloads:
+                            sender.sendto(payload, ("127.0.0.1", port))
+                    client = Mock(returncode=0)
+                    client.communicate.return_value = (passing_output("wol-vpn"), "")
+                    return client
+
+                with patch("run_m1_checks.subprocess.Popen", side_effect=simulate):
+                    self.assertEqual(runner.run().passed, passes)
+                self.assertEqual("HOST_WOL_VPN:LOCAL_WIFI:3_PACKETS:PASS" in runner.instrumentation_log.read_text(), passes)
 
     def test_lan_tools_forwards_language_and_requires_matching_evidence(self) -> None:
         for language in ("cs", "en"):

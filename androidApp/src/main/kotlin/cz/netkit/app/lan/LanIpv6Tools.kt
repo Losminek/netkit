@@ -112,10 +112,17 @@ internal fun onWifiLink(address: String, wifiSubnet: Ipv4Subnet?, wifiPrefixes: 
         null -> false
     }
 
-/** Tools that stay IPv4-only; null when [tool] works with [address]. */
-internal fun ipv6Refusal(tool: LanTool, address: String, mtuSweep: Boolean): Int? = when {
+/** Largest ICMPv6 echo payload of the ping tool: 1500 B MTU − 40 B IPv6 header − 8 B ICMPv6 header. */
+internal const val IPV6_PING_PAYLOAD_MAX = 1452
+
+/**
+ * Tools that stay IPv4-only, and an IPv6 ping payload above [IPV6_PING_PAYLOAD_MAX] (revize 69 V6: the backend
+ * used to shrink it silently, so a 1472 B "success" was a 1452 B packet); null when [tool] works with [address].
+ */
+internal fun ipv6Refusal(tool: LanTool, address: String, mtuSweep: Boolean, pingPayload: Int? = null): Int? = when {
     !isIpv6Target(address) || ipv4Number(address) != null -> null
     tool == LanTool.TRACE -> R.string.lan39_ipv6_trace_unsupported
     tool == LanTool.PING && mtuSweep -> R.string.lan39_ipv6_mtu_unsupported
+    tool == LanTool.PING && pingPayload != null && pingPayload > IPV6_PING_PAYLOAD_MAX -> R.string.lan69_ipv6_payload_too_large
     else -> null
 }

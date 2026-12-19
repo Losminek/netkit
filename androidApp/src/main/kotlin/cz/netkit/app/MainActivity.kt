@@ -41,6 +41,11 @@ import cz.netkit.shared.nav.AppTarget
 import cz.netkit.app.speed.widget.SpeedAutostart
 import cz.netkit.shared.nav.parseAppTarget
 import cz.netkit.shared.nav.resolveAppTarget
+import cz.netkit.shared.nav.TabPlace
+import cz.netkit.shared.nav.settingsBackPlace
+import cz.netkit.shared.nav.settingsOrigin
+import cz.netkit.app.ui.LocalOpenSettings
+import androidx.compose.runtime.CompositionLocalProvider
 import cz.netkit.shared.wol.wolDeviceByKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -68,6 +73,8 @@ import cz.netkit.app.ui.NetKitIcons
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.ViewModelProvider
 import cz.netkit.app.wol.WolViewModel
+import cz.netkit.app.diagnose.DiagnosisScreen
+import cz.netkit.app.diagnose.DiagnosisViewModel
 import cz.netkit.app.ui.about.AboutScreen
 import cz.netkit.app.ui.about.OssLicensesScreen
 import cz.netkit.app.update.UpdateDialog
@@ -80,6 +87,8 @@ import cz.netkit.app.wifi.WifiViewModel
 import cz.netkit.app.wifi.WifiScreen
 import cz.netkit.app.ssh.SshViewModel
 import cz.netkit.app.ssh.SshScreen
+import cz.netkit.app.speed.SIGNAL_SEGMENT_LIVE
+import cz.netkit.app.speed.SIGNAL_SEGMENT_SPEED
 import cz.netkit.app.speed.SignalHost
 import cz.netkit.app.speed.SpeedTestViewModel
 import cz.netkit.app.wifi.live.WifiLiveViewModel
@@ -123,6 +132,7 @@ class MainActivity : FragmentActivity() {
     private val live by lazy { ViewModelProvider(this)[WifiLiveViewModel::class.java] }
     private val devices by lazy { ViewModelProvider(this)[LanDevicesViewModel::class.java] }
     private val speed by lazy { ViewModelProvider(this)[SpeedTestViewModel::class.java] }
+    private val diagnosis by lazy { ViewModelProvider(this)[DiagnosisViewModel::class.java] }
     private val cellDetail by lazy { ViewModelProvider(this)[CellDetailViewModel::class.java] }
 
     private val ssh by lazy { ViewModelProvider(this)[SshViewModel::class.java] }
@@ -131,14 +141,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         wifi.setScreenActive(false)
+        if (!isChangingConfigurations || lan.state.value.tool == LanTool.NEIGHBORS) lan.cancelActive()
         if (!isChangingConfigurations) {
             wol.controller.cancelWake()
-            lan.cancelActive()
             wifi.cancelActive()
             // Both screens also stop themselves on pause; this covers a stop without composition.
             live.setActive(false)
             devices.setActive(false)
             speed.setActive(false)
+            diagnosis.pause()
             ssh.onBackground()
             update.onBackground()
         }
@@ -168,7 +179,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) handleNavigation(intent)
         setContent { SettingsHost(settings, this) { NetKitApp(wol, lan, wifi, live, devices, ssh, speed, update,
             navRequest = navRequest.value, onNavigationConsumed = { navRequest.value = null }, settings = settings,
-            cellDetail = cellDetail) } }
+            cellDetail = cellDetail, diagnosis = diagnosis) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -251,7 +262,7 @@ private fun SideNavigation(destination: Destination, onOpen: (Destination) -> Un
                     label = { NavLabel(stringResource(item.label)) },
                     colors = NavigationRailItemDefaults.colors(selectedIconColor = colors.accent,
                         selectedTextColor = colors.text, indicatorColor = colors.accentSoft,
-                        unselectedIconColor = colors.dim, unselectedTextColor = colors.dim))
+                        unselectedIconColor = colors.dim, unselectedTextColor = colors.muted))
             }
         }
     }
@@ -262,7 +273,7 @@ private fun SideNavigation(destination: Destination, onOpen: (Destination) -> Un
 fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: WifiLiveViewModel,
     devices: LanDevicesViewModel, ssh: SshViewModel, speed: SpeedTestViewModel, update: UpdateViewModel,
     navRequest: NavRequest? = null, onNavigationConsumed: () -> Unit = {}, settings: SettingsViewModel? = null,
-    cellDetail: CellDetailViewModel? = null) {
+    cellDetail: CellDetailViewModel? = null, diagnosis: DiagnosisViewModel? = null) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var lanSegment by rememberSaveable { mutableIntStateOf(0) }
     var sshPrefillHost by rememberSaveable { mutableStateOf<String?>(null) }
@@ -273,15 +284,25 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
     var sshConnectId by rememberSaveable { mutableStateOf<String?>(null) }
     // From a pinned shortcut or the widget: the WoL device to highlight with its "Wake" button.
     var wolHighlightId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Zadání 55 S4: a request to show the Rychlost segment of Přehled (Speed widget).
-    var speedSegmentRequest by remember { mutableStateOf<Long?>(null) }
-    // About is a subscreen of Přehled (zadání 21): any tab tap, Přehled included, closes it.
+    // Zadání 55 S4: a request to show a segment of Přehled (sequence to segment): Rychlost from the Speed widget,
+    // Živě from the "Signál Wi-Fi" tile and shortcut (revize 69 V3), whatever segment the user left open.
+    var signalSegmentRequest by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    var diagnosisOpen by rememberSaveable { mutableStateOf(false) }
+    fun startDiagnosis() {
+        val current = live.state.value
+        diagnosis?.start(current.internetLatency.target ?: cz.netkit.shared.wifi.LIVE_DEFAULT_INTERNET_TARGET, current.dns.name)
+        diagnosisOpen = true
+    }
+    // Any tab tap, Přehled included, closes its subscreens.
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     // Open-source licences, a subscreen of About; closed together with About.
     var licensesOpen by rememberSaveable { mutableStateOf(false) }
     // Settings (zadání 46), a subscreen of Přehled like About; back returns to where it was opened from.
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    // Zadání 74: the tab (and Zařízení segment) Settings was opened from; null tab = Přehled or About.
+    var settingsFromTab by rememberSaveable { mutableStateOf<Int?>(null) }
+    var settingsFromSegment by rememberSaveable { mutableIntStateOf(0) }
     val updateState by update.state.collectAsStateWithLifecycle()
     updateState.dialog?.let { info ->
         UpdateDialog(info, onClose = update::closeDialog, onDismissVersion = { update.dismiss(info) })
@@ -302,28 +323,51 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
         // Vlna 6 F4: a running ping/TCP ping survives the switch (chip in the top bar); onStop still stops it.
         if (selectedTab != target.ordinal) { lan.cancelForNavigation(); wifi.cancelActive() }
         selectedTab = target.ordinal
+        if (diagnosisOpen) diagnosis?.close()
+        diagnosisOpen = false
         aboutOpen = false
         licensesOpen = false
         backupOpen = false
         settingsOpen = false
+        settingsFromTab = null
         if (target != Destination.WOL) wolHighlightId = null
+    }
+    /** Within Přehled keep the underlying screen. From another tab use the ordinary switch and remember its origin. */
+    fun openSettings() {
+        val origin = settingsOrigin(TabPlace(selectedTab, lanSegment))
+        if (origin != null) open(Destination.SIGNAL)
+        settingsOpen = true
+        settingsFromTab = origin?.tab
+        settingsFromSegment = origin?.lanSegment ?: 0
+    }
+    fun closeSettings() {
+        val back = settingsBackPlace(settingsFromTab?.let { TabPlace(it, settingsFromSegment) }, Destination.entries.size)
+        if (back == null) settingsOpen = false
+        else { open(Destination.entries[back.tab]); lanSegment = back.lanSegment }
     }
     LaunchedEffect(navRequest) {
         val request = navRequest ?: return@LaunchedEffect
         when (val target = request.target) {
-            null, AppTarget.Signal -> open(Destination.SIGNAL)
-            AppTarget.Spectrum -> open(Destination.SPECTRUM)
+            null -> open(Destination.SIGNAL)
+            AppTarget.Signal -> {
+                open(Destination.SIGNAL)
+                signalSegmentRequest = request.sequence to SIGNAL_SEGMENT_LIVE
+            }
+            AppTarget.Spectrum -> {
+                wifi.onExternalSpectrumOpen()
+                open(Destination.SPECTRUM)
+            }
             // Speed widget (zadání 55 S4): the Rychlost segment; the test starts only with the verified token.
             AppTarget.Speed -> {
                 open(Destination.SIGNAL)
-                speedSegmentRequest = request.sequence
+                signalSegmentRequest = request.sequence to SIGNAL_SEGMENT_SPEED
                 if (request.startSpeed) speed.startFromWidget()
             }
             // SSH session notification (zadání 42): the tab only, never a session action.
             AppTarget.Ssh -> open(Destination.SSH)
             is AppTarget.LanTools -> {
                 open(Destination.DEVICES)
-                lan.tool(LanTool.valueOf(target.tool.name))
+                lan.openTool(LanTool.valueOf(target.tool.name))
                 lanSegment = 1
             }
             is AppTarget.SshProfile -> { ssh.access.leave(); open(Destination.SSH); sshConnectId = target.id }
@@ -356,7 +400,7 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
                         }
                     }
                     runChip?.let { chip ->
-                        LanRunChip(chip, onOpen = { open(Destination.DEVICES); lanSegment = 1 }, onStop = lan::cancelActive)
+                        LanRunChip(chip, onOpen = { open(Destination.DEVICES); lan.openTool(lanState.tool); lanSegment = 1 }, onStop = lan::cancelActive)
                     }
                 }
             }
@@ -388,6 +432,12 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
             if (placement == NavigationPlacement.RAIL) SideNavigation(destination, ::open)
             val screen = Modifier.fillMaxSize()
             val enter = rememberNetKitEnter(); val exit = rememberNetKitExit()
+            // Zadání 74: while Přehled fades out, its content keeps Settings. Otherwise a return straight to another tab
+            // would compose SignalHost for the fade and start the live sampling.
+            val settingsShown = remember { booleanArrayOf(settingsOpen) }
+            if (destination == Destination.SIGNAL) settingsShown[0] = settingsOpen
+            val settingsEntry = remember<() -> Unit> { { openSettings() } } // one instance: the local is static
+            CompositionLocalProvider(LocalOpenSettings provides settingsEntry.takeIf { settings != null }) {
             AnimatedContent(destination, transitionSpec = { enter togetherWith exit }, label = "tab") { shown ->
                 savedTabs.SaveableStateProvider(shown.name) {
                     when (shown) {
@@ -397,16 +447,18 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
                                     !lan.state.value.busy && live.state.value.walk.status != cz.netkit.shared.wifi.WalkStatus.RECORDING &&
                                     with(wol.controller.state.value) { !saving && sendingDeviceId == null && draft == null }
                             }, onBack = { backupOpen = false }, screen)
-                            else if (settingsOpen && settings != null)
-                                SettingsScreen(settings, update, live, speed, devices, lan, onBack = { settingsOpen = false }, screen, onBackup = { backupOpen = true })
+                            else if (settingsShown[0] && settings != null)
+                                SettingsScreen(settings, update, live, speed, devices, lan, onBack = ::closeSettings, screen, onBackup = { backupOpen = true })
                             else if (aboutOpen && licensesOpen) OssLicensesScreen(onBack = { licensesOpen = false }, screen)
                             else if (aboutOpen) AboutScreen(update, onBack = { aboutOpen = false }, onOpenLicenses = { licensesOpen = true },
                                 onOpenSettings = { settingsOpen = true }, screen)
-                            else SignalHost(live, speed, screen, speedSegmentRequest = speedSegmentRequest,
-                                onSpeedSegmentShown = { speedSegmentRequest = null },
+                            else if (diagnosisOpen && diagnosis != null) DiagnosisScreen(diagnosis, ::startDiagnosis,
+                                onBack = { diagnosis.close(); diagnosisOpen = false }, screen)
+                            else SignalHost(live, speed, screen, segmentRequest = signalSegmentRequest,
+                                onSegmentShown = { signalSegmentRequest = null },
                                 updateCard = updateState.card?.let { info -> { UpdateCard(info, onDismiss = { update.dismiss(info) }) } },
                                 onOpenAbout = { aboutOpen = true }, onOpenSettings = { settingsOpen = true }.takeIf { settings != null },
-                                cellDetail = cellDetail, onRdap = { target ->
+                                onDiagnose = if (diagnosis != null) ::startDiagnosis else null, cellDetail = cellDetail, onRdap = { target ->
                                     if (lan.state.value.busy) {
                                         Toast.makeText(context, R.string.diag_rdap_busy, Toast.LENGTH_SHORT).show()
                                     } else {
@@ -420,12 +472,20 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
                         Destination.DEVICES -> Column(screen) {
                             SegmentedTabs(listOf(stringResource(R.string.lan_segment_devices), stringResource(R.string.lan_segment_tools)),
                                 // Leaving Tools stops its run, as leaving the tab does, so the two scanners never overlap.
-                                lanSegment, { if (it != lanSegment && lanSegment == 1) lan.cancelForNavigation(); lanSegment = it },
+                                lanSegment, { segment ->
+                                    if (segment != lanSegment) {
+                                        if (segment == 1) lan.showDirectory() else lan.cancelForNavigation()
+                                        lanSegment = segment
+                                    }
+                                },
                                 Modifier.padding(horizontal = Spacing.normal, vertical = Spacing.small),
                                 testTags = listOf("lan_segment_devices", "lan_segment_tools"))
+                            val prefillSsh: (String) -> Unit = { address ->
+                                sshPrefillHost = address; sshPrefillPort = null; sshPrefillTelnet = false; open(Destination.SSH)
+                            }
                             if (lanSegment == 0) DevicesScreen(devices,
                                 onTrace = { address -> lan.host(address); lan.tool(LanTool.TRACE); lanSegment = 1 },
-                                onSsh = { address -> sshPrefillHost = address; sshPrefillPort = null; sshPrefillTelnet = false; open(Destination.SSH) },
+                                onSsh = prefillSsh,
                                 modifier = Modifier.weight(1f),
                                 // WoL from the device detail (zadání 36 §2.7): wake a saved device or open a prefilled form.
                                 wol = LanWolBridge(wolState, onWake = wol.controller::wake,
@@ -444,7 +504,7 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
                                         PortAction.OPEN_HTTP, PortAction.OPEN_HTTPS -> Unit
                                     }
                                 })
-                            else LanScreen(lan, Modifier.weight(1f))
+                            else LanScreen(lan, Modifier.weight(1f), onSsh = prefillSsh)
                         }
                         Destination.SSH -> SshScreen(ssh, screen, prefillHost = sshPrefillHost, prefillPort = sshPrefillPort, prefillTelnet = sshPrefillTelnet,
                             onPrefillConsumed = { sshPrefillHost = null; sshPrefillPort = null; sshPrefillTelnet = false },
@@ -453,6 +513,7 @@ fun NetKitApp(wol: WolViewModel, lan: LanViewModel, wifi: WifiViewModel, live: W
                         Destination.WOL -> WolScreen(wol, screen, highlightId = wolHighlightId)
                     }
                 }
+            }
             }
         }
     }

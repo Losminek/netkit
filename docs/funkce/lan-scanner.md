@@ -185,8 +185,10 @@ architektonického návrhu, nikoli dokončená iOS implementace.
 
 LAN používá společné `ScreenHeader`, `SectionCard`, `InfoNote`, `StatusBanner`,
 `EmptyState` a `LabeledValue`. Zákonný rozsah skenování zůstává viditelný; technická
-omezení jsou sbalitelná. Nástroje jsou v jednom posuvném řádku, zobrazená pole odpovídají
-nástroji. Jediné tlačítko Start/Stop leží pod posuvným obsahem a nad IME. Ping má osy
+omezení jsou sbalitelná. Segment Nástroje otevírá mřížku v pěti skupinách. Sousedé jsou ve skupině Síť,
+dotaz na vlastní resolver v DNS a jména pod Záznamy DNS. Návrat přes šipku nebo systémové Zpět
+otevře rozcestník. Historie tří názvů nástrojů se uchová lokálně i po restartu aplikace a do exportu konfigurace se nepřenáší. Běžící ping si na dlaždici ponechá stav a otevře se i přes čip. Zkratka,
+widget nebo akce z detailu zařízení přeskočí rozcestník. Návrat z Nastavení obnoví otevřený nástroj. Jediné tlačítko Start/Stop leží pod posuvným obsahem a nad IME. Ping má osy
 RTT/čas a legendu timeoutů, traceroute tabulku hop/adresa/odezva. Adresy jsou monospace;
 řádky exportních akcí se zalamují. Formuláře a výběr nástroje žijí ve ViewModelu,
 odběr UI respektuje lifecycle. Screenshot ani 200% font zatím nepředstavuje tato dokumentace.
@@ -313,7 +315,7 @@ zařízení ukáže IP, jména, živý ping se ztrátou a jedním klepnutím ryc
   Ruční tlačítko (`refresh()`) funguje v každém stavu a limit 5 minut nezohledňuje.
 - Klíč sítě je HMAC-SHA256 s náhodným klíčem instalace nad kanonickým zápisem
   (SSID, IPv4 brána, podsíť) s délkovými prefixy (`lanNetworkIdentityBytes`). Ukládá se
-  jen hex klíč a stav v soukromém `SharedPreferences` souboru `lan-devices`; SSID ani brána
+  jen hex klíč a stav v soukromém `SharedPreferences` souboru `lan-devices`; v této evidenci SSID ani brána
   v čitelné podobě uložené ani logované nejsou.
 - SSID Android bez oprávnění k poloze nevydá. Brána + podsíť (např. `192.168.1.1/24`)
   jsou společné mnoha cizím sítím, proto se `ALLOWED` bez známého SSID **neukládá** a platí
@@ -540,12 +542,17 @@ Kód: `shared/.../lan/LanDeviceExport.kt`, `androidApp/.../lan/DevicesExport.kt`
 
 ## Diagnostika v Nástrojích (Android)
 
-- **DNS záznamy** pošlou jeden IN dotaz systémovému resolveru aktivní sítě. Lze zvolit
+- **DNS záznamy** s prázdným polem Server pošlou jeden IN dotaz systémovému resolveru aktivní sítě. Lze zvolit
   A, AAAA, CNAME, MX, NS, TXT, SOA, PTR, SRV a CAA. PTR přijímá i číselnou IPv4/IPv6.
   Výstup obsahuje RCODE, AA/TC/RD/RA, jména, typy, TTL v sekundách a hodnoty ze všech sekcí.
   Neznámé RDATA se zobrazí hexadecimálně. Výsledek lze uložit stávajícím LAN exportem.
   Tlačítko porovnání se nabídne při aktivní VPN a dostupné samostatné Wi-Fi síti. Každé
   porovnání vyžaduje nové klepnutí, které povolí odeslat tentýž dotaz také mimo VPN.
+  Při zadání IPv4 nebo IPv6 literálu jde nešifrovaný dotaz na pevný port 53 po trase
+  zvolené pro adresu serveru. Po UDP odpovědi s TC následuje jediný TCP dotaz na téže
+  síti se společným limitem 5 s. Výsledek uvádí server, transport i dobu dotazu.
+  Porovnání VPN a Wi-Fi vyžaduje prázdné pole Server. Adresa serveru se neukládá
+  do předvoleb, historie ani konfigurační zálohy.
 - **Web/TLS** změří zadanou HTTP(S) URL. Zachová každý status a Location, včetně pokusu HEAD,
   na nějž server vrátí 405/501. GET zkusí jen do první změny schématu, hostu nebo portu.
   Sleduje nejvýše pět přesměrování na stejný port nebo na 80/443. Trasu přes fake-IP proxy
@@ -611,6 +618,11 @@ Kód: `shared/.../lan/LanDeviceExport.kt`, `androidApp/.../lan/DevicesExport.kt`
   spravovaná a skupinová adresa výrobce nemá. Vše offline; tabulku lze exportovat stávajícím
   LAN exportem (sloupec detail: `locally-administered`, `multicast`, `count=N`).
 
+- U rozpoznaného řádku tabulky se ukáže také VLAN a port. Pokud se u téže MAC
+  údaje liší, vynechá se sporné pole. Nabídka u MAC v tomto nástroji, detailu zařízení
+  a v Sousedích kopíruje kanonický zápis, Cisco (tři skupiny s tečkou) nebo Huawei
+  (tři skupiny s pomlčkou).
+
 ## 10. Vlna 6: akce portů, ping na pozadí záložek, PTR hopů (2026-12-02)
 
 ### Akce u otevřených portů (F1)
@@ -657,3 +669,46 @@ Kód: `shared/.../lan/LanDeviceExport.kt`, `androidApp/.../lan/DevicesExport.kt`
 | `lanRunSurvivesNavigation`, čip (cíl, port, RTT, ztráta) | `LanRunPolicyTest` (commonTest) |
 | PTR hopů, nabídka portů, čip v liště, předvyplnění SSH/Telnet/Nástrojů | NOT RUN v emulátoru (řez emulátor nevlastnil); fyzický checklist `docs/testovani.md` |
 
+
+## 11. Sousedé a administrace brány (zadání 73)
+
+Sousedé hledají po ručním spuštění na Wi-Fi s IPv4. Odešlou místní broadcast
+pro MNDP a Ubiquiti discovery v1 (UDP 5678 a 10001, TTL 1). Pokud hledání ještě běží,
+po 3 s dotaz na každém otevřeném protokolu jednou zopakují. Při obsazeném
+portu MNDP se zobrazí upozornění a zpracují se odpovědi Ubiquiti. Parser přijme
+také doložené typy oznámení Ubiquiti v2 doručené během hledání. Výsledky se sloučí
+podle MAC a zůstanou v paměti nástroje. Řádek může mít jen MAC. Pokud zařízení oznámí IP,
+klepnutím na adresu ji lze zkopírovat nebo předvyplnit ping či SSH. Výrobce vychází
+z místního OUI seznamu. Stop, opuštění nástroje či ztráta Wi-Fi hledání zruší.
+
+V rozbaleném Info o síti a v detailu brány otevře akce u číselné adresy nabídku HTTPS
+a HTTP. IPv6 se předává v hranatých závorkách. Po výběru schématu adresu otevře
+externí prohlížeč. U link-local adres se akce nenabízí.
+
+## 12. Trvalý soupis zařízení (D39)
+
+Na obrazovce **Zařízení** otevřete **Pamatovat zařízení v této síti**, přečtěte rozsah ukládání a potvrďte **Zapnout ukládání**. Předvolba je pro každou síť vypnutá.
+Ruční sken funguje samostatně. Souhlas s automatickým hledáním také zůstává samostatný.
+Soupis lze přiřadit pouze při známém SSID i IPv4 bráně. Lokální vazba používá stejný instalační
+otisk SSID, brány a podsítě jako souhlas s hledáním. Popisek soupisu začíná jako SSID. Pokud SSID připomíná přihlašovací údaj, použije se „Wi-Fi“.
+Odmítnutí automatického hledání i zapomenutí souhlasů platí na stejném spojení také při výpadku a návratu SSID či brány.
+Na stejném Wi-Fi připojení zůstane při nedostupném SSID nebo bráně živý seznam, detail i probíhající
+sken zachovaný. Platí to i při skrytém SSID po odebrání polohy. Soupis je do opětovného zjištění obou
+hodnot nedostupný. Pokud některá chybí při dokončení skenu, tento sken se do soupisu nezapíše ani
+dodatečně. Změna známé brány nebo známého SSID přepne obrazovku na novou síť.
+
+Aplikace vezme odpovědi z celého dokončeného skenu, vynechá telefon a připojí zjištěná jména
+z navazující identifikace. Když identifikace skončí předčasně, použije už dokončený sken.
+Přerušené hledání stav výskytu nemění. První dokončený sken po zapnutí vytvoří základ.
+V dalších skenech se nové záznamy označí **Nové**. Štítek odstraní otevření detailu nebo
+**Označit vše jako známé**. Sekce **Chybějící** je sbalená a zobrazuje čas posledního výskytu.
+
+Při výměně IP má přednost jednoznačná MAC z NetBIOS. Na stejné IPv4 musí souhlasit dostupné
+MAC a jména stejného zdroje. Přesun podle samotného jména vyžaduje jednoznačné NetBIOS nebo
+mDNS jméno na obou stranách a nepřítomnost původní adresy. Nejednoznačné pozorování založí
+nový záznam. V detailu lze nastavit vlastní název (64 znaků) a poznámku (500), zobrazit první
+a poslední výskyt nebo zařízení zapomenout. Nový formulář WoL převezme vlastní název.
+U uloženého zařízení bez živého výsledku se nabízejí údaje soupisu a akce WoL.
+
+Vypnutí nabídne ponechat dosavadní záznamy bez dalších aktualizací nebo soupis smazat.
+Správu sítí, zálohu a přiřazení obnovených dat popisuje [Nastavení](nastaveni.md#soupisy-zařízení).

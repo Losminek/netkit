@@ -33,12 +33,12 @@ class SpectrumAxisLabelsTest {
         val module = File(".").canonicalFile
         val expected = mapOf(
             "values" to mapOf(
-                "wifi_width_center_unknown" to "šířka %1\$d MHz, střed neznámý",
-                "wifi_spectrum_channel14_out_of_band" to "Kanál 14 je mimo pásmo povolené v EU.",
+                "wifi_width_center_unknown" to "šířka %1\$d MHz, střed neznámý",
+                "wifi_spectrum_channel14_out_of_band" to "Kanál 14 je mimo pásmo povolené v EU.",
             ),
             "values-en" to mapOf(
-                "wifi_width_center_unknown" to "width %1\$d MHz, centre unknown",
-                "wifi_spectrum_channel14_out_of_band" to "Channel 14 is outside the band permitted in the EU.",
+                "wifi_width_center_unknown" to "width %1\$d MHz, centre unknown",
+                "wifi_spectrum_channel14_out_of_band" to "Channel 14 is outside the band permitted in the EU.",
             ),
         )
         for ((folder, strings) in expected) {

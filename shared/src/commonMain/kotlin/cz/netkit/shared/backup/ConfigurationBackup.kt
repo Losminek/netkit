@@ -10,6 +10,8 @@ import cz.netkit.shared.settings.ThemeMode
 import cz.netkit.shared.speed.*
 import cz.netkit.shared.ssh.*
 import cz.netkit.shared.wol.*
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -44,10 +46,12 @@ fun decodeEnvelope(bytes: ByteArray): BackupEnvelope {
     return envelope
 }
 
-enum class BackupSection { SSH, TELNET, SERIAL, SNIPPETS, FORWARDS, KNOWN_HOSTS, WOL, TOOLS, FAVORITES, SERVERS, SETTINGS }
+enum class BackupSection { SSH, TELNET, SERIAL, SNIPPETS, FORWARDS, KNOWN_HOSTS, WOL, TOOLS, FAVORITES, SERVERS, SETTINGS, INVENTORY }
 
 @Serializable
-data class ForwardSettings(val profile: String, val local: List<SshLocalForward>, val dynamicPort: Int?)
+data class ForwardSettings(val profile: String, val local: List<SshLocalForward>, val dynamicPort: Int?,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val tunnelOnly: Boolean = false)
 
 // Only these fields cross the backup boundary. Never serialize a whole application store.
 @Serializable
@@ -87,6 +91,8 @@ data class ConfigurationBackup(
     val favorites: List<FavoriteTarget>,
     val servers: BackupServers,
     val settings: BackupSettings,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val inventory: List<InventoryNetwork>? = null,
 )
 
 private val wire = Json { encodeDefaults = true }
@@ -107,20 +113,34 @@ private val credentialText = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+private fun containsCredential(text: String): Boolean {
+    val authority = text.substringAfter("://", "").takeWhile { it != '/' && !it.isWhitespace() }
+    return credentialText.containsMatchIn(text) || '@' in authority && ':' in authority.substringBefore('@')
+}
+
+/** A broadcast SSID is outside the user's control. Start with a neutral label if it resembles a credential. */
+fun initialInventoryLabel(ssid: String): String =
+    inventoryText(ssid, 64).takeUnless { it.isBlank() || containsCredential(it) } ?: "Wi-Fi"
+
 private fun checkPortableText(backup: ConfigurationBackup) {
+    fun checkText(text: String) {
+        if (containsCredential(text)) throw BackupContainsCredential()
+    }
     fun check(value: JsonElement) {
         when (value) {
             is JsonObject -> value.values.forEach(::check)
             is JsonArray -> value.forEach(::check)
-            is JsonPrimitive -> if (value.isString) {
-                val text = value.content
-                val authority = text.substringAfter("://", "").takeWhile { it != '/' && !it.isWhitespace() }
-                if (credentialText.containsMatchIn(text) || '@' in authority && ':' in authority.substringBefore('@'))
-                    throw BackupContainsCredential()
-            }
+            is JsonPrimitive -> if (value.isString) checkText(value.content)
         }
     }
-    check(wire.encodeToJsonElement(backup))
+    check(wire.encodeToJsonElement(backup.copy(inventory = null)))
+    for (network in backup.inventory.orEmpty()) {
+        checkText(network.label)
+        for (device in network.devices) {
+            checkText(device.alias)
+            checkText(device.note)
+        }
+    }
 }
 
 fun configurationBackup(ssh: SshData, devices: List<WolDevice>, tools: BackupTools, favorites: List<FavoriteTarget>,
@@ -133,13 +153,43 @@ fun configurationBackup(ssh: SshData, devices: List<WolDevice>, tools: BackupToo
     return ConfigurationBackup(BACKUP_FORMAT,
         backupDocument(encodeSshProfileExport(ssh, "netkit-backup"), SSH_PROFILE_IMPORT_LIMIT),
         ssh.consoles.map { it.copy(skipTelnetWarning = false) },
-        ssh.profiles.map { ForwardSettings(it.name, it.localForwards, it.dynamicForwardPort) },
-        ssh.hostKeys, backupDocument(encodeWolExport(devices), WOL_TRANSFER_LIMIT), tools,
+        ssh.profiles.map { ForwardSettings(it.name, it.localForwards, it.dynamicForwardPort, it.tunnelOnly) },
+        ssh.hostKeys, backupDocument(encodeWolExport(devices), WOL_TRANSFER_LIMIT), tools.portable(),
         ToolTargets(favorites = portable).normalized().favorites, servers, settings)
 }
 
+/** Defaults of the LAN tool forms (`PingFields`, `LanToolPreferences`); one source for the app and the backup. */
+const val TOOL_DEFAULT_PING_COUNT = ""
+const val TOOL_DEFAULT_PING_SECONDS = "1"
+const val TOOL_DEFAULT_PING_PAYLOAD = "16"
+const val TOOL_DEFAULT_PORTS = "22,80,443,445,3389,8080"
+
+/**
+ * Tool preferences keep half-edited forms (`1e0` as an interval, a port list with a letter). [decodeBackup] accepts
+ * only the characters a form can hold, so such a draft used to fail the export of every section (revize 69 V5).
+ * A number the form understands in another notation (`1e0`) is written out plainly; any other field outside that
+ * set falls back to the form's default, which a restore can use as is. Valid drafts stay as typed.
+ */
+fun BackupTools.portable(): BackupTools {
+    fun digits(value: String, default: String) = value.takeIf { it.length <= 8 && it.all { c -> c in '0'..'9' } } ?: default
+    val plainSeconds = seconds.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toString()
+    return copy(
+        count = digits(count, TOOL_DEFAULT_PING_COUNT),
+        payload = digits(payload, TOOL_DEFAULT_PING_PAYLOAD),
+        seconds = listOf(seconds, plainSeconds).firstOrNull { it != null && it.length <= 16 && it.all { c -> c in "0123456789.," } }
+            ?: TOOL_DEFAULT_PING_SECONDS,
+        ports = ports.takeIf { it.length <= 4096 && it.all { c -> c in "0123456789,- " } } ?: TOOL_DEFAULT_PORTS,
+        subnetInput = subnetInput?.takeIf { it.length <= 128 && it.all { c -> c in "0123456789./ " } },
+    )
+}
+
+class BackupTooLarge : IllegalArgumentException()
+
 fun encodeBackup(backup: ConfigurationBackup): ByteArray =
-    wire.encodeToString(backup).encodeToByteArray().also { decodeBackup(it) }
+    wire.encodeToString(backup).encodeToByteArray().also {
+        if (it.size > BACKUP_BYTES) throw BackupTooLarge()
+        decodeBackup(it)
+    }
 
 class ValidatedBackup internal constructor(val file: ConfigurationBackup, val profiles: SshProfileImport, val devices: List<WolDevice>)
 
@@ -153,7 +203,7 @@ fun decodeBackup(bytes: ByteArray): ValidatedBackup {
     val aliases = profiles.profiles.map { it.alias }.toSet()
     require(profiles.profiles.all { it.proxyJump == null || it.proxyJump in aliases })
     require(file.forwards.map { it.profile }.toSet() == aliases && file.forwards.size == aliases.size)
-    require(file.forwards.all { validSshForwards(it.local, it.dynamicPort) })
+    require(file.forwards.all { validSshForwards(it.local, it.dynamicPort) && (!it.tunnelOnly || it.local.isNotEmpty() || it.dynamicPort != null) })
     require(SshData(consoles = file.consoles, hostKeys = file.knownHosts).valid())
     require(file.consoles.none { it.skipTelnetWarning })
     require(file.knownHosts.all { it.fingerprint.length <= 128 && it.algorithm.length in 1..64 && it.endpoint.none(Char::isISOControl) &&
@@ -173,6 +223,7 @@ fun decodeBackup(bytes: ByteArray): ValidatedBackup {
         require(subnetInput == null || subnetInput.length <= 128 && subnetInput.all { it in "0123456789./ " })
     }
     val devices = decodeWolImport(file.wol.toString().encodeToByteArray())
+    file.inventory?.let { encodeInventory(LanInventory(1, it, emptyMap())) }
     checkPortableText(file)
     return ValidatedBackup(file, profiles, devices)
 }

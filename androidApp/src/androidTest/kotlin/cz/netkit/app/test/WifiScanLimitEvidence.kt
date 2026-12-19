@@ -31,12 +31,16 @@ suspend fun wifiScanLimitEvidence(test: Instrumentation, app: M1TestApplication,
         activity = test.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         lateinit var model: WifiViewModel
         test.runOnMainSync { model = ViewModelProvider(activity!!)[WifiViewModel::class.java] }
+        val window = WifiViewModel::class.java.getDeclaredField("scanWindow").apply { isAccessible = true }.get(model) as WifiScanWindow
+        // Model an exhausted budget before the first visit so this fixture never sends a real scan.
+        test.runOnMainSync { repeat(WIFI_SCAN_LIMIT) { window.accepted() } }
         val observer = WifiViewModel::class.java.getDeclaredField("passiveObserver").apply { isAccessible = true }
             .get(model) as ForegroundScanObserver
         val ui = SshEvidenceUi(test)
         suspend fun active(expected: Boolean) = withTimeout(5000) { while (observer.active != expected) delay(25) }
         check(!observer.active)
         ui.clickTag("tab_wifi"); active(true)
+        check(model.scanStarts.value == 0)
         ui.clickTag("tab_wol"); active(false)
         ui.clickTag("tab_wifi"); active(true)
         check(test.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
@@ -57,7 +61,6 @@ suspend fun wifiScanLimitEvidence(test: Instrumentation, app: M1TestApplication,
             } finally { activeScan.cancel(); scanJobField.set(model, null) }
         }
         marker("WIFI_SCAN:$language:PASSIVE_SKIPS_USER_SCAN:PASS")
-        val window = WifiViewModel::class.java.getDeclaredField("scanWindow").apply { isAccessible = true }.get(model) as WifiScanWindow
         @Suppress("UNCHECKED_CAST")
         val flow = WifiViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(model) as MutableStateFlow<WifiAnalyzerState>
         test.runOnMainSync {

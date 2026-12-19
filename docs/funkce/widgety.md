@@ -162,7 +162,7 @@ rozsahy), AS64500 (soukromý rozsah), poskytovatel `EXAMPLE-AS`, operátoři „
 
 2–4 zařízení pod sebou, řádek ≥ 48 dp: ikona typu (od šířky 180 dp), název, stav posledního pokusu
 barvou i slovem a kulaté ⏻. Výška se rozdělí mezi řádky (`widgetListLayout`, řádek 50 dp); co se nevejde,
-ukáže řádek „+N další v aplikaci“, hlavička jen když se vejdou všechny řádky. Klepnutí na název otevře
+ukáže řádek „+N další v aplikaci“ (množné číslo podle počtu, `widget_list_more`), hlavička jen když se vejdou všechny řádky. Klepnutí na název otevře
 zařízení v záložce WoL (`AppTarget.WolDevice`), ⏻ odešle paket.
 
 - Stav je **per slot** (klíče `wolm_<slot>_*` v Glance preferences): každý řádek má vlastní rezervaci,
@@ -264,8 +264,18 @@ Logika `shared/.../widget/CellWidget.kt` (snímek, kodek, sloučení, throttling
   vyvolá okamžitý zápis i uvnitř 30s intervalu.
 - **Stáří** každé SIM je čas jejího hlášení `SignalStrength` (ne čas zápisu); SIM bez hlášení v novém čtení si
   ponechá starší hodnotu s jejím časem (`mergeCellWidget`).
+- **SIM bez hodnoty (zadání 74).** Registrovaná SIM bez dBm nezmizí: řádek ukáže operátora, standard a „signál
+  nedostupný“ v neutrálním tónu, bez kvality, RSRQ a SINR. Datová SIM je první i tehdy, když měření má jen druhá, takže
+  ji ukáže i 2×1. `moreSims` počítá registrované SIM, které se nevešly. Stáří řádku je čas čtení (`CellWidgetData.atMs`),
+  protože právě tehdy hodnota chyběla; stejný čas vstupuje do čerstvosti. Pravidla pro SIM s hodnotou se nemění.
+  - Snímek registraci nenese. Za registrovanou se bere SIM s hodnotou nebo se známým standardem (`cellSimRegistered`).
+    Samotný operátor nestačí, jeho název se doplňuje i ze SIM (`cellOperatorName`).
+  - **Hranice:** na API 29–30 bez `READ_PHONE_STATE` je standard známý jen z měření. Registrovaná SIM bez hodnoty tam
+    proto dál vypadá jako neregistrovaná. Registrace jen přes Wi-Fi volání (IWLAN) se za mobilní síť nepočítá.
+  - „SIM není v síti“ se ukáže, jen když není registrovaná žádná SIM.
 - **Prázdné stavy** s výzvou: zatím bez měření („Klepněte na obnovení“), režim letadlo, bez SIM, bez mobilní sítě,
-  starší než 24 h („Starší měření · naposledy …“). Na 2×1 bez hodnoty klepnutí obnoví (jinak otevře Přehled).
+  starší než 24 h („Starší měření · naposledy …“). Na 2×1 bez hodnoty klepnutí obnoví (jinak otevře Přehled);
+  platí to i pro registrovanou SIM se „signál nedostupný“ (`cellWidgetTapRefreshes`) a TalkBack to řekne.
 - **Data:** Přehled v popředí (`WifiLiveViewModel` → `CellWidgetStore.offer`, zápis hned při změně struktury,
   jinak max. 1× za 30 s, `flush` při odchodu) a klepnutí na obnovení / Uložit: průhledná
   `NetWidgetActionActivity` spustí `CellularMonitor` nejvýš na 2,5 s (`readCellularOnce`), dokud `cellReadComplete`
@@ -299,8 +309,12 @@ zkrácení IPv6), testy `NetWidgetsTest`. Android `androidApp/.../publicip/widge
 | 4×3 | totéž větší + řádek Síť (Wi-Fi / mobilní data / …) a „Obnovení HH:MM se nezdařilo“ |
 
 - **Klepnutí obnoví** (`NetWidgetActionActivity`, dotaz jako Přehled přes `PublicIpRepository` na aktivní síti, limit
-  12 s v rozsahu procesu) — jen se zapnutým „Zjišťovat veřejnou IP“ v Přehledu. Vypnuté: widget ukáže
+  12 s v rozsahu procesu, `PUBLIC_IP_LOOKUP_MS`) — jen se zapnutým „Zjišťovat veřejnou IP“ v Přehledu. Vypnuté: widget ukáže
   „Zjišťování vypnuto · Zapněte … v Přehledu“, klepnutí otevře Přehled a nic se neodešle; uložená kopie se smaže.
+- **IP bez poskytovatele (zadání 74).** Limit 12 s je uvnitř společného dotazu (`shared/publicip/PublicIpLookup.kt`),
+  stejný pro widget i Přehled. Když na AS a poskytovatele nezbude čas nebo DNS neodpoví, vrátí se a uloží zjištěná IP bez
+  poskytovatele. V cache `PublicIpRepository` je označená `providerPending` a nebere se jako čerstvá, takže další dotaz
+  poskytovatele doplní. Odpověď „záznam není“ (NXDOMAIN, prázdná) je konečná a cache platí 10 min.
 - **Druhá akce zkopíruje** IPv4 (jinak IPv6) do schránky; Android 13+ potvrdí sám, starší toast.
 - **Cache:** widget nemá vlastní síťovou cache. Přehled mu předá každý výsledek (i z 10min cache
   `PublicIpRepository`), obnovení Stavu sítě také; klepnutí na widget je vynucené nové zjištění (uživatel ho chce).
@@ -328,6 +342,6 @@ zkrácení IPv6), testy `NetWidgetsTest`. Android `androidApp/.../publicip/widge
 - Snímky: `widget/WidgetSnapshotFile.kt` (atomický zápis do `noBackupFilesDir`, přísné dekódování).
   Zápisy Mobilní sítě nesou pořadové číslo z doby vzniku hodnoty (`widget/OrderedWrites.kt`), ověřované pod
   zámkem souboru: starší stav, který dorazí později, nepřepíše novější.
-- Emulátorová fáze `net-widgets` (`tools/run_m1_checks.py`): 13 stavů Mobilní sítě, 11 Veřejné IP, galerie
+- Emulátorová fáze `net-widgets` (`tools/run_m1_checks.py`): 20 stavů Mobilní sítě (z toho 5 SIM bez hodnoty, zadání 74), 11 Veřejné IP, galerie
   4 styly × 5 velikostí obou widgetů, PNG `previewImage`, obnovení mobilní sítě bez provozu, obnovení IP
   s vypnutým zjišťováním bez provozu a se smazáním kopie. Fyzický checklist `docs/testovani.md` §37.

@@ -47,6 +47,14 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     // Reproducible native diagnostics; production classification must not depend on these texts.
     environment("LC_ALL", "C")
 }
+// The JVM typography test measures the same strings and fonts as the Android card.
+tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTest" }.configureEach {
+    val resources = rootProject.file("androidApp/src/main/res")
+    inputs.files(
+        resources.resolve("values/vlna7_diagnostika.xml"), resources.resolve("values-en/vlna7_diagnostika.xml"),
+        resources.resolve("font/manrope.ttf"), resources.resolve("font/jetbrains_mono.ttf"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+}
 android {
     namespace = "cz.netkit.shared"
     compileSdk = 35

@@ -4,4 +4,15 @@
         android:targetPackage="cz.netkit.app" android:functionalTest="true" />
     <instrumentation android:name="cz.netkit.app.test.NetKitInstrumentation"
         android:targetPackage="cz.netkit.app" android:functionalTest="true" />
+    <queries><package android:name="cz.netkit.app" /></queries>
+    <application>
+        <service android:name="cz.netkit.app.test.WolTestVpnService" android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
+        </service>
+        <!-- The target UID holds this signature permission in its merged manifest. -->
+        <service android:name="cz.netkit.app.test.WolTestVpnService$Control" android:exported="true"
+            android:permission="cz.netkit.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+    </application>
 </manifest>

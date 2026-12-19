@@ -101,6 +101,11 @@ private fun macValue(text: String, start: Int, length: Int): Long {
     return value
 }
 
+internal fun canonicalMacLiteral(input: String): String? {
+    if (input.length !in listOf(14, 17) || macAt(input, 0) != input.length) return null
+    return macText(macValue(input, 0, input.length))
+}
+
 private fun macText(value: Long): String =
     (5 downTo 0).joinToString(":") { ((value ushr (it * 8)) and 0xff).toString(16).padStart(2, '0').uppercase() }
 

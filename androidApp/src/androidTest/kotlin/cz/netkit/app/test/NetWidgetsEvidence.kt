@@ -154,15 +154,24 @@ private suspend fun cellRenderEvidence(test: Instrumentation, app: M1TestApplica
     val one = two.copy(sims = two.sims.take(1), askPhoneState = true)
     val gsm = CellWidgetData(atMs = now, source = CellWidgetSource.FOREGROUND,
         sims = listOf(CellWidgetSim(0, true, "Operator", "GSM", false, "GSM", -85, null, null, now - 30_000)))
+    // Zadání 74: the data SIM is registered without a signal value, the second SIM has one.
+    val unavailable = two.copy(sims = listOf(two.sims[0].copy(signalRat = null, dbm = null, rsrqDb = null, sinrDb = null, sinrRat = null), two.sims[1]))
     val s = { id: Int -> app.getString(id) }
     val cases = listOf(
+        Case("unavailable-small", WidgetSizeClass.SMALL, listOf(s(R.string.cellwidget_signal_unavailable), "5G NSA", "Operator"),
+            absent = listOf("${minus}97", "Operator 2"), checkLayout = true, spoken = listOf(s(R.string.cellwidget_signal_unavailable), s(R.string.cellwidget_tap_refreshes))) to unavailable,
+        Case("unavailable-wide", WidgetSizeClass.WIDE, listOf(s(R.string.cellwidget_signal_unavailable), "5G NSA"), absent = listOf("${minus}97")) to unavailable,
+        Case("unavailable-square", WidgetSizeClass.SQUARE, listOf(s(R.string.cellwidget_signal_unavailable), "5G NSA")) to unavailable,
+        Case("unavailable-medium", WidgetSizeClass.LARGE, listOf(s(R.string.cellwidget_signal_unavailable), "5G NSA", "${minus}97", "Operator 2"),
+            checkLayout = true) to unavailable,
+        Case("unavailable-tall", WidgetSizeClass.TALL, listOf(s(R.string.cellwidget_signal_unavailable), "${minus}97")) to unavailable,
         Case("fresh-small", WidgetSizeClass.SMALL, listOf("${minus}84", "5G NSA", "Operator", "B3", "SINR LTE"), checkLayout = true) to two,
         Case("fresh-wide", WidgetSizeClass.WIDE, listOf("${minus}84", "5G NSA · B3 · Operator", "SINR LTE", "RSRQ", s(R.string.netstatus_quality_good)),
             absent = listOf("RSRP"), checkLayout = true) to two,
         Case("fresh-square", WidgetSizeClass.SQUARE, listOf("${minus}84", "Operator", "SINR")) to one,
         Case("single-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "RSRQ", "SINR", s(R.string.cellwidget_ask_phone_state))) to one,
         Case("single-tall", WidgetSizeClass.TALL, listOf("${minus}84", "RSRQ", "SINR")) to one,
-        Case("dual-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "${minus}97", "4G+", "5G NSA", "Operator 2", "SIM 1", "SIM 2", "SINR LTE", "B3", "B20"),
+        Case("dual-medium", WidgetSizeClass.LARGE, listOf("${minus}84", "${minus}97", "4G+", "5G NSA", "Operator 2", app.getString(R.string.cellwidget_sim, 1), app.getString(R.string.cellwidget_sim, 2), "SINR LTE", "B3", "B20"),
             checkLayout = true, spoken = listOf(app.getString(R.string.cellwidget_band, "B3"))) to two,
         Case("estimated-medium", WidgetSizeClass.LARGE, listOf("B3", "n78?"), checkLayout = true,
             spoken = listOf(app.getString(R.string.cellwidget_band_estimate, "n78"))) to

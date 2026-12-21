@@ -256,7 +256,7 @@ předsazené vlevo mimo centrování. Mínus má řez 500 a krytí 72 %. Znamén
 | `base` | 320 ms, cubic(0,2; 0,8; 0,2; 1) | posuvný indikátor segmentu, vstup obsahu (fade + posun 6 dp), přechod záložek |
 | `value` | 600 ms, ease-out cubic | dojíždění čísel (`AnimatedNumber`) |
 | `gauge` | 800 ms, cubic(0,2; 0,8; 0,2; 1) | oblouk měřidla a ciferníku |
-| `pulse` | 2 s, nekonečně | tečka „živě“; dýchání linky karty cesty (`rememberBreathing`, 1 s tam a 1 s zpět) |
+| `pulse` | 2 s, společný krok 100 ms (10 změn/s, limit 15/s) | Tečka „živě“ po 70 % periody odpočívá. Linky karty cesty dýchají 1 s tam a 1 s zpět. Zarovnání na stejný čas omezuje překreslování Přehledu v klidu. |
 | `spin` | 1 s lineárně | čekání u WoL |
 
 - **Omezení animací:** `Settings.Global.ANIMATOR_DURATION_SCALE == 0` nebo

@@ -28,7 +28,7 @@ suspend fun wifiScanLimitEvidence(test: Instrumentation, app: M1TestApplication,
     var activity: MainActivity? = null
     try {
         test.runOnMainSync { localeManager.applicationLocales = LocaleList(Locale.forLanguageTag(language)) }
-        activity = test.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         lateinit var model: WifiViewModel
         test.runOnMainSync { model = ViewModelProvider(activity!!)[WifiViewModel::class.java] }
         val window = WifiViewModel::class.java.getDeclaredField("scanWindow").apply { isAccessible = true }.get(model) as WifiScanWindow

@@ -25,6 +25,7 @@ file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/CellularHeroEvidence.k
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LanRozsireniEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LanRozsireniEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LandscapeMloEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/LandscapeMloEvidence.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/M1Instrumentation.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/M1Instrumentation.kt
+file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/MainThreadPass.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/MainThreadPass.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/NetKitInstrumentation.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/NetKitInstrumentation.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/NetKitTestApplication.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/NetKitTestApplication.kt
 file	androidApp/src/androidTest/kotlin/cz/netkit/app/test/NetStatusWidgetEvidence.kt	androidApp/src/androidTest/kotlin/cz/netkit/app/test/NetStatusWidgetEvidence.kt

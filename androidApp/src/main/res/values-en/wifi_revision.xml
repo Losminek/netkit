@@ -23,7 +23,7 @@
     <string name="wifi_recommendation_width">Width for 5 and 6 GHz (2.4 GHz always 20 MHz, channels 1/6/11)</string>
     <string name="wifi_dataset_unknown">The time of a confirmed scan is unknown.</string>
     <string name="wifi_no_recommendation">No neighbouring APs for a recommendation yet.</string>
-    <string name="wifi_recommendation_detail">%1$s: center channel %2$d · %3$d MHz · score %4$s mW</string>
+    <string name="wifi_recommendation_detail">%1$s: centre channel %2$d · %3$d MHz · score %4$s mW</string>
     <string name="wifi_dfs_warning">The candidate overlaps DFS spectrum; availability depends on region and radar detection.</string>
     <string name="wifi_dataset_aging">Data is no longer fresh. The chart and recommendations still use the last confirmed scan.</string>
     <string name="wifi_dataset_expired">The confirmed scan is over 5 minutes old. Recommendations are hidden; scan again.</string>

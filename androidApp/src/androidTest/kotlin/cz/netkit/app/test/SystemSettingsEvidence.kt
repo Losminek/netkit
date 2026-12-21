@@ -113,12 +113,12 @@ private class SystemSettingsRun(
     private fun localized(tag: String): Context =
         app.createConfigurationContext(Configuration().apply { setLocales(LocaleList.forLanguageTags(tag)) })
 
-    private fun start(): MainActivity = (test.startActivitySync(Intent(app, MainActivity::class.java)
+    private fun start(): MainActivity = (test.startActivityNoIdle(Intent(app, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity).also { activities += it }
 
     private suspend fun settle() {
         delay(800)
-        test.waitForIdleSync()
+        test.mainThreadPass()
         try { test.uiAutomation.waitForIdle(300, 5_000) } catch (_: java.util.concurrent.TimeoutException) { }
     }
 
@@ -127,22 +127,15 @@ private class SystemSettingsRun(
     private suspend fun gone(tag: String) =
         withTimeout(8_000) { while (ui.all().any { it.viewIdResourceName == tag && it.isVisibleToUser }) delay(100) }
 
-    private suspend fun scrollTo(tag: String): AccessibilityNodeInfo {
-        repeat(12) {
-            val found = ui.all().firstOrNull { it.viewIdResourceName == tag && it.isVisibleToUser }
-            if (found != null) return found
-            ui.all().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-            delay(300)
-        }
-        return visible(tag)
-    }
+    private suspend fun scrollTo(tag: String) = scrollTo(tag, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
 
-    /** Like [scrollTo], but upwards: a row above the current viewport is not in the semantics tree. */
-    private suspend fun scrollBackTo(tag: String): AccessibilityNodeInfo {
+    private suspend fun scrollBackTo(tag: String) = scrollTo(tag, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+
+    private suspend fun scrollTo(tag: String, direction: Int): AccessibilityNodeInfo {
         repeat(12) {
-            val found = ui.all().firstOrNull { it.viewIdResourceName == tag && it.isVisibleToUser }
-            if (found != null) return found
-            ui.all().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            val nodes = ui.all()
+            nodes.firstOrNull { it.viewIdResourceName == tag && it.isVisibleToUser }?.let { return it }
+            nodes.firstOrNull { it.isScrollable }?.performAction(direction)
             delay(300)
         }
         return visible(tag)
@@ -277,12 +270,13 @@ private class SystemSettingsRun(
         ui.await { it.viewIdResourceName == "overview_menu_settings" && it.isVisibleToUser }
         settle(); screenshot("settings-menu.png")
         ui.clickTag("overview_menu_settings"); visible("settings_screen")
+        scrollBackTo("settings_back")
         ui.findText(expected.getString(R.string.settings_title))
-        check(ui.await { it.viewIdResourceName == "settings_theme_system" }.isSelected)
-        check(ui.await { it.viewIdResourceName == "settings_language_$language" }.isSelected) { "language segment shows $language" }
-        check(ui.await { it.viewIdResourceName == "settings_language_open" }.isVisibleToUser)
-        marker("SYSTEM:SETTINGS:OPENED:UI_VERIFIED")
         settle(); screenshot("settings-top.png")
+        check(scrollTo("settings_theme_system").isSelected)
+        check(scrollTo("settings_language_$language").isSelected) { "language segment shows $language" }
+        check(scrollTo("settings_language_open").isVisibleToUser)
+        marker("SYSTEM:SETTINGS:OPENED:UI_VERIFIED")
         theme(settings)
         keepScreenSwitch(settings)
         consents()
@@ -294,19 +288,19 @@ private class SystemSettingsRun(
 
     /** Theme: rendered background follows the choice, and the file keeps it. */
     private suspend fun theme(settings: SettingsViewModel) {
-        ui.clickTag("settings_theme_dark")
+        ui.click(scrollBackTo("settings_theme_dark"))
         withTimeout(5_000) { while (settings.settings.value?.theme != ThemeMode.DARK) delay(50) }
         settle()
         check(near(pixel("dark"), DarkNetKitColors.background.toArgb())) { "dark background" }
         withTimeout(5_000) { while (!(settingsFile.isFile && settingsFile.readText().contains("\"DARK\""))) delay(100) }
         screenshot("settings-dark.png")
         marker("SYSTEM:THEME:DARK:PIXEL_AND_STORE_VERIFIED")
-        ui.clickTag("settings_theme_light")
+        ui.click(scrollBackTo("settings_theme_light"))
         withTimeout(5_000) { while (settings.settings.value?.theme != ThemeMode.LIGHT) delay(50) }
         settle()
         check(near(pixel("light"), LightNetKitColors.background.toArgb())) { "light background" }
         marker("SYSTEM:THEME:LIGHT:PIXEL_VERIFIED")
-        ui.clickTag("settings_theme_system")
+        ui.click(scrollBackTo("settings_theme_system"))
         withTimeout(5_000) { while (settings.settings.value?.theme != ThemeMode.SYSTEM) delay(50) }
         marker("SYSTEM:THEME:SYSTEM:RESTORED")
     }
@@ -344,13 +338,14 @@ private class SystemSettingsRun(
         ui.findText(expected.getString(R.string.settings_confirm_lan_title))
         settle(); screenshot("settings-confirm-lan.png")
         ui.clickTag("settings_confirm")
-        visible("settings_lan_consent_result")
         withTimeout(5_000) { while (lanPrefs.all.keys.any { it.startsWith("consent.") }) delay(50) }
+        scrollTo("settings_lan_consent_result")
         marker("SYSTEM:RESET:LAN_CONSENT:PREFS_VERIFIED")
         scrollTo("settings_ndt7_consent")
         ui.clickTag("settings_ndt7_consent")
-        visible("settings_ndt7_consent_result")
         withTimeout(5_000) { while (speedData().ndt7ConsentMs != null) delay(50) }
+        scrollTo("settings_ndt7_consent_result")
+        scrollBackTo("settings_ndt7_consent_detail")
         ui.findText(expected.getString(R.string.settings_ndt7_pending))
         marker("SYSTEM:RESET:NDT7_CONSENT:STORE_VERIFIED")
     }
@@ -389,7 +384,7 @@ private class SystemSettingsRun(
         ui.findText(expected.resources.getQuantityString(R.plurals.settings_history_count, 2, 2))
         ui.findText("192.0.2.10:5202", scroll = true)
         settle(); screenshot("settings-data.png")
-        ui.clickTag("settings_speed_history")
+        ui.click(scrollBackTo("settings_speed_history"))
         visible("settings_confirm")
         settle(); screenshot("settings-confirm-delete.png")
         ui.clickTag("settings_confirm")
@@ -414,8 +409,8 @@ private class SystemSettingsRun(
         withTimeout(5_000) { while (speed.state.value.let { it.savedIperfTarget != null || it.iperf.host.isNotEmpty() }) delay(50) }
         marker("SYSTEM:CANCELLED_CALLER:IPERF_TARGET:STATE_AND_STORE_VERIFIED")
         ui.findText(expected.getString(R.string.settings_iperf_target_none), scroll = true)
-        check(!ui.await { it.viewIdResourceName == "settings_iperf_target" }.isEnabled) { "nothing stored to forget" }
-        check(!ui.await { it.viewIdResourceName == "settings_speed_history" }.isEnabled) { "nothing left to delete" }
+        check(!scrollBackTo("settings_iperf_target").isEnabled) { "nothing stored to forget" }
+        check(!scrollBackTo("settings_speed_history").isEnabled) { "nothing left to delete" }
         settle(); screenshot("settings-data-cleared.png")
         marker("SYSTEM:FORGET:IPERF_TARGET:STORE_VERIFIED")
     }
@@ -445,13 +440,13 @@ private class SystemSettingsRun(
 
     /** Update check moved to Settings; About keeps a link back. */
     suspend fun updatesAndAbout(main: MainActivity) {
-        scrollTo("about_check_now"); scrollTo("about_update_toggle")
+        scrollTo("about_update_toggle"); scrollTo("about_check_now")
         settle(); screenshot("settings-updates.png")
         marker("SYSTEM:UPDATES:IN_SETTINGS:UI_VERIFIED")
         back(main); overview(main)
         ui.clickTag("overview_menu"); ui.clickTag("overview_menu_about"); visible("about_screen")
         check(ui.all().none { it.viewIdResourceName == "about_check_now" }) { "About no longer has the check button" }
-        ui.clickTag("about_open_settings"); visible("settings_screen")
+        ui.click(scrollTo("about_open_settings")); visible("settings_screen")
         back(main); visible("about_screen")
         settle(); screenshot("about-settings-link.png")
         marker("SYSTEM:ABOUT:SETTINGS_LINK:UI_VERIFIED")
@@ -463,14 +458,15 @@ private class SystemSettingsRun(
         ui.clickTag("overview_menu"); ui.clickTag("overview_menu_settings"); visible("settings_screen")
         SshSessionService.createChannel(app)
         val recreated = test.addMonitor(MainActivity::class.java.name, null, false)
-        ui.clickTag("settings_language_$other")
+        ui.click(scrollTo("settings_language_$other"))
         val switched = test.waitForMonitorWithTimeout(recreated, 8_000) as? MainActivity ?: error("no recreated activity")
         test.removeMonitor(recreated)
         activities += switched
         check(switched.resources.configuration.locales[0].language == other)
         check(localeManager.applicationLocales.toLanguageTags().startsWith(other))
+        scrollBackTo("settings_back")
         ui.findText(localized(other).getString(R.string.settings_title))
-        check(ui.await { it.viewIdResourceName == "settings_language_$other" }.isSelected)
+        check(scrollTo("settings_language_$other").isSelected)
         settle(); screenshot("settings-language-$other.png")
         val notifications = app.getSystemService(NotificationManager::class.java)
         val channelName = localized(other).getString(R.string.ssh_notification_channel)

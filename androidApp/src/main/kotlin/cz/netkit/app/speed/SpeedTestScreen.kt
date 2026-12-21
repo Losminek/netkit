@@ -717,7 +717,7 @@ private fun HistoryCard(history: List<SpeedRecord>, enabled: Boolean, onClear: (
 /** "dnes 17:33", "včera 21:10", otherwise the short date and time. */
 @Composable
 internal fun historyTime(epochMs: Long): String {
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val (daysAgo, time, full) = remember(epochMs, locale) {
         val date = Date(epochMs)
         Triple(daysBefore(epochMs, System.currentTimeMillis()), DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(date),
@@ -795,7 +795,7 @@ private fun CustomServerDialog(onDismiss: () -> Unit, onSubmit: (String) -> Libr
 /** O-3: before a full test on a metered network, the estimated data and an explicit start. */
 @Composable
 private fun MeteredDialog(prompt: MeteredPrompt, onAccept: () -> Unit, onDismiss: () -> Unit) {
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val number = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     NetKitDialog(
         modifier = Modifier.testTag("speed_metered"),

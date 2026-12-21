@@ -1680,7 +1680,7 @@ This product contains derivations of various scripts from Swift OpenAPI Generato
 
 
 
-===== Kotlin 2.2.20 =====
+===== Kotlin 2.4.21 =====
 
 
                                  Apache License
@@ -2362,7 +2362,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-===== kotlinx-coroutines 1.10.2 =====
+===== kotlinx-coroutines 1.11.0 =====
 
 
                                  Apache License
@@ -2569,7 +2569,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 
-===== kotlinx-serialization 1.9.0 =====
+===== kotlinx-serialization 1.13.0 =====
 
                                  Apache License
                            Version 2.0, January 2004
@@ -2774,7 +2774,7 @@ DEALINGS IN THE SOFTWARE.
    limitations under the License.
 
 
-===== kotlinx-atomicfu 0.26.1 =====
+===== kotlinx-atomicfu 0.32.1 =====
 
 /*
  * Copyright 2017 JetBrains s.r.o.

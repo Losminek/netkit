@@ -72,7 +72,7 @@ private fun fixtureProfile(config: JsonObject, id: String, name: String) = SshPr
     config.getValue("server").jsonObject.getValue("username").jsonPrimitive.content, secretRef = "ui-password")
 
 private suspend fun launch(test: Instrumentation, app: M1TestApplication): Pair<MainActivity, SshViewModel> {
-    val activity = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     lateinit var model: SshViewModel

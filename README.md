@@ -36,11 +36,11 @@ Privacy policy: <https://www.daniel.losak.cz/netkit/privacy>.
 
 ## Build
 
-Requires JDK 21, Android SDK Platform 35 and Build Tools 35.0.0.
+Requires JDK 21, Android SDK Platform 37.1 and Build Tools 36.0.0.
 
 ```bash
 export JAVA_HOME="<path-to-jdk-21>" ANDROID_HOME="<path-to-android-sdk>"
-./gradlew --no-daemon --dependency-verification strict testDebugUnitTest lintDebug assembleDebug
+./gradlew --no-daemon --dependency-verification strict testDebugUnitTest :shared:allTests lintDebug assembleDebug
 ```
 
 `assembleDev` builds `cz.netkit.app.dev`, which installs next to the release app.

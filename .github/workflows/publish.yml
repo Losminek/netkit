@@ -84,7 +84,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner" AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2" \
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner" AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2" \
             tools/verify_release_assets.sh assets "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
   rebuild-web:

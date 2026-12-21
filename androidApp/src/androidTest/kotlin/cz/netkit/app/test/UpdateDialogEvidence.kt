@@ -39,7 +39,7 @@ suspend fun updateDialogEvidence(test: Instrumentation, app: M1TestApplication, 
         test.runOnMainSync {
             localeManager.applicationLocales = LocaleList(Locale.forLanguageTag(language))
         }
-        activity = test.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         lateinit var model: UpdateViewModel
         test.runOnMainSync { model = ViewModelProvider(activity!!)[UpdateViewModel::class.java] }
         val ui = SshEvidenceUi(test)

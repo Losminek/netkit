@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import android.widget.Toast
 import cz.netkit.app.nav.AppShortcuts
 import cz.netkit.shared.nav.AppTarget
@@ -171,6 +172,7 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
     var sessionMenu by remember { mutableStateOf(false) }
     var actionsMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val colors = NetKitTheme.colors
     val grant by viewModel.access.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -228,8 +230,8 @@ private fun SshContent(viewModel: SshViewModel, modifier: Modifier, prefillHost:
         val host = prefillHost ?: return@LaunchedEffect
         if (!state.loaded) return@LaunchedEffect
         val name = if (ipv4Number(host) != null)
-            context.getString(R.string.ssh_device_by_octet, host.substringAfterLast('.'))
-        else context.getString(R.string.ssh_prefill_device)
+            resources.getString(R.string.ssh_device_by_octet, host.substringAfterLast('.'))
+        else resources.getString(R.string.ssh_prefill_device)
         val port = prefillPort?.takeIf { it in 1..65535 }
         if (prefillTelnet) {
             if (consoleEditor == null && editorJson == null)
@@ -1118,7 +1120,9 @@ private fun Terminal(session: SshSessionState, viewModel: SshViewModel, snippets
     var menu by remember { mutableStateOf(false) }
     var fontSize by rememberSaveable { mutableFloatStateOf(TERMINAL_FONT_DEFAULT) }
     var control by remember { mutableStateOf(false) }; var alt by remember { mutableStateOf(false) }
-    val context = LocalContext.current; val list = rememberLazyListState(); val measurer = rememberTextMeasurer()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val list = rememberLazyListState(); val measurer = rememberTextMeasurer()
     var followTail by remember(session.id) { mutableStateOf(true) }
     val style = NetKitType.terminal.copy(fontSize = fontSize.sp, lineHeight = (fontSize * TERMINAL_LINE_RATIO).sp)
     val cell = measurer.measure("M", style).size
@@ -1200,8 +1204,8 @@ private fun Terminal(session: SshSessionState, viewModel: SshViewModel, snippets
                 } },
                 update = { field ->
                     field.isEnabled = inputEnabled
-                    field.text = context.getString(R.string.ssh_direct_input)
-                    field.contentDescription = context.getString(R.string.ssh_direct_input)
+                    field.text = resources.getString(R.string.ssh_direct_input)
+                    field.contentDescription = resources.getString(R.string.ssh_direct_input)
                     field.setTextColor(chrome.muted.toArgb()); field.setBackgroundColor(chrome.surface2.toArgb())
                     field.sendText = sendTextRaw; field.sendKey = sendKeyRaw
                     field.confirmPaste = { pasteFromField = false; paste = checkTerminalPaste(it) }

@@ -71,7 +71,7 @@ internal suspend fun cellularHeroEvidence(test: Instrumentation, activity: Compo
                 }
             }
         }
-        test.waitForIdleSync()
+        test.mainThreadPass()
         val viewport = ui.await { it.viewIdResourceName == "overview_viewport" }
         val widthPx = Rect().also(viewport::getBoundsInScreen).width()
         check(widthPx == (360 * activity.resources.displayMetrics.density).roundToInt())

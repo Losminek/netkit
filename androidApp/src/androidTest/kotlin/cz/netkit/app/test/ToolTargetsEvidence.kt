@@ -71,7 +71,7 @@ suspend fun toolTargetsEvidence(test: Instrumentation, app: M1TestApplication, s
     }
     val closedPort = withContext(Dispatchers.IO) { ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort } }
 
-    suspend fun settle() { delay(1_000); test.waitForIdleSync(); test.uiAutomation.waitForIdle(300, 5_000) }
+    suspend fun settle() { delay(1_000); test.mainThreadPass(); test.uiAutomation.waitForIdle(300, 5_000) }
     suspend fun setText(tag: String, value: String) {
         val field = ui.await { it.viewIdResourceName == tag && it.isEditable }
         check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
@@ -103,7 +103,7 @@ suspend fun toolTargetsEvidence(test: Instrumentation, app: M1TestApplication, s
         for (language in listOf("cs", "en")) {
             store.updateData { it.copy(targets = seedTargets()) }
             test.runOnMainSync { localeManager.applicationLocales = LocaleList(Locale.forLanguageTag(language)) }
-            activity = test.startActivitySync(Intent(app, MainActivity::class.java)
+            activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             val res = activity!!.resources
             check(res.configuration.locales[0].language == language)

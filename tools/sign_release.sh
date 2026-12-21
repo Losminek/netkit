@@ -35,7 +35,7 @@ fail() {
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd -- "$script_dir/.." && pwd)
-build_tools=${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/35.0.0
+build_tools=${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/36.0.0
 apksigner=${APKSIGNER:-$build_tools/apksigner}
 zipalign=${ZIPALIGN:-$build_tools/zipalign}
 properties=${NETKIT_GRADLE_PROPERTIES:-"$root/gradle.properties"}

@@ -43,7 +43,7 @@ internal suspend fun oceanWidgetConfigEvidence(test: Instrumentation, app: M1Tes
                 } finally {
                     test.uiAutomation.dropShellPermissionIdentity()
                 }
-                activity = test.startActivitySync(Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                activity = test.startActivityNoIdle(Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                     .setClass(app, NetWidgetConfigActivity::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 val configActivity = activity

@@ -14,7 +14,7 @@
 # Optional JSch integrations that do not exist on Android and are never configured by NetKit:
 # Pageant / Windows agent (JNA), Unix-socket agent (junixsocket), Kerberos GSS-API, log4j and
 # SLF4J loggers. Debug builds miss the same classes at runtime; R8 only has to stop failing on them.
-# (List from build/outputs/mapping/release/missing_rules.txt, AGP 8.9.2, JSch 2.28.0.)
+# (List from build/outputs/mapping/release/missing_rules.txt, AGP 9.3.1, JSch 2.28.9.)
 -dontwarn com.sun.jna.**
 -dontwarn org.newsclub.net.unix.**
 -dontwarn org.ietf.jgss.**

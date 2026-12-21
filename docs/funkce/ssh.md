@@ -87,7 +87,7 @@ ani na správcově telefonu.
 | Relace | Nejvýše čtyři aktivní relace, zavření jednotlivě/všech, reconnect; standardní Android route včetně VPN; `NetworkCallback` upozorní na možnou ztrátu spojení | Pozadí max. 5 minut bez oznámení; s oznámeními služba na popředí `specialUse` (zadání 42, §11); stav „nejspíš ztraceno“ je varování podle změny sítě, nikoli důkaz TCP disconnect |
 | Soukromí obrazovky | `FLAG_SECURE` + recents API33, no-learning/no-suggestions, bez ukládání vstupu do saved state | IME příznaky jsou žádost vůči klávesnici. Biometrika zůstává M2 |
 
-Vybráno `com.github.mwiede:jsch:2.28.0` s Bouncy Castle lightweight API pro moderní
+Vybráno `com.github.mwiede:jsch` (od 2026-12-20 verze 2.28.9) s Bouncy Castle lightweight API pro moderní
 algoritmy na Androidu. Systémový BC provider se nenahrazuje. Licence a oficiální POM
 jsou v [evidenci závislostí](../zavislosti.md); přesné allowlisty v
 [bezpečnostní politice](../bezpecnost.md#5-politika-ssh-algoritmů).

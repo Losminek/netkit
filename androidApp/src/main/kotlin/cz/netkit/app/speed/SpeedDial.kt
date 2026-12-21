@@ -42,7 +42,6 @@ import cz.netkit.app.ui.theme.NetKitType
 import cz.netkit.shared.speed.SPEED_DIAL_LABELS
 import cz.netkit.shared.speed.speedDialFraction
 import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -150,7 +149,7 @@ fun SpeedReadout(
     statusDescription: String = phaseLabel,
 ) {
     val colors = NetKitTheme.colors
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val value = remember(mbps, locale) {
         if (mbps == null || !mbps.isFinite()) "–" else {
             val digits = if (mbps < 100f) 1 else 0

@@ -239,6 +239,19 @@ class DeviceRecoveryTest {
         } finally { ioStore.close(); ioOwner.cancel(); ioDir.deleteRecursively() }
     }
 
+    @Test fun futureSchemaIsArchivedOnlyAfterConfirmedRecovery() = runTest {
+        val dir = fixture(); val file = dir.resolve("devices.json"); val original = "{\"schema\":5,\"unknown\":[]}".toByteArray()
+        file.writeBytes(original)
+        val owner = scope(); val store = AndroidDeviceStore(file, owner)
+        try {
+            assertFailsWith<cz.netkit.shared.wol.StoreReadException> { store.load() }
+            kotlin.test.assertContentEquals(original, file.readBytes())
+            val recovery = store.recover()
+            kotlin.test.assertTrue(recovery.devices.isEmpty())
+            kotlin.test.assertContentEquals(original, java.io.File(requireNotNull(recovery.archivePath)).readBytes())
+        } finally { store.close(); owner.cancel(); dir.deleteRecursively() }
+    }
+
     @Test fun cancellationDuringArchiveStillPreservesReceiptAndSerializesConcurrentLoad() = runTest {
         val dir = fixture(); val file = dir.resolve("devices.json"); val original = "{broken".toByteArray(); file.writeBytes(original)
         val moved = java.util.concurrent.CountDownLatch(1)

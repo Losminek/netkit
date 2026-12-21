@@ -272,7 +272,7 @@ suspend fun sshSnippetLogEvidence(test: Instrumentation, app: M1TestApplication,
         app.sshStore.update { SshData(profiles = listOf(profile), snippets = listOf(snippet, own)) }
     }
     val ui = SshEvidenceUi(test)
-    val activity = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     lateinit var model: SshViewModel

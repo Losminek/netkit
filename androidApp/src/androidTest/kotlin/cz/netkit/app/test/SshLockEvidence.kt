@@ -42,7 +42,7 @@ internal suspend fun sshLockEvidence(test: Instrumentation, app: M1TestApplicati
         check(prefs.edit().putBoolean("enabled", true).putInt("minutes", 0).commit())
         for (language in listOf("cs", "en")) {
             test.runOnMainSync { locale.applicationLocales = LocaleList(Locale.forLanguageTag(language)) }
-            val activity = test.startActivitySync(AppShortcuts.openIntent(app, AppTarget.SshProfile(ssh.id))
+            val activity = test.startActivityNoIdle(AppShortcuts.openIntent(app, AppTarget.SshProfile(ssh.id))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             current = activity
             check(activity.resources.configuration.locales[0].language == language)

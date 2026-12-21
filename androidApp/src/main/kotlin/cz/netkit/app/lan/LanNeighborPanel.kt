@@ -7,6 +7,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import cz.netkit.app.R
 import cz.netkit.app.ui.*
@@ -15,6 +16,7 @@ import cz.netkit.shared.lan.*
 @Composable
 internal fun MacCopyMenu(mac: String) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val formats = remember(mac) { macCopyFormats(mac) }
     if (formats.isEmpty()) return
     var open by remember { mutableStateOf(false) }
@@ -23,7 +25,7 @@ internal fun MacCopyMenu(mac: String) {
         DropdownMenu(open, { open = false }) {
             formats.forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = {
                 open = false
-                copyFeedback(context, copyPlainText(context, context.getString(R.string.device_mac), value, sensitive = true))
+                copyFeedback(context, copyPlainText(context, resources.getString(R.string.device_mac), value, sensitive = true))
             }) }
         }
     }
@@ -61,6 +63,7 @@ internal fun LazyListScope.neighborTool(state: LanUiState, model: LanViewModel, 
     items(state.neighbors.size, key = { state.neighbors[it].mac }) { i ->
         val row = state.neighbors[i]
         val context = LocalContext.current
+        val resources = LocalResources.current
         SectionCard(row.name ?: row.mac, meta = row.sources.joinToString(" · ") { if (it == NeighborProtocol.MNDP) "MNDP" else "Ubiquiti" },
             trailing = { MacCopyMenu(row.mac) }) {
             val vendor = state.neighborVendors[row.mac]
@@ -88,7 +91,7 @@ internal fun LazyListScope.neighborTool(state: LanUiState, model: LanViewModel, 
                         DropdownMenuItem(text = { Text(stringResource(R.string.lan_devices_ui_open_ssh)) }, onClick = { open = false; onSsh(ip) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.lan_copy_ip)) }, onClick = {
                             open = false
-                            copyFeedback(context, copyPlainText(context, context.getString(R.string.lan_copy_ip), ip, sensitive = true))
+                            copyFeedback(context, copyPlainText(context, resources.getString(R.string.lan_copy_ip), ip, sensitive = true))
                         })
                     }
                 }

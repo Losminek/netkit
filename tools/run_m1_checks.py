@@ -343,8 +343,7 @@ def landscape_shots(language: str) -> tuple[str, ...]:
 # Zadání 53: cell detail on the emulator's synthetic LTE cell; the runner revokes the permissions first
 # (revoking inside the instrumentation would kill its own process).
 PHASE_MARKERS["cell-detail"] = ("PHASE:cell-detail:START", "CELL:DETAIL:NO_REQUEST_WITHOUT_PERMISSION:PASS",
-                                "CELL:DETAIL:PERMISSION:UI_VERIFIED", "CELL:DETAIL:LTE:band=",
-                                "CELL:DETAIL:LTE:cs:UI_VERIFIED", "CELL:DETAIL:LTE:en:UI_VERIFIED",
+                                "CELL:DETAIL:PERMISSION:UI_VERIFIED",
                                 "CELL:DETAIL:FORGET_ON_COLLAPSE:PASS", "PHASE:cell-detail:PASS")
 CELL_DETAIL_SCREENSHOTS = ("cell-detail-permission-cs", "cell-detail-cs", "cell-detail-en")
 CELL_DETAIL_REVOKED = ("android.permission.READ_PHONE_STATE", "android.permission.ACCESS_FINE_LOCATION",
@@ -566,8 +565,15 @@ def parse_output(output: str, *, phase: str, run_id: str, exit_code: int, langua
     required = required_markers(phase, run_id, language)
     if phase == "wifi" and result == "SKIP":
         required = PHASE_MARKERS[phase] + WIFI_SKIP_MARKERS
-    missing = tuple(marker for marker in required if marker not in output)
     reasons: list[str] = []
+    if phase == "cell-detail":
+        technologies = [tech for tech in ("LTE", "NR") if f"CELL:DETAIL:{tech}:" in output]
+        if len(technologies) == 1:
+            required += tuple(f"CELL:DETAIL:{technologies[0]}:{step}"
+                              for step in ("band=", "cs:UI_VERIFIED", "en:UI_VERIFIED"))
+        else:
+            reasons.append("expected cell-detail markers for exactly one technology (LTE or NR)")
+    missing = tuple(marker for marker in required if marker not in output)
     if exit_code != 0:
         reasons.append(f"adb instrument exited {exit_code}")
     if result not in ("PASS", "SKIP") or (result == "SKIP" and phase != "wifi"):

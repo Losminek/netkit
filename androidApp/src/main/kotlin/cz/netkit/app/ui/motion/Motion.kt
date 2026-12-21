@@ -11,6 +11,7 @@ import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -19,12 +20,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -70,6 +65,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /** Easing curves of docs/design.md §7. */
@@ -157,6 +153,36 @@ fun rememberLoopingAllowed(): Boolean {
     return !LocalReduceMotion.current && state.isAtLeast(Lifecycle.State.RESUMED)
 }
 
+// 100 ms divides the full period, its midpoint and the 70% pulse cutoff exactly.
+internal const val LIVE_STEP_MS = 100L
+
+internal fun liveStepStart(uptimeMs: Long): Long = uptimeMs - uptimeMs % LIVE_STEP_MS
+
+internal fun pulseAt(timeMs: Long): Float =
+    ((timeMs % PULSE_MS) / (PULSE_MS * 0.7f)).coerceAtMost(1f)
+
+internal fun breathingAt(timeMs: Long): Float {
+    val elapsed = timeMs % PULSE_MS
+    val half = PULSE_MS / 2
+    val fraction = minOf(elapsed, PULSE_MS - elapsed).toFloat() / half
+    return FastOutSlowInEasing.transform(fraction)
+}
+
+/** All live indicators sample the same uptime grid, including after a late wakeup. */
+@Composable
+private fun rememberLiveValue(sample: (Long) -> Float): State<Float> {
+    val value = remember { mutableFloatStateOf(sample(liveStepStart(SystemClock.uptimeMillis()))) }
+    LaunchedEffect(sample) {
+        while (true) {
+            val now = SystemClock.uptimeMillis()
+            val step = liveStepStart(now)
+            value.floatValue = sample(step)
+            delay(step + LIVE_STEP_MS - now)
+        }
+    }
+    return value
+}
+
 /**
  * Slow breathing value 0..1..0 with the [PULSE_MS] period, e.g. the alpha of a live connection
  * line. Read it in the draw phase (`drawBehind`), so only drawing repeats. Stays at 1 when the
@@ -165,11 +191,7 @@ fun rememberLoopingAllowed(): Boolean {
 @Composable
 fun rememberBreathing(): State<Float> {
     if (!rememberLoopingAllowed()) return remember { mutableFloatStateOf(1f) }
-    val transition = rememberInfiniteTransition(label = "breathing")
-    return transition.animateFloat(
-        initialValue = 0f, targetValue = 1f, label = "breathing-value",
-        animationSpec = infiniteRepeatable(tween(PULSE_MS / 2, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-    )
+    return rememberLiveValue(::breathingAt)
 }
 
 /**
@@ -178,16 +200,7 @@ fun rememberBreathing(): State<Float> {
  */
 fun Modifier.pulse(color: Color, maxSpread: Dp = 7.dp): Modifier = composed {
     if (!rememberLoopingAllowed()) return@composed this
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val progress by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f, label = "pulse-progress",
-        animationSpec = infiniteRepeatable(keyframes {
-            durationMillis = PULSE_MS
-            0f at 0 using LinearEasing
-            1f at (PULSE_MS * 0.7f).toInt()
-            1f at PULSE_MS
-        }, RepeatMode.Restart),
-    )
+    val progress by rememberLiveValue(::pulseAt)
     val spreadPx = with(LocalDensity.current) { maxSpread.toPx() }
     drawBehind {
         if (progress < 1f) {

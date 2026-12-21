@@ -32,7 +32,7 @@ suspend fun sshProfilesV2Evidence(test: Instrumentation, app: M1TestApplication,
     // The app-wide store: a second DataStore over the same file would fail (zadání 36 §2.8).
     app.sshStore.update { SshData(profiles = profiles, keys = listOf(SshKeyInfo("metadata-only", "Other key", "public-fixture"))) }
     val ui = SshEvidenceUi(test)
-    fun start() = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    fun start() = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     var activity = start()

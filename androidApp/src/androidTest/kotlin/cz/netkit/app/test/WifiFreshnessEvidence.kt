@@ -62,7 +62,7 @@ suspend fun captureWifiFreshnessEvidence(
                 }
             }
         }
-        instrumentation.waitForIdleSync()
+        instrumentation.mainThreadPass()
         awaitWifiText(instrumentation, identity)
         val ageText = if (sample.confirmed) context.getString(R.string.wifi_last_scan_age, sample.age / 1000)
             else context.getString(R.string.wifi_dataset_unknown)
@@ -109,7 +109,7 @@ private fun findWifiText(instrumentation: Instrumentation, text: String): Access
         for (index in 0 until node.childCount) node.getChild(index)?.let { find(it)?.let { result -> return result } }
         return null
     }
-    return instrumentation.uiAutomation.rootInActiveWindow?.let(::find)
+    return instrumentation.freshRoot()?.let(::find)
 }
 
 /** Separate synthetic seven-AP fixture for light/dark palette screenshots; not RF evidence. */
@@ -138,7 +138,7 @@ suspend fun captureWifiChartEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     awaitWifiText(instrumentation, identity)
     awaitWifiText(instrumentation, instrumentation.targetContext.getString(R.string.wifi_graph_limit, 6, 1))
     check(chartAccessPoints(points, WifiBand.GHZ_2_4).size == 6)

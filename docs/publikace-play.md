@@ -9,7 +9,7 @@
 | Položka | Stav | Zdroj |
 |---|---|---|
 | `applicationId` | `cz.netkit.app` | `androidApp/build.gradle.kts` |
-| minSdk / targetSdk / compileSdk | 29 / **35** / 35 | tamtéž |
+| minSdk / targetSdk / compileSdk | 29 / **36** / 37.1 (D41, 2026-12-20) | tamtéž |
 | Oprávnění | INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FINE a COARSE location, READ_PHONE_STATE, READ_BASIC_PHONE_STATE (M4, mobilní signál obou SIM); od zadání 42 FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS (služba SSH relací typu `specialUse`) | `AndroidManifest.xml` |
 | Nepřítomné | `QUERY_ALL_PACKAGES`, `REQUEST_INSTALL_PACKAGES`, `NEARBY_WIFI_DEVICES` | tamtéž |
 | Release build | bez `signingConfig`, R8 a flavorů | audit Codex 2026-10-27 |
@@ -21,7 +21,7 @@
 | Poplatek | 25 USD jednorázově **[P]** ([answer/6112435](https://support.google.com/googleplay/android-developer/answer/6112435)) | 0,5 h |
 | Typ účtu | osobní: ověření ID a zařízení, zveřejní se jméno, země a e-mail; organizační vyžaduje D-U-N-S, doklad organizace a ověřený web **[P]** ([13628312](https://support.google.com/googleplay/android-developer/answer/13628312), [10841920](https://support.google.com/googleplay/android-developer/answer/10841920)) | osobní 1–2 h; organizační navíc týdny |
 | Closed test (osobní účet) | **min. 12 testerů, opt-in nepřetržitě 14 dní**, poté žádost o produkci; review žádosti obvykle do 7 dní **[P]** ([answer/14151465](https://support.google.com/googleplay/android-developer/answer/14151465)). Výjimku organizačních účtů potvrzují jen třetí strany **[O]** | sehnat testery 2–10 h, kalendářně min. 14 dní + review |
-| **targetSdk 36** | nové aplikace a aktualizace musí od 2026-08-31 cílit na API 36 **[P]** ([answer/11926878](https://support.google.com/googleplay/android-developer/answer/11926878)); repo má 35 | 1–3 dny včetně regrese (chování Android 16, Wi-Fi scan) **[O]** |
+| **targetSdk 36** | nové aplikace a aktualizace musí od 2026-08-31 cílit na API 36 **[P]** ([answer/11926878](https://support.google.com/googleplay/android-developer/answer/11926878)); repo má 36 od 2026-12-20 (D41) | hotovo v kódu; regrese na telefonu s Androidem 16 **NOT RUN** |
 | AAB | nové aplikace jen AAB, limit 4 GB **[P]** ([guide](https://developer.android.com/guide/app-bundle)) | 2–4 h |
 | Play App Signing | upload key (RSA ≥ 2048, resetovatelný) a app signing key u Googlu; vlastní klíč lze nahrát (PEPK) **[P]** ([answer/9842756](https://support.google.com/googleplay/android-developer/answer/9842756)). **Rozhodnutí odloženo (D11)** | 1–2 h |
 | 16 KB page size | od **2027-02-01** u cílení na API 35+ **[P]** ([page-sizes](https://developer.android.com/guide/practices/page-sizes)). Nativní knihovny jen DataStore a graphics-path, ELF zarovnání 16384; **APK ZIP alignment neověřen** | ověřit na release APK, pak 0–2 h |
@@ -83,7 +83,7 @@ odmítnout; mitigace = build pro Play bez služby (limit 5 min jako dřív). `da
 
 1. správce potvrdí zahájení fáze 2 (po veřejném vydání v1).
 2. Rozhodnout osobní vs. organizační účet a trader status (ověřit v konzoli).
-3. targetSdk a compileSdk 36, regrese na Androidu 16.
+3. ~~targetSdk 36~~ (D41, 2026-12-20); zbývá regrese na telefonu s Androidem 16.
 4. Flavory `play`/`github`, AAB, podpis (PEPK vs. klíč Googlu).
 5. Privacy policy, Data safety, content rating, grafika (podklady z promptu 22).
 6. Založit účet (25 USD), ověřit identitu a zařízení.

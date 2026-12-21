@@ -6,17 +6,17 @@ Kontakt: info@losak.cz
 Vlastní kód projektu je pod Apache License 2.0 (LICENSE).
 Tento soupis nemění licence komponent třetích stran.
 
-JSch (fork mwiede) 2.28.0 — BSD-3-Clause.
+JSch (fork mwiede) 2.28.9 — BSD-3-Clause.
 Copyright (c) 2002-2015 Atsuhiko Yamanaka, JCraft,Inc.
 Obsahuje JZlib (BSD-3-Clause) a jBCrypt (ISC).
 Přesné atribuce a úplné texty: docs/licenses/jsch-META-INF_LICENSE*.txt.
-JSch 0.0.* historicky používal LGPL; to není licence používané verze 2.28.0.
+JSch 0.0.* historicky používal LGPL; to není licence používané verze 2.28.9.
 
-Bouncy Castle bcprov-jdk18on 1.83 — licence Bouncy Castle (MIT).
-Copyright (c) 2000-2023 The Legion of the Bouncy Castle Inc.
+Bouncy Castle bcprov-jdk18on 1.87 — licence Bouncy Castle (MIT).
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.
 Úplný text: docs/licenses/bouncycastle-LICENSE.html.
 
-OkHttp 5.3.2 a Okio 3.16.4 — Apache-2.0, Square a přispěvatelé projektu.
+OkHttp 5.5.1 a Okio 3.18.1 — Apache-2.0, Square a přispěvatelé projektu.
 Public Suffix List (přibalený v okhttp-android, neupravený) — MPL-2.0,
 zdrojová podoba https://publicsuffix.org/list/; text licence v aplikaci (O aplikaci →
 Licence open source) a androidApp/src/main/assets/licenses/MPL-2.0.txt.
@@ -26,7 +26,7 @@ Core, Arch, SavedState a další moduly uvedené v inventáři) — Apache-2.0,
 Android Open Source Project.
 Protocol Buffers lite (přebalený v androidx.glance a androidx.datastore) — BSD-3-Clause,
 Copyright 2008 Google Inc.; úplný text: docs/licenses/protobuf-LICENSE.txt.
-Kotlin, kotlinx.coroutines, kotlinx.serialization, JetBrains annotations —
+Kotlin, kotlinx.coroutines, kotlinx.serialization, kotlinx.atomicfu, JetBrains annotations —
 Apache-2.0, JetBrains a přispěvatelé.
 Guava listenablefuture — Apache-2.0, Google a přispěvatelé.
 JSpecify — Apache-2.0, JSpecify contributors.

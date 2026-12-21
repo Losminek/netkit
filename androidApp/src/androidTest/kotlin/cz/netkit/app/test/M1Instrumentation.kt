@@ -121,7 +121,7 @@ class M1Instrumentation : Instrumentation() {
             }
         } catch (failure: Throwable) {
             // Exception class/step only: provider/library messages may include credentials or key data.
-            if (phase == "cell-hero" || phase == "config-backup" || phase == "cell-detail" || phase == "share-results" || phase == "tools-targets" || phase == "landscape-mlo" || phase == "accessibility" || phase == "ssh-xterm" || phase == "wifi-scan-limit" || phase == "update-dialog" || phase == "ssh-key-editor" || phase == "ssh-profiles-v2" || phase == "ssh-profiles-r1" || phase == "ssh-profiles-p3" || phase == "ssh-forward" || phase == "ssh-snippet-log" || phase.startsWith("ssh-background") || phase == "ssh-sftp" || phase == "ssh-forwards-panel" || phase == "system-settings") {
+            if (phase == "cell-hero" || phase == "config-backup" || phase == "cell-detail" || phase == "share-results" || phase == "tools-targets" || phase == "landscape-mlo" || phase == "accessibility" || phase == "ssh-xterm" || phase == "wifi-scan-limit" || phase == "wifi-spectrum" || phase == "update-dialog" || phase == "ssh-key-editor" || phase == "ssh-profiles-v2" || phase == "ssh-profiles-r1" || phase == "ssh-profiles-p3" || phase == "ssh-forward" || phase == "ssh-snippet-log" || phase.startsWith("ssh-background") || phase == "ssh-sftp" || phase == "ssh-forwards-panel" || phase == "system-settings") {
                 marker("SSH_TEST_STACK:" + failure.stackTrace.take(12).joinToString(";"))
                 try { screenshot("ssh-test-failure.png") } catch (_: Exception) { }
             }
@@ -172,7 +172,7 @@ class M1Instrumentation : Instrumentation() {
         marker("JSON:MAX_DEPTH:$JSON_MAX_DEPTH:MAIN_THREAD:PASS")
     }
     private suspend fun wifiFreshnessPhase() {
-        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+        val activity = startActivityNoIdle(Intent(targetContext, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }) as androidx.activity.ComponentActivity
         try {
@@ -184,27 +184,27 @@ class M1Instrumentation : Instrumentation() {
     }
     /** Zadání 39 phases draw synthetic or emulator content on top of a started MainActivity. */
     private suspend fun withActivity(body: suspend (androidx.activity.ComponentActivity) -> Unit) {
-        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+        val activity = startActivityNoIdle(Intent(targetContext, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }) as androidx.activity.ComponentActivity
         try { body(activity) } finally { runOnMainSync { activity.finish() } }
     }
     private suspend fun wifiSpectrumPhase() {
-        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+        val activity = startActivityNoIdle(Intent(targetContext, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }) as androidx.activity.ComponentActivity
         try { captureWifiSpectrumEvidence(this, activity, ::screenshot, ::marker) }
         finally { runOnMainSync { activity.finish() } }
     }
     private suspend fun wifiExtensionsPhase() {
-        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+        val activity = startActivityNoIdle(Intent(targetContext, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }) as androidx.activity.ComponentActivity
         try { captureWifiExtensionsEvidence(this, activity, ::screenshot, ::marker) }
         finally { runOnMainSync { activity.finish() } }
     }
     private suspend fun uiPhase() {
-        val activity=startActivitySync(Intent(targetContext,MainActivity::class.java).apply {
+        val activity=startActivityNoIdle(Intent(targetContext,MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         })
         try {
@@ -251,7 +251,7 @@ class M1Instrumentation : Instrumentation() {
         marker("UI:DIAG:$step:$states")
     }
     private suspend fun wifiPhase(denied: Boolean) {
-        val activity=startActivitySync(Intent(targetContext,MainActivity::class.java).apply {
+        val activity=startActivityNoIdle(Intent(targetContext,MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         })
         try {
@@ -317,22 +317,6 @@ class M1Instrumentation : Instrumentation() {
             val ime = Rect().also(window::getBoundsInScreen)
             Rect.intersects(bounds, ime)
         }
-    }
-    /** New queries must not reuse stale selected/enabled/value nodes from an earlier Compose tree. */
-    private fun freshRoot(): AccessibilityNodeInfo? {
-        if(Build.VERSION.SDK_INT >= 34) uiAutomation.clearCache()
-        val root=uiAutomation.rootInActiveWindow ?: return null
-        if(Build.VERSION.SDK_INT < 34) {
-            if(!root.refresh()) return null
-            fun refreshChildren(node: AccessibilityNodeInfo) {
-                for(index in 0 until node.childCount) {
-                    val child=node.getChild(index) ?: continue
-                    if(child.refresh()) refreshChildren(child)
-                }
-            }
-            refreshChildren(root)
-        }
-        return root
     }
     private fun nodes(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> = buildList {
         fun visit(node: AccessibilityNodeInfo) { add(node); for(index in 0 until node.childCount) node.getChild(index)?.let(::visit) }
@@ -417,7 +401,7 @@ class M1Instrumentation : Instrumentation() {
         var activity: MainActivity? = null
         try {
             runOnMainSync { localeManager.applicationLocales = requestedLocales }
-            val screen = startActivitySync(Intent(targetContext, MainActivity::class.java).apply {
+            val screen = startActivityNoIdle(Intent(targetContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }) as MainActivity
             activity = screen
@@ -521,7 +505,7 @@ class M1Instrumentation : Instrumentation() {
     }
     /** Regression: accepting a pinned request must publish results under its new execution generation. */
     private suspend fun lanConfirmPhase() = coroutineScope {
-        val activity=startActivitySync(Intent(targetContext,MainActivity::class.java).apply {
+        val activity=startActivityNoIdle(Intent(targetContext,MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         })
         val owner=object : ViewModelStoreOwner { override val viewModelStore=ViewModelStore() }
@@ -611,7 +595,7 @@ class M1Instrumentation : Instrumentation() {
         val config = withContext(Dispatchers.IO) { fixture() }
         val server = config.getValue("server").jsonObject
         val profile = seedUiProfile(config, reconnect)
-        val activity=startActivitySync(Intent(targetContext,MainActivity::class.java).apply {
+        val activity=startActivityNoIdle(Intent(targetContext,MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         })
         try {
@@ -694,7 +678,10 @@ class M1Instrumentation : Instrumentation() {
         checkpoint = "SSH_RECONNECT_END_OLD"
         runOnMainSync { model.cancelActive() }
         val ended = withTimeout(5000) { model.state.first { it.sessions.singleOrNull()?.ended == true } }.sessions.single()
-        val retained = ended.terminal
+        // Hiding the IME resizes the terminal at any later moment, so compare the rows, not the snapshot with its height.
+        fun content(snapshot: cz.netkit.shared.ssh.TerminalSnapshot) = (snapshot.history + snapshot.screen).dropLastWhile { it.text.isBlank() }
+        val retained = content(ended.terminal)
+        check(retained.isNotEmpty())
         if (uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) shellInput("input keyevent KEYCODE_BACK")
         suspend fun reconnectButton() {
             val node = awaitNode { it.text?.toString() == targetContext.getString(R.string.ssh_reconnect) }
@@ -707,7 +694,7 @@ class M1Instrumentation : Instrumentation() {
         checkpoint = "SSH_RECONNECT_CANCEL"
         val cancel = awaitNode { it.text?.toString() == targetContext.getString(R.string.ssh_cancel) }
         check((if (cancel.isClickable) cancel else cancel.parent)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-        check(model.state.value.sessions.single().let { it.id == ended.id && it.ended && it.terminal == retained })
+        check(model.state.value.sessions.single().let { it.id == ended.id && it.ended && content(it.terminal) == retained })
         marker("SSH_UI:RECONNECT_CANCEL_RETAINS_BUFFER:PASS")
         reconnectButton()
         screenshot("ssh-reconnect-confirm.png")

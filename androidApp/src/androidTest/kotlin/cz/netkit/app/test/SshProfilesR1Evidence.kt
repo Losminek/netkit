@@ -17,7 +17,7 @@ suspend fun sshProfilesR1Evidence(test: Instrumentation, app: M1TestApplication,
     screenshot: (String) -> Unit, marker: (String) -> Unit) {
     val profile = SshProfile("fixture", "Fixture", "192.0.2.10", username = "tester")
     val key = SshKeyInfo("metadata-only", "Other key", "public-fixture")
-    val activity = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     lateinit var model: SshViewModel
@@ -152,7 +152,7 @@ suspend fun sshProfilesR1Evidence(test: Instrumentation, app: M1TestApplication,
 suspend fun sshProfilesP3Evidence(test: Instrumentation, app: M1TestApplication,
     screenshot: (String) -> Unit, marker: (String) -> Unit) {
     val profile = SshProfile("fixture", "Fixture", "192.0.2.10", username = "tester")
-    val activity = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     lateinit var model: SshViewModel

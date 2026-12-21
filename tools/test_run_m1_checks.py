@@ -29,6 +29,9 @@ ADB = "/sdk/android/platform-tools/adb"
 
 def passing_output(phase: str) -> str:
     markers = "\n".join(required_markers(phase, RUN_ID))
+    if phase == "cell-detail":
+        markers += ("\nCELL:DETAIL:LTE:band=3:earfcn=1300:pci=1:neighbors=0"
+                    "\nCELL:DETAIL:LTE:cs:UI_VERIFIED\nCELL:DETAIL:LTE:en:UI_VERIFIED")
     if phase == "lan-tools":
         markers = markers.replace("LAN:DF_SUPPORTED:", "LAN:DF_SUPPORTED:true")
     return (
@@ -642,7 +645,7 @@ class CellDetailPhaseTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_markers_and_screenshots_are_required(self) -> None:
-        output = passing_output("cell-detail").replace("CELL:DETAIL:LTE:band=", "CELL:DETAIL:LTE:band=3:earfcn=1300:pci=1:neighbors=0")
+        output = passing_output("cell-detail")
         self.assertTrue(parse_output(output, phase="cell-detail", run_id=RUN_ID, exit_code=0).passed)
         required = required_markers("cell-detail", RUN_ID)
         for name in ("cell-detail-permission-cs", "cell-detail-cs", "cell-detail-en"):
@@ -655,6 +658,25 @@ class CellDetailPhaseTests(unittest.TestCase):
                 result = parse_output(partial, phase="cell-detail", run_id=RUN_ID, exit_code=0)
                 self.assertFalse(result.passed)
                 self.assertIn(marker, result.missing_markers)
+
+    def test_complete_nr_markers_pass(self) -> None:
+        output = passing_output("cell-detail").replace("LTE:", "NR:").replace("earfcn=", "nrarfcn=")
+        self.assertTrue(parse_output(output, phase="cell-detail", run_id=RUN_ID, exit_code=0).passed)
+
+    def test_mixed_technologies_fail_even_alongside_a_complete_set(self) -> None:
+        lte = passing_output("cell-detail")
+        en_marker = "CELL:DETAIL:LTE:en:UI_VERIFIED"
+        nr_marker = "CELL:DETAIL:NR:en:UI_VERIFIED"
+        for output in (lte.replace(en_marker, nr_marker), lte + nr_marker):
+            with self.subTest(output=output):
+                self.assertFalse(parse_output(output, phase="cell-detail", run_id=RUN_ID, exit_code=0).passed)
+
+    def test_incomplete_nr_and_absent_technology_fail(self) -> None:
+        nr = passing_output("cell-detail").replace("LTE:", "NR:").replace("earfcn=", "nrarfcn=")
+        for prefix in ("CELL:DETAIL:NR:band=", "CELL:DETAIL:NR:cs:", "CELL:DETAIL:NR:en:", "CELL:DETAIL:NR:"):
+            with self.subTest(prefix=prefix):
+                output = "\n".join(line for line in nr.splitlines() if not line.startswith(prefix))
+                self.assertFalse(parse_output(output, phase="cell-detail", run_id=RUN_ID, exit_code=0).passed)
 
     def test_only_cell_detail_prepares_revokes(self) -> None:
         self.assertEqual(prepare_commands("cell-detail"), [
@@ -671,7 +693,7 @@ class CellDetailPhaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             runner = Runner(adb=ADB, serial="emulator-5556", phase="cell-detail", run_id=RUN_ID,
                             output_dir=str(Path(temporary) / "run"))
-            output = passing_output("cell-detail").replace("CELL:DETAIL:LTE:band=", "CELL:DETAIL:LTE:band=3")
+            output = passing_output("cell-detail")
             client = Mock(returncode=0)
             client.communicate.return_value = (output, "")
             order: list[str] = []

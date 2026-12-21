@@ -38,7 +38,7 @@ suspend fun sshXtermEvidence(test: Instrumentation, app: M1TestApplication, conf
         app.sshStore.update { SshData(profiles = listOf(profile), snippets = snippets) }
     }
     val ui = SshEvidenceUi(test)
-    val activity = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     lateinit var model: SshViewModel

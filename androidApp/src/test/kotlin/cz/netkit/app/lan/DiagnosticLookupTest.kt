@@ -38,6 +38,17 @@ class DiagnosticLookupTest {
         assertEquals(R.string.lan_dns_resolver, (result!!.exceptionOrNull() as DnsFailure).resource)
     }
 
+    /** The privacy policy states that a custom server address is part of the exported result. */
+    @Test fun customServerAddressIsExportedOnlyWhenItWasUsed() {
+        val reply = RecordReply(0, 0x8180, emptyList())
+        val direct = reply.rows("example.test", RecordType.A, "Wi-Fi", "192.0.2.53 · UDP · 12 ms")
+        val system = reply.rows("example.test", RecordType.A, "Wi-Fi")
+        for (format in LanExport.entries) {
+            assertContains(exportLan(direct, format), "192.0.2.53")
+            assertFalse("192.0.2.53" in exportLan(system, format))
+        }
+    }
+
     @Test fun onlyExplicitComparisonAddsWifiToTheQueryLoop() {
         val calls = mutableListOf<String>()
         recordRoutes("vpn", NetKind.VPN, "wifi", false).forEach { calls += it.second }

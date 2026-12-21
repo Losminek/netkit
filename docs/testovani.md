@@ -6,9 +6,9 @@
 
 | Úroveň | Kde běží | Dokáže | Nedokáže |
 |---|---|---|---|
-| JVM unit (`:shared` commonTest/jvmTest, `androidApp/src/test`) | `./gradlew testDebugUnitTest` | čisté funkce (magic packet, parsery, výpočty adres, kanály, skóre), controllery s falešnými rozhraními, serializace | cokoli závislé na Android API |
+| JVM unit (`:shared` commonTest/jvmTest, `androidApp/src/test`) | `./gradlew testDebugUnitTest :shared:allTests` | čisté funkce (magic packet, parsery, výpočty adres, kanály, skóre), controllery s falešnými rozhraními, serializace | cokoli závislé na Android API |
 | Lint | `lintDebug` | základní chyby manifestu, oprávnění, zastaralá API | logika |
-| Emulátor `netkit-api35` (headless) | `adb -s emulator-5556 …` | start aplikace, navigace, Compose UI, perzistence přes restart, WoL paket na host (`10.0.2.2`), TCP/ping/SSH proti hostu | **reálný Wi-Fi scan**, discovery fyzické LAN, WoL broadcast do reálné sítě, HyperOS chování, StrongBox |
+| Emulátory `netkit-api35` a `netkit-api36` (headless) | `adb -s emulator-5556 …` | start aplikace, navigace, Compose UI, perzistence přes restart, WoL paket na host (`10.0.2.2`), TCP/ping/SSH proti hostu | **reálný Wi-Fi scan**, discovery fyzické LAN, WoL broadcast do reálné sítě, HyperOS chování, StrongBox |
 | Fyzický telefon (správce) | ručně | vše výše uvedené „nedokáže“ | — |
 
 Pravidlo: tvrzení „funguje na telefonu“ bez záznamu fyzického testu se nepíše. Report rozlišuje
@@ -16,7 +16,7 @@ Pravidlo: tvrzení „funguje na telefonu“ bez záznamu fyzického testu se ne
 
 ## 2. Emulátor — přístup a omezení
 
-Vlastní AVD `netkit-api35` bez zámku, port 5556; požadavky na prostředí viz
+Vlastní AVD `netkit-api35` a `netkit-api36` (cílové API od D41) bez zámku, port 5556, vždy jen jedno; požadavky na prostředí viz
 [toolchain.md](toolchain.md). Sdílený `rex-api35`
 na 5554 se nepoužívá a jeho PIN ani konfigurace se nemění.
 
@@ -71,7 +71,7 @@ Provision/run-all/cleanup jsou v §10. Testy se nepřipojují k produkčnímu SS
 
 1. Po poslední změně kódu proveďte dva úplné strict clean buildy: příkaz níže jednou s `LC_ALL=cs_CZ.UTF-8 LANG=cs_CZ.UTF-8`, podruhé s `LC_ALL=C LANG=C`. Uložte oba výstupy, počty provedení i unikátních testovacích metod a lint (0 chyb, nejvýše 22 varování pro uzavření revize 07). Konfigurace Gradle `Test` předává testovacím procesům `LC_ALL=C`; to nenahrazuje regresní testy klasifikace errno bez textu.
 
-   `./gradlew --no-daemon --dependency-verification strict clean testDebugUnitTest lintDebug assembleDebug :shared:jvmTest assembleDebugAndroidTest`
+   `./gradlew --no-daemon --dependency-verification strict clean testDebugUnitTest :shared:allTests lintDebug assembleDebug assembleDebugAndroidTest`
 2. `grep -rE "^import (java|javax|android)\." shared/src/commonMain` prázdné.
 3. Emulátor: instalace přes `adb -s emulator-5556`, start, scénáře řezu, screenshot.
 4. `agent-semgrep shared androidApp tools` (základní pravidla nepokrývají Kotlin), Python testy a `pyright tools/`; secret-scan `--staged` před každým commitem, výstup každé kontroly uchovat v `artifacts/`.
@@ -120,7 +120,7 @@ výslovně vedle příkazu ze sekce 4:
 
 ```bash
 ./gradlew --no-daemon --dependency-verification strict \
-  testDebugUnitTest lintDebug assembleDebug :shared:jvmTest assembleDebugAndroidTest
+  testDebugUnitTest :shared:allTests lintDebug assembleDebug assembleDebugAndroidTest
 ```
 
 Instrumentační runner je vlastní `android.app.Instrumentation` s platformní `UiAutomation`.
@@ -517,7 +517,7 @@ se zachováním starého bufferu a potvrzené nové připojení. `ssh-lifecycle`
 `ssh-rotated` zachovává původní klíč a nepřipustí autentizaci změněnému serveru;
 `ssh-legacy` zkouší odmítnutí zakázaných algoritmů.
 
-Orchestrátor ověřuje AVD `netkit-api35`, dokončený boot a nezamčené okno,
+Orchestrátor ověřuje AVD `netkit-api35` nebo `netkit-api36`, dokončený boot a nezamčené okno,
 používá `umask 077` a křížově kontroluje fixture log (metoda autentizace,
 banner, resize, uzavření; pro SSH také počty `SSH_INPUT_BYTES`, `SSH_COMMAND_OK`
 a `AUTH_FAILED` podle fáze, bez výpisu vstupního textu). Každé opakování má vlastní fixture server s limitem
@@ -1645,3 +1645,26 @@ nepoužité interní jméno. Skutečné probuzení a výsledek sondy zaznamenej 
 | Split tunnel bez trasy pro číselný cíl, ostatní prefixy ve WireGuardu povoleny | „VPN nemá trasu k cíli“, bez paketu a bez přechodu na Wi-Fi. | NOT RUN |
 | Odpoj VPN po prvním paketu delší série | Ztráta sítě ukončí sérii, další pakety nepřejdou na Wi-Fi ani do nově připojeného tunelu. | NOT RUN |
 | Jeden i vícenásobný widget, vzdálený cíl | Ověř úspěch a cestu, oba důvody odmítnutí a zrušení série po změně volby. Widget umístěný před upgradem zůstane svázaný. | NOT RUN |
+
+## targetSdk 36 (D41) — telefon
+
+Nad vydaným APK (D40). Emulátor tyto body nepokryl, protože v něm simulované gesto nefungovalo ani v systémové aplikaci.
+
+| Scénář | Očekávaný výsledek | Stav |
+|---|---|---|
+| Gesto zpět přejetím z Nastavení, rozcestníku nástrojů, editoru WoL a editoru SSH | Vrátí o jednu úroveň, neukončí aplikaci. Při pomalém tažení je vidět náhled a po vrácení prstu se nic nezmění. | NOT RUN |
+| Gesto zpět z jiné záložky a potom z Přehledu | Nejdřív návrat na Přehled, potom odchod z aplikace. | NOT RUN |
+| Konfigurační obrazovky widgetů | Obsah nezasahuje pod stavový řádek ani navigaci, gesto zpět konfiguraci zruší. | NOT RUN |
+| Spotřeba s otevřeným Přehledem, 10 minut | Zapiš úbytek baterie. Tečka „živě“ a linky karty Připojení se od zadání 82 mění 10× za sekundu; ověř, že pohyb nepůsobí trhaně. | NOT RUN |
+
+## 2.2.1 — aktualizace z 2.2.0 na telefonu
+
+Ve verzi 2.2.0 si poznamenej uložená zařízení WoL, SSH profily s klíči, soupis sítě a konfiguraci widgetů. Nainstaluj vydané podepsané APK 2.2.1 přes 2.2.0 bez odinstalace a bez obnovy ze zálohy.
+
+| Kontrola po aktualizaci | Očekávaný výsledek | Stav |
+|---|---|---|
+| O aplikaci a seznam WoL | Verze 2.2.1 (20201), stejná uložená zařízení a jejich cíle. | NOT RUN |
+| SSH profily a klíče | Profily mají původní nastavení. Připojení k vlastnímu serveru použije uložený klíč bez nového importu. | NOT RUN |
+| Soupis zařízení | Na stejné síti se zobrazí původní soupis včetně vlastních názvů a poznámek. | NOT RUN |
+| Widgety na ploše | Stávající widgety mají stejné nastavení a jejich akce míří na původní cíle. | NOT RUN |
+| [targetSdk 36 (D41) — telefon](#targetsdk-36-d41--telefon) | Ověř gesto zpět, konfiguraci widgetů a živý ukazatel podle odkazovaného checklistu. | NOT RUN |

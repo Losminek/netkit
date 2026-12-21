@@ -4,11 +4,10 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 /** Release version; versionCode = major*10000 + minor*100 + patch (docs/distribuce.md §2). */
-val netkitVersion = "2.2.0"
+val netkitVersion = "2.2.1"
 val netkitVersionCode = netkitVersion.split('.').map(String::toInt).let { (major, minor, patch) ->
     require(minor in 0..99 && patch in 0..99) { "minor and patch must be 0..99" }
     major * 10000 + minor * 100 + patch
@@ -35,7 +34,7 @@ val netkitWebConfigured = netkitWebBase.removePrefix("https://").substringBefore
 
 android {
     namespace = "cz.netkit.app"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "cz.netkit.app"
         val testSuite = providers.gradleProperty("netkitTestSuite").getOrElse("m1")
@@ -44,7 +43,7 @@ android {
             "cz.netkit.app.test.NetKitInstrumentation"
         else "cz.netkit.app.test.M1Instrumentation"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = netkitVersionCode
         versionName = netkitVersion
         buildConfigField("String", "UPDATE_BASE_URL", "\"$netkitWebBase\"")
@@ -213,7 +212,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 dependencies {
     implementation(libs.jsch)
     implementation(libs.biometric)
-    // MainActivity is a FragmentActivity (BiometricPrompt); pinned over biometric's fragment 1.2.5.
+    // MainActivity is a FragmentActivity (BiometricPrompt); pinned over biometric's fragment 1.6.2.
     implementation(libs.fragment)
     implementation(libs.bcprov)
     // Speed test: HTTPS (LibreSpeed) and WebSocket (NDT7) bound to the Wi-Fi Network.

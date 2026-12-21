@@ -68,7 +68,7 @@ class NetKitInstrumentation : Instrumentation() {
             val intent = Intent(targetContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }
-            val activity = startActivitySync(intent)
+            val activity = startActivityNoIdle(intent)
             check(activity != null) { "MainActivity did not start" }
             check(activity.application is NetKitTestApplication) { "isolated test Application substitution failed" }
             awaitTag("tab_wifi")

@@ -1,6 +1,25 @@
 # Changelog
 
-## 2.2.0 — diagnostika připojení a soupis zařízení (2026-12-19)
+## 2.2.1 — živý ukazatel v Přehledu a Android 16 (2026-12-21)
+
+### Česky
+
+- Přehled v klidu méně často překresluje živý ukazatel. NetKit nyní cílí na Android 16 a dál podporuje Android 10 a novější.
+
+- Tečka „živě“ a linky na kartě Připojení mění vzhled v krocích po 100 ms.
+- Vydání aktualizuje mimo jiné knihovny Compose pro rozhraní aplikace, JSch pro SSH a OkHttp pro síťové požadavky.
+- Ztráta paketů při pingu a skóre doporučených Wi-Fi kanálů se zobrazují ve formátu podle jazyka aplikace.
+- Anglické popisky oblíbených cílů v záloze, sousedů v LAN a středového Wi-Fi kanálu používají britský pravopis.
+
+### English
+
+- Overview redraws the live indicator less often when idle. NetKit now targets Android 16 and continues to support Android 10 and later.
+- The live dot and the lines on the connection card animate in 100 ms steps.
+- Updated libraries include Compose for the interface, JSch for SSH and OkHttp for network requests.
+- Ping packet loss and Wi-Fi channel recommendation scores use the number format for the app language.
+- The English labels for favourite targets in backups, LAN neighbours and the Wi-Fi centre channel use British spelling.
+
+## 2.2.0 — diagnostika připojení a soupis zařízení (2026-12-20)
 
 ### Česky
 

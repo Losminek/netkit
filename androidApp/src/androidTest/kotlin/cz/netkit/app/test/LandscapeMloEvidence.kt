@@ -70,7 +70,7 @@ internal suspend fun landscapeMloEvidence(test: Instrumentation, app: M1TestAppl
      * resumed instance (matching orientation and width class) is the one measured.
      */
     suspend fun atSize(width: Int, height: Int, body: suspend (MainActivity) -> Unit) {
-        if (resumed.get() == null) test.startActivitySync(Intent(app, MainActivity::class.java)
+        if (resumed.get() == null) test.startActivityNoIdle(Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val pixels = "${(minOf(width, height) * density).roundToInt()}x${(maxOf(width, height) * density).roundToInt()}"
         check(shell("wm user-rotation lock ${if (width > height) 1 else 0}").isEmpty())

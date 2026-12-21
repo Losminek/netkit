@@ -45,6 +45,19 @@ class ProvisionTests(unittest.TestCase):
                     tool.guard()
             command.assert_called_once_with(['emu', 'avd', 'name'])
 
+    def test_guard_accepts_only_own_avds(self):
+        def answer(name):
+            return lambda args, *_: {'avd': name + b'\nOK\n', 'getprop': b'1\n', 'dumpsys': b''}[args[1]]
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Provisioner('/sdk/platform-tools/adb', 'emulator-5556', Path(directory))
+            for name in (b'netkit-api35', b'netkit-api36'):
+                with patch.object(tool, 'command', side_effect=answer(name)):
+                    tool.guard()
+            for name in (b'rex-api35', b'netkit-api360', b''):
+                with patch.object(tool, 'command', side_effect=answer(name)):
+                    with self.assertRaises(ValueError):
+                        tool.guard()
+
     def test_command_log_omits_stdin_and_scopes_serial(self):
         with tempfile.TemporaryDirectory() as directory:
             tool = Provisioner('/sdk/platform-tools/adb', 'emulator-5556', Path(directory))

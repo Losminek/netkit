@@ -168,8 +168,7 @@ se uloží s příznakem „neúplný“; uživatelem zastavený běh se neuklá
   na gigabitu může být limitem CPU/GC telefonu — porovnat s LibreSpeed.
 - **Upload na straně klienta** měří bajty předané soketu; po náběhu odpovídá lince, krátké
   špičky na začátku zkreslení nemají vliv na výsledek.
-- **OkHttp 5.3.2** (ne 5.4+/5.5): novější AAR vyžadují `compileSdk 36/37`, viz
-  [závislosti](../zavislosti.md).
+- **OkHttp 5.5.1** (od 2026-12-20; vyžaduje `compileSdk 37`), viz [závislosti](../zavislosti.md) §21.
 
 ## 5. Soukromí
 

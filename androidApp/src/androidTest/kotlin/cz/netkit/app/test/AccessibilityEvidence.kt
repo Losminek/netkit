@@ -86,12 +86,12 @@ internal suspend fun accessibilityEvidence(test: Instrumentation, activity: Comp
                     }
                 }
             }
-            test.waitForIdleSync()
+            test.mainThreadPass()
         }
         suspend fun capture(scene: String) {
             // Accessibility nodes may update before the emulator composites the new scene.
             delay(1500)
-            test.waitForIdleSync()
+            test.mainThreadPass()
             test.uiAutomation.waitForIdle(200, 4000)
             screenshot("accessibility-$language-$scene.png")
         }

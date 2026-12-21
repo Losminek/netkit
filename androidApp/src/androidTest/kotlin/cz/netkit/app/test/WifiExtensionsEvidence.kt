@@ -71,7 +71,7 @@ suspend fun captureWifiExtensionsEvidence(
     suspend fun settle() {
         // The accessibility tree can be ahead of the composited frame (see WifiSpectrumEvidence).
         delay(1_500)
-        instrumentation.waitForIdleSync()
+        instrumentation.mainThreadPass()
         instrumentation.uiAutomation.waitForIdle(500, 5_000)
     }
 
@@ -113,7 +113,7 @@ suspend fun captureWifiExtensionsEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     ui.await { it.text?.toString() == pinsIdentity }
     val pinnedTag = context.getString(R.string.wifi_pinned_tag)
     val missingLine = context.getString(R.string.wifi_pin_missing, "Půda AP")
@@ -200,7 +200,7 @@ suspend fun captureWifiExtensionsEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     ui.await { it.text?.toString() == groupsIdentity }
     val homeSubtitle = (listOf(context.getString(R.string.wifi_group_ap_count, 3)) +
         listOf(R.string.wifi_band_24 to 1, R.string.wifi_band_5 to 36, R.string.wifi_band_6 to 5).map { (band, channel) ->
@@ -306,7 +306,7 @@ suspend fun captureWifiExtensionsEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     ui.await { it.text?.toString() == walkIdentity }
     ui.await { it.text?.toString() == context.resources.getQuantityString(R.plurals.walk_recording, 30, "0:30", 30) }
     ui.clickTag("walk_mark")
@@ -327,11 +327,12 @@ suspend fun captureWifiExtensionsEvidence(
     val summary = recorder.summary(now)!!
     check(summary.roamings == 1 && summary.gatewayLost == 2 && summary.gatewaySent == 30 && summary.marks == 1 && summary.minRssiDbm == -77)
     instrumentation.runOnMainSync { walkState.value = WalkUiState(WalkStatus.STOPPED, start, summary) }
-    val toggle = scrollTo(ui) { it.viewIdResourceName == "walk_toggle" }
-    check(toggle.containsNode { it.className?.toString() == "android.widget.Button" })
-    if (android.os.Build.VERSION.SDK_INT >= 30) {
-        check(toggle.stateDescription?.toString() == context.getString(R.string.cell_detail_collapsed))
+    // The tag also exists while recording (expanded): wait for the recomposed, collapsed state instead of reading it at once.
+    val toggle = scrollTo(ui) {
+        it.viewIdResourceName == "walk_toggle" && (android.os.Build.VERSION.SDK_INT < 30 ||
+            it.stateDescription?.toString() == context.getString(R.string.cell_detail_collapsed))
     }
+    check(toggle.containsNode { it.className?.toString() == "android.widget.Button" })
     ui.clickTag("walk_toggle")
     if (android.os.Build.VERSION.SDK_INT >= 30) {
         ui.await { it.viewIdResourceName == "walk_toggle" && it.stateDescription?.toString() == context.getString(R.string.cell_detail_expanded) }

@@ -33,32 +33,30 @@ a původní Gradle grafy v lokálním logu `artifacts/review-fixes/dependency-gr
 
 | Přímá závislost / plugin | Verze | Licence | Oficiální POM / LICENSE | Modul / účel | Přidal |
 |---|---:|---|---|---|---|
-| `androidx.biometric:biometric` | 1.1.0 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/biometric/biometric/1.1.0/biometric-1.1.0.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/biometric/biometric/maven-metadata.xml), [poznámky k vydání](https://developer.android.com/jetpack/androidx/releases/biometric) | Android, systémový zámek SSH (zadání 50) | 2026-12-02: nejnovější stabilní v `maven-metadata.xml`, licence z POM; detail v §18 |
-| `androidx.fragment:fragment` | 1.8.9 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/fragment/fragment/1.8.9/fragment-1.8.9.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/fragment/fragment/maven-metadata.xml) | Android, `FragmentActivity` pro `BiometricPrompt`; připnutí nad tranzitivní 1.2.5 | 2026-12-02, build-host; detail v §18 |
-| Gradle Wrapper | 8.11.1 | Apache-2.0 | [Gradle 8.11.1](https://docs.gradle.org/8.11.1/release-notes.html), [kompatibilita Javy](https://docs.gradle.org/8.11.1/userguide/compatibility.html#java), [licence Gradlu](https://github.com/gradle/gradle/blob/v8.11.1/LICENSE) | sestavení projektu | Codex, fáze A |
-| Android Gradle Plugin (`com.android.application`, `com.android.library`) | 8.9.2 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.9.2/gradle-8.9.2.pom), [kompatibilita AGP](https://developer.android.com/build/releases/about-agp) | sestavení Android aplikace a sdílené knihovny | Codex, fáze A |
-| Kotlin Android plugin (`org.jetbrains.kotlin.android`) | 2.2.20 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.2.20/kotlin-gradle-plugin-2.2.20.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | Kotlin v `androidApp` | Codex, fáze A |
-| Kotlin Multiplatform plugin (`org.jetbrains.kotlin.multiplatform`) | 2.2.20 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.2.20/kotlin-gradle-plugin-2.2.20.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | `shared` androidTarget + jvm | Codex, fáze A |
-| Kotlin Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) | 2.2.20 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-compose-compiler-plugin-embeddable/2.2.20/kotlin-compose-compiler-plugin-embeddable-2.2.20.pom), [pokyny k přechodu](https://kotlinlang.org/docs/compose-compiler-migration-guide.html) | Compose compiler v `androidApp` | Codex, fáze A |
-| Kotlin Serialization plugin (`org.jetbrains.kotlin.plugin.serialization`) | 2.2.20 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.2.20/kotlin-serialization-2.2.20.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | generování serializérů v `shared`, deklarace pluginu v `androidApp` | Codex, fáze B |
-| Compose BOM (`androidx.compose:compose-bom`) | 2025.08.00 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/compose-bom/2025.08.00/compose-bom-2025.08.00.pom) | sjednocení verzí Compose v `androidApp` | Codex, fáze A |
-| `androidx.compose.ui:ui` | 1.9.0 (BOM) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui/1.9.0/ui-1.9.0.pom) | Compose UI v `androidApp` | Codex, fáze A |
-| `androidx.compose.foundation:foundation` | 1.9.0 (BOM) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/foundation/foundation/1.9.0/foundation-1.9.0.pom) | Compose foundation v `androidApp` | Codex, fáze A |
-| `androidx.compose.material3:material3` | 1.3.2 (BOM) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3/1.3.2/material3-1.3.2.pom) | Material 3 | Codex, fáze A |
-| `androidx.activity:activity-compose` | 1.10.1 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/1.10.1/activity-compose-1.10.1.pom) | propojení Activity a Compose | Codex, fáze A |
-| `androidx.lifecycle:lifecycle-viewmodel` | 2.9.4 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel/2.9.4/lifecycle-viewmodel-2.9.4.pom) | ViewModelProvider a AndroidViewModel; Compose integraci lifecycle poskytuje tranzitivní knihovna níže | Codex, fáze A |
-| `org.jetbrains.kotlinx:kotlinx-coroutines-core` | 1.10.2 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.10.2/kotlinx-coroutines-core-1.10.2.pom), [licence projektu](https://github.com/Kotlin/kotlinx.coroutines/blob/1.10.2/LICENSE.txt) | proudy a korutiny v `shared/commonMain` a `androidApp` | Codex, fáze B |
-| `org.jetbrains.kotlinx:kotlinx-coroutines-test` | 1.10.2 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test/1.10.2/kotlinx-coroutines-test-1.10.2.pom), [licence projektu](https://github.com/Kotlin/kotlinx.coroutines/blob/1.10.2/LICENSE.txt) | testovací dispatchery v `shared/commonTest` a `androidApp:test` | Codex, fáze B |
-| `org.jetbrains.kotlinx:kotlinx-serialization-json` | 1.9.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json/1.9.0/kotlinx-serialization-json-1.9.0.pom), [licence projektu](https://github.com/Kotlin/kotlinx.serialization/blob/v1.9.0/LICENSE) | JSON modely a ukládání v `shared/commonMain` a `androidApp` | Codex, fáze B |
-| `androidx.datastore:datastore-core` | 1.1.7 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-core/1.1.7/datastore-core-1.1.7.pom), [licence AndroidX](https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt) | implementace ukládání přes DataStore v `androidApp` | Codex, fáze B |
-| `androidx.profileinstaller:profileinstaller` | 1.4.0 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/1.4.0/profileinstaller-1.4.0.pom), [licence AndroidX](https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt) | kompilační závislost `androidApp`, stejná verze jako v runtime; zpřístupní `ProfileInstallReceiver` nástrojům manifestu bez potlačení lint kontroly | Codex, fáze B |
-| `kotlin("test")` | 2.2.20 (Kotlin plugin) | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-test/2.2.20/kotlin-test-2.2.20.pom), [dokumentace Kotlin Gradle testů](https://kotlinlang.org/docs/gradle-configure-project.html), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | testovací API v `shared/commonTest` | Codex, fáze A |
-| `kotlin("test-testng")` | 2.2.20 (Kotlin plugin) | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-test-testng/2.2.20/kotlin-test-testng-2.2.20.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | adaptér testovacího rámce v `shared/jvmTest`, `shared/androidUnitTest` a `androidApp:test` | Codex, fáze B |
-| `org.testng:testng` | 7.11.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/testng/testng/7.11.0/testng-7.11.0.pom), [licence](https://github.com/testng-team/testng/blob/7.11.0/LICENSE) | testovací běh v `shared/jvmTest`, `shared/androidUnitTest` a `androidApp:test` | Codex, fáze B |
-| `com.squareup.okhttp3:okhttp` (Android varianta `okhttp-android`) | 5.3.2 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/5.3.2/okhttp-5.3.2.pom), [LICENSE](https://github.com/lysine-dev/okhttp/blob/parent-5.3.2/LICENSE.txt) | HTTPS (LibreSpeed) a WebSocket (NDT7) rychlostního testu v `androidApp`, viz níže | Claude, M2 rychlost |
+| `androidx.biometric:biometric` | 1.4.0 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/biometric/biometric/1.4.0/biometric-1.4.0.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/biometric/biometric/maven-metadata.xml), [poznámky k vydání](https://developer.android.com/jetpack/androidx/releases/biometric) | Android, systémový zámek SSH (zadání 50) | 2026-12-02: nejnovější stabilní v `maven-metadata.xml`, licence z POM; detail v §18 |
+| `androidx.fragment:fragment` | 1.9.2 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/fragment/fragment/1.9.2/fragment-1.9.2.pom), [metadata verzí](https://dl.google.com/android/maven2/androidx/fragment/fragment/maven-metadata.xml) | Android, `FragmentActivity` pro `BiometricPrompt`; připnutí nad tranzitivní 1.2.5 | 2026-12-02, build-host; detail v §18 |
+| Gradle Wrapper | 9.7.0 | Apache-2.0 | [poznámky k vydání](https://docs.gradle.org/9.7.0/release-notes.html), [kompatibilita Javy](https://docs.gradle.org/9.7.0/userguide/compatibility.html#java), [licence Gradlu](https://github.com/gradle/gradle/blob/v9.7.0/LICENSE) | sestavení projektu | 2026-12-20, §21 |
+| Android Gradle Plugin (`com.android.application`, `com.android.kotlin.multiplatform.library`) | 9.3.1 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.3.1/gradle-9.3.1.pom), [kompatibilita AGP](https://developer.android.com/build/releases/about-agp) | sestavení Android aplikace (včetně vestavěného Kotlinu) a sdílené knihovny | 2026-12-20, §21 |
+| Kotlin Multiplatform plugin (`org.jetbrains.kotlin.multiplatform`) | 2.4.21 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.4.21/kotlin-gradle-plugin-2.4.21.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.4.21/license/README.md) | `shared` android + jvm | Codex, fáze A |
+| Kotlin Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) | 2.4.21 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-compose-compiler-plugin-embeddable/2.4.21/kotlin-compose-compiler-plugin-embeddable-2.4.21.pom), [pokyny k přechodu](https://kotlinlang.org/docs/compose-compiler-migration-guide.html) | Compose compiler v `androidApp` | Codex, fáze A |
+| Kotlin Serialization plugin (`org.jetbrains.kotlin.plugin.serialization`) | 2.4.21 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.4.21/kotlin-serialization-2.4.21.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.4.21/license/README.md) | generování serializérů v `shared`, deklarace pluginu v `androidApp` | Codex, fáze B |
+| Compose BOM (`androidx.compose:compose-bom`) | 2026.12.00 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/compose-bom/2026.12.00/compose-bom-2026.12.00.pom) | sjednocení verzí Compose v `androidApp` | Codex, fáze A |
+| `androidx.compose.ui:ui` | 1.13.1 (BOM) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui/1.13.1/ui-1.13.1.pom) | Compose UI v `androidApp` | Codex, fáze A |
+| `androidx.compose.foundation:foundation` | 1.13.1 (BOM) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/foundation/foundation/1.13.1/foundation-1.13.1.pom) | Compose foundation v `androidApp` | Codex, fáze A |
+| `androidx.compose.material3:material3` | 1.5.0 (BOM) | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3/1.5.0/material3-1.5.0.pom) | Material 3 | Codex, fáze A |
+| `androidx.activity:activity-compose` | 1.13.1 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/1.13.1/activity-compose-1.13.1.pom) | propojení Activity a Compose | Codex, fáze A |
+| `androidx.lifecycle:lifecycle-viewmodel` | 2.11.1 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel/2.11.1/lifecycle-viewmodel-2.11.1.pom) | ViewModelProvider a AndroidViewModel; Compose integraci lifecycle poskytuje tranzitivní knihovna níže | Codex, fáze A |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-core` | 1.11.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.11.0/kotlinx-coroutines-core-1.11.0.pom), [licence projektu](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/LICENSE.txt) | proudy a korutiny v `shared/commonMain` a `androidApp` | Codex, fáze B |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-test` | 1.11.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test/1.11.0/kotlinx-coroutines-test-1.11.0.pom), [licence projektu](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/LICENSE.txt) | testovací dispatchery v `shared/commonTest` a `androidApp:test` | Codex, fáze B |
+| `org.jetbrains.kotlinx:kotlinx-serialization-json` | 1.13.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json/1.13.0/kotlinx-serialization-json-1.13.0.pom), [licence projektu](https://github.com/Kotlin/kotlinx.serialization/blob/v1.13.0/LICENSE.txt) | JSON modely a ukládání v `shared/commonMain` a `androidApp` | Codex, fáze B |
+| `androidx.datastore:datastore-core` | 1.3.0 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-core/1.3.0/datastore-core-1.3.0.pom), [licence AndroidX](https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt) | implementace ukládání přes DataStore v `androidApp` | Codex, fáze B |
+| `androidx.profileinstaller:profileinstaller` | 1.4.1 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/1.4.1/profileinstaller-1.4.1.pom), [licence AndroidX](https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt) | kompilační závislost `androidApp`, stejná verze jako v runtime; zpřístupní `ProfileInstallReceiver` nástrojům manifestu bez potlačení lint kontroly | Codex, fáze B |
+| `kotlin("test")` | 2.4.21 (Kotlin plugin) | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-test/2.4.21/kotlin-test-2.4.21.pom), [dokumentace Kotlin Gradle testů](https://kotlinlang.org/docs/gradle-configure-project.html), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.4.21/license/README.md) | testovací API v `shared/commonTest` | Codex, fáze A |
+| `kotlin("test-testng")` | 2.4.21 (Kotlin plugin) | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-test-testng/2.4.21/kotlin-test-testng-2.4.21.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.4.21/license/README.md) | adaptér testovacího rámce v `shared/jvmTest`, `shared/androidHostTest` a `androidApp:test` | Codex, fáze B |
+| `org.testng:testng` | 7.12.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/testng/testng/7.12.0/testng-7.12.0.pom), [licence](https://github.com/testng-team/testng/blob/7.12.0/LICENSE) | testovací běh v `shared/jvmTest`, `shared/androidHostTest` a `androidApp:test` | Codex, fáze B |
+| `com.squareup.okhttp3:okhttp` (Android varianta `okhttp-android`) | 5.5.1 | Apache-2.0 | [POM Maven Central](https://repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/5.5.1/okhttp-5.5.1.pom), [LICENSE](https://github.com/lysine-dev/okhttp/blob/parent-5.5.1/LICENSE.txt) | HTTPS (LibreSpeed) a WebSocket (NDT7) rychlostního testu v `androidApp`, viz níže | Claude, M2 rychlost |
 
-Verze Compose výše jsou vyřešené ze skutečného POM BOM použitého ve fázi A. Jde o ověřenou
-sadu Compose 1.9 pro cíl projektu `compileSdk 35`. Neznamená to, že každý artefakt v BOM je
+Verze Compose výše jsou vyřešené z POM BOM 2026.12.00, který vyžaduje `compileSdk 37.1`. Neznamená to, že každý artefakt v BOM je
 přímou závislostí; v katalogu jsou přímo deklarovány pouze `ui`, `foundation` a `material3`.
 
 ### Použité tranzitivní knihovny v Android UI (revize 07)
@@ -71,8 +69,7 @@ přepočet celého dependency grafu. Android varianty `*-android` mají stejné 
 
 | Použitá tranzitivní knihovna | Verze | Licence | Oficiální zdroj | Účel |
 |---|---|---|---|---|
-| `androidx.lifecycle:lifecycle-runtime-compose` | 2.9.4 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-compose/2.9.4/lifecycle-runtime-compose-2.9.4.pom) | `collectAsStateWithLifecycle` pro UI proudy |
-| `androidx.compose.material:material-icons-core` | 1.7.8 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/compose/material/material-icons-core/1.7.8/material-icons-core-1.7.8.pom) | navigace `Search`, `AutoMirrored.Filled.List` (LAN), `Lock`, `PlayArrow`; při viditelném popisku ikona nemá duplicitní contentDescription |
+| `androidx.lifecycle:lifecycle-runtime-compose` | 2.11.1 | Apache-2.0 | [POM Google Maven](https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-compose/2.11.1/lifecycle-runtime-compose-2.11.1.pom) | `collectAsStateWithLifecycle` pro UI proudy |
 
 ### Vyřešené grafy běhových a testovacích závislostí (přísné ověření, 2026-10-25)
 
@@ -96,7 +93,7 @@ Mezi další tranzitivní a implicitně přidané artefakty ve výsledných graf
 | `org.webjars:jquery` | 3.7.1 | MIT | [POM Maven Central](https://repo.maven.apache.org/maven2/org/webjars/jquery/3.7.1/jquery-3.7.1.pom) | prostředek pro sestavy TestNG |
 | `org.slf4j:slf4j-api` | 2.0.16 | MIT | [POM Maven Central](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.16/slf4j-api-2.0.16.pom), [rodičovský POM](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/2.0.16/slf4j-parent-2.0.16.pom), [licence SLF4J](https://github.com/qos-ch/slf4j/blob/v_2.0.16/LICENSE.txt) | Licence se dědí přes `slf4j-parent` → `slf4j-bom` |
 | `org.jetbrains:annotations` | 23.0.0 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.pom) | vyřešená metadata anotací |
-| `org.jetbrains.kotlin:kotlin-stdlib` | 2.2.20 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20/kotlin-stdlib-2.2.20.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md) | běhová knihovna Kotlinu |
+| `org.jetbrains.kotlin:kotlin-stdlib` | 2.4.21 | Apache-2.0 | [POM Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.21/kotlin-stdlib-2.4.21.pom), [licence Kotlinu](https://github.com/JetBrains/kotlin/blob/v2.4.21/license/README.md) | běhová knihovna Kotlinu |
 | `com.google.guava:listenablefuture` | 1.0 | Apache-2.0 | [POM](https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0.pom), [zděděná licence v rodičovském POM](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom) | závislost AndroidX ProfileInstalleru v běhové cestě aplikace |
 
 V přísně ověřených grafech projektu není JUnit ani testovací běh/UI testy AndroidX;
@@ -108,16 +105,13 @@ distribuce Gradlu nejsou předmětem nového schvalování licencí v tomto audi
 
 ### Kompatibilita ověřená proti build konfiguraci
 
-- Dokumentace Kotlinu 2.2.20 uvádí plnou podporu Gradlu 7.6.3–8.14 a AGP 7.3.1–8.11.1.
-  AGP 8.9 vyžaduje Gradle 8.11.1. Deklarovaná kombinace `Gradle 8.11.1 + AGP 8.9.2 + Kotlin 2.2.20`
-  spadá do zveřejněných rozsahů: [matice Kotlinu](https://kotlinlang.org/docs/gradle-configure-project.html),
-  [matice AGP](https://developer.android.com/build/releases/about-agp).
-- Tabulka kompatibility Javy pro Gradle 8.11.1 potvrzuje běh Gradlu na Javě 21. Fáze A
-  výslovně nastavuje nástrojový řetězec Javy/Kotlinu 21; bootstrap sestavení skončilo úspěšně
-  (`BUILD SUCCESSFUL` v `artifacts/phase-a-bootstrap.log`). To ověřuje konfiguraci v tomto
-  pracovním prostředí, ne obecnou kompatibilitu se zařízeními Android.
-- AGP 8.9 podporuje projektové `compileSdk 35`; oficiální tabulka AGP uvádí pro API 35 minimum
-  AGP 8.6.0. Nastavené hodnoty min/target SDK jsou 29/35.
+- Dokumentace Kotlinu uvádí pro 2.4.20–2.4.21 plnou podporu Gradlu 7.6.3–9.7.0 a AGP 8.5.2–9.3.1.
+  Kombinace `Gradle 9.7.0 + AGP 9.3.1 + Kotlin 2.4.21` je na horní hranici obou rozsahů:
+  [matice Kotlinu](https://kotlinlang.org/docs/gradle-configure-project.html),
+  [matice AGP](https://developer.android.com/build/releases/about-agp) (ověřeno 2026-12-20). Důvody v §21.
+- Gradle, Kotlin i Java běží na nástrojovém řetězci 21.
+- `compileSdk 37.1` vyžaduje podle tabulky AGP nejméně AGP 9.3.1. Platforma 37.1 je v toolchainu i v image CI
+  runneru; platforma 36 v toolchainu není. Nastavené hodnoty min/target SDK jsou 29/36.
 - Plugin Compose compileru sleduje od Kotlinu 2.0 jeho verzi; samostatně se nepřidává starší
   artefakt `androidx.compose.compiler:compiler`.
 
@@ -125,8 +119,8 @@ distribuce Gradlu nejsou předmětem nového schvalování licencí v tomto audi
 
 | Závislost | Verze | Licence | Zdroj a účel |
 |---|---|---|---|
-| `com.github.mwiede:jsch` | 2.28.0 | BSD-3-Clause; přibalené JZlib BSD-3-Clause a jBCrypt ISC | [POM Maven Central](https://repo.maven.apache.org/maven2/com/github/mwiede/jsch/2.28.0/jsch-2.28.0.pom), [LICENSE](https://github.com/mwiede/jsch/blob/jsch-2.28.0/LICENSE.txt), [JZlib](https://github.com/mwiede/jsch/blob/jsch-2.28.0/LICENSE.JZlib.txt), [jBCrypt](https://github.com/mwiede/jsch/blob/jsch-2.28.0/LICENSE.jBCrypt.txt); SSH transport a autentizace |
-| `org.bouncycastle:bcprov-jdk18on` | 1.83 | MIT (Bouncy Castle licence) | [POM Maven Central](https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.83/bcprov-jdk18on-1.83.pom), [LICENSE](https://github.com/bcgit/bc-java/blob/r1rv83/LICENSE.html); Ed25519/Curve25519 a další kryptografické implementace na Androidu |
+| `com.github.mwiede:jsch` | 2.28.9 | BSD-3-Clause; přibalené JZlib BSD-3-Clause a jBCrypt ISC | [POM Maven Central](https://repo.maven.apache.org/maven2/com/github/mwiede/jsch/2.28.9/jsch-2.28.9.pom), [LICENSE](https://github.com/mwiede/jsch/blob/jsch-2.28.9/LICENSE.txt), [JZlib](https://github.com/mwiede/jsch/blob/jsch-2.28.9/LICENSE.JZlib.txt), [jBCrypt](https://github.com/mwiede/jsch/blob/jsch-2.28.9/LICENSE.jBCrypt.txt); SSH transport a autentizace |
+| `org.bouncycastle:bcprov-jdk18on` | 1.87 | MIT (Bouncy Castle licence) | [POM Maven Central](https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.pom), [LICENSE](https://github.com/bcgit/bc-java/blob/r1rv87/LICENSE.html); Ed25519/Curve25519 a další kryptografické implementace na Androidu |
 
 Oba oficiální POMy přečteny; nepřidávají další tranzitivní závislosti. ISC je permisivní
 licence (přibalená část JSch). **Výslovná výjimka z D7: schváleno správcem
@@ -177,6 +171,8 @@ Plné SHA commitů: Manrope `b31870aff700ab7a1d74fa0c6887d95beb9e0037` (posledn�
 Manrope má funkci `tnum` (tabulární číslice), JetBrains Mono je neproporcionální sám.
 
 ### Přímé doplnění pro rychlostní test (M2, ověřeno 2026-10-26)
+
+> Stav při zavedení OkHttp 5.3.2. Od 2026-12-20 je v projektu 5.5.1 a Okio 3.18.1, viz §21.
 
 | Artefakt | Verze | Licence | Zdroj | Role |
 |---|---|---|---|---|
@@ -249,7 +245,7 @@ než DataStore; vhodnost lze znovu posoudit, až vznikne potřeba databázových
 | Varianta | Rozhodnutí | Důvod |
 |---|---|---|
 | Compose Multiplatform Gradle plugin | V M0 se nepoužívá | Uživatelské rozhraní je nativní Android Jetpack Compose; potřebu kompilátoru zajišťuje Kotlin Compose compiler plugin. Modul `shared` má androidTarget a JVM, bez iOS targetu. |
-| Compose BOM 2025.08.00 | Zvoleno v M0 | Ověřená sada Compose 1.9 pro nakonfigurované `compileSdk 35`; verze součástí BOM jsou doloženy jeho POM. |
+| Compose BOM 2025.08.00 | Zvoleno v M0, od 2026-12-20 nahrazeno 2026.12.00 (§21) | Ověřená sada Compose 1.9 pro nakonfigurované `compileSdk 35`; verze součástí BOM jsou doloženy jeho POM. |
 | SQLDelight | V M1a se nepoužívá | SQL schéma, generování kódu a plugin nemají pro desítky uložených profilů přínos oproti zvolené variantě DataStore + JSON. |
 | Room KMP | V M1a se nepoužívá | Pro současný rozsah přidává složitější KMP konfiguraci než DataStore. |
 | JUnit4 / Compose UI test přes `ui-test-junit4` | Odmítnuto pro projektové classpathy | POM/LICENSE JUnit4 4.13.2 uvádí EPL-1.0, která není v povolených licencích D7. JVM testy používají TestNG a UI testy vlastní platformní `Instrumentation`/`UiAutomation`; testování zůstává povinné. |
@@ -501,10 +497,10 @@ Android/JVM verze a katalog se nemění. Licence knihoven byly ověřeny 2026-10
 
 | Komponenta | Verze | Licence | Oficiální zdroj / účel |
 |---|---|---|---|
-| Kotlin/Native, stdlib a kotlin-test | 2.2.20 | Apache-2.0, soupis přibalených částí v licenci Kotlinu | [Kotlin licence](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md); existující Kotlin plugin, nově native targety |
-| kotlinx-coroutines-core, kotlinx-coroutines-test (iosarm64, iossimulatorarm64) | 1.10.2 | Apache-2.0 | [LICENSE](https://github.com/Kotlin/kotlinx.coroutines/blob/1.10.2/LICENSE.txt), [Maven core](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-iosarm64/1.10.2/); existující přímé závislosti |
-| kotlinx-serialization-core, kotlinx-serialization-json (iosarm64, iossimulatorarm64) | 1.9.0 | Apache-2.0 | [LICENSE](https://github.com/Kotlin/kotlinx.serialization/blob/v1.9.0/LICENSE.txt), [Maven JSON](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-iosarm64/1.9.0/); existující JSON knihovna |
-| atomicfu, atomicfu-iosarm64, atomicfu-iossimulatorarm64 včetně cinterop | 0.26.1 | Apache-2.0 | [LICENSE](https://github.com/Kotlin/kotlinx-atomicfu/blob/0.26.1/LICENSE.txt), [POM](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/atomicfu/0.26.1/atomicfu-0.26.1.pom); nová native tranzitivní závislost coroutines |
+| Kotlin/Native, stdlib a kotlin-test | 2.4.21 | Apache-2.0, soupis přibalených částí v licenci Kotlinu | [Kotlin licence](https://github.com/JetBrains/kotlin/blob/v2.2.20/license/README.md); existující Kotlin plugin, nově native targety |
+| kotlinx-coroutines-core, kotlinx-coroutines-test (iosarm64, iossimulatorarm64) | 1.11.0 | Apache-2.0 | [LICENSE](https://github.com/Kotlin/kotlinx.coroutines/blob/1.11.0/LICENSE.txt), [Maven core](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-iosarm64/1.11.0/); existující přímé závislosti |
+| kotlinx-serialization-core, kotlinx-serialization-json (iosarm64, iossimulatorarm64) | 1.13.0 | Apache-2.0 | [LICENSE](https://github.com/Kotlin/kotlinx.serialization/blob/v1.13.0/LICENSE.txt), [Maven JSON](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-iosarm64/1.13.0/); existující JSON knihovna |
+| atomicfu, atomicfu-iosarm64, atomicfu-iossimulatorarm64 včetně cinterop | 0.32.1 | Apache-2.0 | [LICENSE](https://github.com/Kotlin/kotlinx-atomicfu/blob/0.32.1/LICENSE.txt), [POM](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/atomicfu/0.32.1/atomicfu-0.32.1.pom); nová native tranzitivní závislost coroutines |
 
 SHA-256 Apple artefaktů a jejich metadat jsou doplněny do `gradle/verification-metadata.xml`.
 Získání z oficiálního Maven Central bylo porovnáno s publikovanými SHA-1 sidecary a u souborů
@@ -592,7 +588,7 @@ licence byly zkontrolovány v tagu 2.84.0 spolu s [NOTICE](https://github.com/ap
 ## 9. Offline licence v O aplikaci (P3, ověřeno 2026-11-01)
 
 P3 nepřidává závislosti ani nemění verze. Offline atribuce pokrývají stejných sedm Swift
-balíčků z §8 a Kotlin 2.2.20, coroutines 1.10.2, serialization 1.9.0 a atomicfu 0.26.1 z §6.
+balíčků z §8 a Kotlin 2.4.21 (od 2026-12-20, texty beze změny, §21), coroutines 1.11.0, serialization 1.13.0 a atomicfu 0.32.1 z §6.
 Licenční texty a oznámení byly znovu načteny přes oficiální GitHub API z přesných tagů
 uvedených v těchto tabulkách dne 2026-11-01; nejde o texty pohyblivé větve main.
 
@@ -887,6 +883,8 @@ Ověřeno 2026-12-02 v Android Developers a příkazem `javap -constants` nad `p
 
 ## 18. Zámek SSH: Biometric a Fragment (zadání 50, ověřeno 2026-12-02)
 
+> Verze v této části platily při zavedení zámku. Od 2026-12-20 jsou Biometric 1.4.0 a Fragment 1.9.2, viz §21.
+
 Ověřeno na build-hostu 2026-12-02: verze z `maven-metadata.xml` Google Maven, licence z oficiálních POM
 téhož dne, `minCompileSdk` z `META-INF/com/android/build/gradle/aar-metadata.properties` v AAR.
 
@@ -992,3 +990,71 @@ Instrumentační fáze používá testovací `VpnService` a omezuje tunel na bal
 `addAllowedApplication`. `allowBypass` dovoluje explicitní vazbu na podkladovou Wi-Fi. AOSP při
 dotazu na výchozí síť kontroluje VPN volajícího UID a její schopnosti. Ověřeno 2026-12-19.
 [Android Developers, VPN](https://developer.android.com/develop/connectivity/vpn#per-app) · [VpnService.Builder](https://developer.android.com/reference/android/net/VpnService.Builder) · [AOSP Android 15, ConnectivityService](https://android.googlesource.com/platform/packages/modules/Connectivity/+/android-15.0.0_r1/service/src/com/android/server/ConnectivityService.java).
+
+## 21. Kolo aktualizace 2026-12 (D41, ověřeno 2026-12-20)
+
+### Etapa 1: Gradle 9.7.0, AGP 9.3.1, Kotlin 2.4.21, compileSdk 37.1
+
+| Volba | Proč | Zdroj |
+|---|---|---|
+| AGP 9.3.1, ne 9.5.3 | Kotlin dokumentuje AGP nejvýš 9.3.1 (2.4.21) a 9.4.1 (2.5.0). AGP 9.5 je mimo obě řady. | [matice Kotlinu](https://kotlinlang.org/docs/gradle-configure-project.html) |
+| Kotlin 2.4.21, ne 2.5.0 | 2.5.0 vyšel 2026-12-02 a žádná zvolená knihovna ho nevyžaduje. | [metadata KGP](https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/maven-metadata.xml) |
+| compileSdk 37.1, ne 36 | Compose 1.13.1 vyžaduje 37.1 a Biometric 1.4.0 36.1 (`aar-metadata.properties` v AAR). Na chování aplikace za běhu compileSdk vliv nemá, to řídí targetSdk. | [tabulka AGP](https://developer.android.com/build/releases/about-agp) |
+
+- AGP 9 má vestavěný Kotlin, plugin `org.jetbrains.kotlin.android` se proto odebral:
+  [přechod](https://developer.android.com/build/migrate-to-built-in-kotlin).
+- `:shared` používá `com.android.kotlin.multiplatform.library` místo `com.android.library` + `androidTarget()`:
+  [plugin](https://developer.android.com/kotlin/multiplatform/plugin).
+- **Testy `:shared` na Androidu jsou úloha `testAndroidHostTest`.** Samotné `testDebugUnitTest` je už nespustí, proto
+  příkazy v CI, vydání i dokumentaci obsahují `:shared:allTests`.
+- Licenční texty Kotlin/Native ve složce `kotlin-native/licenses/third_party` jsou v tagách `v2.2.20` a `v2.4.21` shodné
+  (porovnané SHA objektů Git). V `license/README.md` přibyly jen části kompilátoru a testovacích nástrojů.
+- `kotlin-native-prebuilt-2.4.21-macos-aarch64.tar.gz` byl stažený z Maven Central jen kvůli součtu, SHA-1 souhlasí
+  s publikovaným sidecar souborem. Překlad ve workflow `iOS` s Kotlinem 2.4.21 a novými knihovnami má stav **NOT RUN**.
+  Podle D42 je povinný před příštím iOS kolem. Android 2.2.1 lze vydat nezávisle na kontrolách iOS.
+
+### Etapa 2: knihovny
+
+Přímé verze uvádí tabulka v §1, úplný graf [licenční inventář](project-license-inventory.tsv) (163 souřadnic: aplikace 155,
+Android unit testy 163, JVM testy 18) a [evidence POM](public-license-verification.tsv). POM nových verzí byly 2026-12-20
+staženy přímo z Google Maven a Maven Central. Licence zůstávají Apache-2.0, BSD-3-Clause, MIT a ISC (jen jBCrypt v JSch).
+
+- **Přibylo** (tranzitivně, vše Apache-2.0): `navigationevent`, `window`, `graphics-shapes`, `material3-ripple`,
+  `runtime-retain` a `kotlinx-atomicfu` 0.28.0. **Ubylo:** `material-icons-core`, staré `kotlin-parcelize-runtime`,
+  `kotlin-android-extensions-runtime` a `kotlin-stdlib-common`.
+- **Fragment 1.9.2** zůstává připnutý: Biometric 1.4.0 přináší 1.6.2. Lifecycle už je v projektu 2.11.1, takže důvod
+  proti řadě 1.9 z §18 odpadl.
+- **DataStore 1.3.0** balí `IOException` ze serializeru do další výjimky s cestou k souboru
+  (`FileDiagnostics.attachFileDebugInfo`). Soubor zařízení z novější verze aplikace by se proto hlásil jako chyba čtení;
+  `AndroidDeviceStore` hledá původní příčinu v řetězci `cause`. Formát souborů se nemění.
+- **JSch 2.28.9** odmítne server, jehož typ klíče neodpovídá dohodnutému algoritmu, a hlídá délky v paketech, SFTP
+  a výzvách přihlášení. `ChannelSftp.rename` (§14) a pořadí nastavení `SO_TIMEOUT` se nezměnily, porovnáno ve zdrojích
+  mezi tagy `jsch-2.28.0` a `jsch-2.28.9`. Přibalené licenční texty jsou shodné.
+- **Bouncy Castle 1.87:** v licenci se změnil jen rok (2000–2026).
+- **OkHttp 5.5.1:** `PublicSuffixDatabase.list` je bajtově shodný s 5.3.2, výjimka MPL-2.0 trvá. Encrypted Client Hello je
+  volitelné a NetKit ho nezapíná. Příchozí zprávy WebSocketu dál nemají velikostní strop (zadání 27).
+- **kotlinx.serialization 1.13.0:** přeskakování neznámých klíčů je dál nerekurzivní; limit hloubky 16 zůstává.
+- **iOS:** coroutines 1.11.0, serialization 1.13.0 a atomicfu 0.32.1 mají stejné licenční texty jako dosud. Na Linuxu se
+  ověřily jen jejich součty; překlad a testy pro iOS jsou **NOT RUN**.
+- Nová pravidla lintu z Compose našla čtení textů a národního prostředí, které by se po změně konfigurace
+  neobnovilo. Opraveno na `LocalResources` a `LocalConfiguration`.
+
+### Etapa 3: targetSdk 36
+
+Zdroj: [změny pro aplikace cílící na Android 16](https://developer.android.com/about/versions/16/behavior-changes-16)
+a [změny pro všechny aplikace](https://developer.android.com/about/versions/16/behavior-changes-all), přečteno 2026-12-20.
+
+| Změna Androidu 16 | Dopad na NetKit |
+|---|---|
+| Odhlášení z edge-to-edge (`windowOptOutEdgeToEdgeEnforcement`) přestává platit | Žádný. Aplikace i konfigurační aktivity widgetů volají `enableEdgeToEdge()` a atribut nepoužívají. |
+| Prediktivní zpět je výchozí, `onBackPressed` a `KEYCODE_BACK` se nevolají | Manifest už má `enableOnBackInvokedCallback="true"` a zpět řeší jen `BackHandler`. `onBackPressed` se nikde nevolá. |
+| Na displejích od sw600dp se ignoruje orientace, změna velikosti a poměr stran | Aplikace orientaci ani poměr stran nezamyká a od 600 dp přepíná na postranní navigaci (`MainActivity`). |
+| `elegantTextHeight` se ignoruje | Atribut se nepoužívá. |
+| `scheduleAtFixedRate` dožene nejvýš jeden zmeškaný běh | Volání se nepoužívá. |
+| Oprávnění lokální sítě | Zatím se vynucuje jen volitelně (`RESTRICT_LOCAL_NETWORK`). Stránka ho popisuje jako budoucí oprávnění, které při cílení na API 36 není potřeba. Podle [stránky oprávnění](https://developer.android.com/privacy-and-security/local-network-permission) platí až pro targetSdk 37 (`docs/publikace-play.md` §4). |
+| Safer Intents (`intentMatchingFlags`) | Jen po výslovném zapnutí. NetKit ho nezapíná a widgety spouštějí vlastní explicitní komponenty. |
+| Zarovnání nativních knihoven na 16 KB | `zipalign -c -P 16` nad release APK: PASS pro `libandroidx.graphics.path.so` a `libdatastore_shared_counter.so` ve všech čtyřech ABI. |
+
+- `tools/m1_provision.py` přijímá kromě `netkit-api35` i nové vlastní AVD `netkit-api36` (stejný `config.ini`, obraz
+  `system-images;android-36;google_apis;x86_64` z existujícího toolchainu). Sdílené `rex-api35` dál odmítá.
+- Regrese na Androidu 16 v emulátoru: viz interní report 81. Na fyzickém telefonu **NOT RUN**.

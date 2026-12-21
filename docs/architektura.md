@@ -6,7 +6,7 @@ Stav testů a požadavky na fyzické zařízení uvádí [testování](testovani
 
 ## 1. Moduly
 
-- `:shared`: Kotlin Multiplatform s cíli `androidTarget()` a `jvm()`. Od iOS P0 se na macOS
+- `:shared`: Kotlin Multiplatform s cíli `android` (plugin `com.android.kotlin.multiplatform.library`) a `jvm()`. Od iOS P0 se na macOS
   nebo s `-Pnetkit.ios=true` přidávají `iosArm64()` a `iosSimulatorArm64()`. Společné modely,
   čistá logika a WoL controller jsou v `src/commonMain`; testy v `src/commonTest`.
 - `:androidApp`: Compose UI, Android ViewModely, síťové implementace, úložiště,

@@ -98,7 +98,7 @@ suspend fun captureLanListEvidence(instrumentation: Instrumentation, activity: C
     suspend fun firstFrameMs(legacy: Boolean): Double {
         // Empty screen first, so every measurement starts from the same state.
         instrumentation.runOnMainSync { activity.setContent { Text("reset") } }
-        instrumentation.waitForIdleSync()
+        instrumentation.mainThreadPass()
         val drawn = CompletableDeferred<Long>()
         val started = System.nanoTime()
         instrumentation.runOnMainSync {
@@ -115,7 +115,7 @@ suspend fun captureLanListEvidence(instrumentation: Instrumentation, activity: C
             }
         }
         val end = withTimeout(10_000) { drawn.await() }
-        instrumentation.waitForIdleSync()
+        instrumentation.mainThreadPass()
         return (end - started) / 1_000_000.0
     }
     // Warm-up of both paths (class loading, fonts), then alternating measured runs.
@@ -142,7 +142,7 @@ suspend fun captureLanListEvidence(instrumentation: Instrumentation, activity: C
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     awaitNode(instrumentation) { it.text?.toString() == identity }
     awaitNode(instrumentation) { it.viewIdResourceName == "devices_row_10.0.0.1" }
     check(findNode(instrumentation) { it.viewIdResourceName == "devices_row_10.0.0.254" } == null) { "last row composed before scrolling" }
@@ -152,12 +152,12 @@ suspend fun captureLanListEvidence(instrumentation: Instrumentation, activity: C
     delay(800)
     screenshot("lan-list-top.png")
     withContext(Dispatchers.Main) { listState.scrollToItem(254) }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     awaitNode(instrumentation) { it.viewIdResourceName == "devices_row_10.0.0.254" }
     marker("LAN_LIST:SCROLL_END_ROW_254:PASS")
     // Anchor: with row 10.0.0.100 first visible, hosts appearing above it must not move it.
     withContext(Dispatchers.Main) { listState.scrollToItem(100) }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     // The first visible item (an item partly inside the top content padding does not count).
     fun firstKey() = listState.layoutInfo.visibleItemsInfo.first { it.index == listState.firstVisibleItemIndex }.key
     val anchor = withContext(Dispatchers.Main) { firstKey() }
@@ -165,9 +165,9 @@ suspend fun captureLanListEvidence(instrumentation: Instrumentation, activity: C
     check(anchor == "device:10.0.0.100") { "anchor $anchor" }
     val growing = syntheticDevices(253, first = 2)
     instrumentation.runOnMainSync { shown = growing.filter { it.address != "10.0.0.50" } }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     instrumentation.runOnMainSync { shown = growing }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     delay(300)
     val after = withContext(Dispatchers.Main) { firstKey() }
     marker("LAN_LIST:ANCHOR_AFTER:$after")
@@ -202,7 +202,7 @@ suspend fun captureLanIpv6Evidence(instrumentation: Instrumentation, activity: C
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     awaitNode(instrumentation) { it.text?.toString() == identity }
     awaitNode(instrumentation) { it.text?.toString() == "${wifi.address}/${wifi.prefix}" }
     marker("LAN_INFO:CARD:PASS")
@@ -327,5 +327,5 @@ private fun findNode(instrumentation: Instrumentation, predicate: (Accessibility
         for (index in 0 until node.childCount) node.getChild(index)?.let(::find)?.let { return it }
         return null
     }
-    return instrumentation.uiAutomation.rootInActiveWindow?.let(::find)
+    return instrumentation.freshRoot()?.let(::find)
 }

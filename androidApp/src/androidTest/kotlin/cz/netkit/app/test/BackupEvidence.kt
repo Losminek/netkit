@@ -47,7 +47,7 @@ internal suspend fun backupEvidence(test: Instrumentation, app: M1TestApplicatio
         for (language in listOf("cs", "en")) {
             app.sshStore.update { SshData(profiles = listOf(keyed), keys = listOf(key)) }
             test.runOnMainSync { locales.applicationLocales = LocaleList.forLanguageTags(language) }
-            val activity = test.startActivitySync(Intent(app, MainActivity::class.java)
+            val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             current = activity
             check(activity.resources.configuration.locales[0].language == language)

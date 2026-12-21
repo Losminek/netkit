@@ -76,7 +76,7 @@ jobs:
           ./gradlew --no-daemon --dependency-verification strict
           "-PnetkitAllowPlaceholderWeb=$ALLOW_PLACEHOLDER"
           -PnetkitRequireReleaseManifest=true
-          testDebugUnitTest lintDebug assembleRelease
+          testDebugUnitTest :shared:allTests lintDebug assembleRelease
 
       - name: Package and checksum
         env:
@@ -87,7 +87,7 @@ jobs:
           cp androidApp/build/outputs/mapping/release/mapping.txt "dist/netkit-${VERSION}-mapping.txt"
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           # Output captured first: inside `if`, a failing aapt2 would only read as "not found".
-          permissions=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "dist/netkit-${VERSION}-unsigned.apk")
+          permissions=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "dist/netkit-${VERSION}-unsigned.apk")
           printf '%s\n' "$permissions"
           if grep -q REQUEST_INSTALL_PACKAGES <<<"$permissions"; then
             echo "::error::REQUEST_INSTALL_PACKAGES must never be in the APK"

@@ -74,7 +74,7 @@ suspend fun shareResultsEvidence(test: Instrumentation, app: M1TestApplication, 
     }
     suspend fun settle() {
         delay(1_200)
-        test.waitForIdleSync()
+        test.mainThreadPass()
         try { test.uiAutomation.waitForIdle(500, 5_000) } catch (_: java.util.concurrent.TimeoutException) { }
     }
     suspend fun scrollTo(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
@@ -138,7 +138,7 @@ suspend fun shareResultsEvidence(test: Instrumentation, app: M1TestApplication, 
     try {
         SHARE_LOCATION.forEach { test.uiAutomation.grantRuntimePermission(app.packageName, it) }
         test.runOnMainSync { localeManager.applicationLocales = LocaleList(Locale.forLanguageTag("cs")) }
-        activity = test.startActivitySync(Intent(app, MainActivity::class.java)
+        activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         lateinit var live: WifiLiveViewModel
         test.runOnMainSync { live = ViewModelProvider(activity as MainActivity)[WifiLiveViewModel::class.java] }

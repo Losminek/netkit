@@ -1,9 +1,10 @@
 # NetKit — ochrana soukromí
 
-**Závazné české znění je na <https://www.daniel.losak.cz/netkit/privacy>. Datum účinnosti pro verzi 2.2.0: 19. 12. 2026.**
+**Závazné české znění je na <https://www.daniel.losak.cz/netkit/privacy>. Datum účinnosti pro verzi 2.2.0: 20. 12. 2026.**
 Správce a kontakt: Daniel Lošák, info@losak.cz.
 
-Technická předloha pro Android 2.2.0 připravená ke zveřejnění na webu před vydáním aplikace.
+Technická předloha zásad pro Android 2.2.0, zveřejněných na webu 20. 12. 2026.
+Týž den po vydání byla na web i sem doplněna věta o adrese vlastního DNS serveru v exportu (oddíl 3).
 Odkazy s číslem D vedou na technickou evidenci a na webu se vynechávají.
 Při rozporu platí české znění na webu.
 
@@ -156,7 +157,7 @@ Profil ukládá název, cíl, port a volbu zobrazení varování. Přihlašovac�
 až v živé relaci. U sériové konzole dostává vstup zařízení na vybraném USB portu.
 Android řídí přístup ke konkrétnímu USB převodníku. [D31](data-toky.md#d31)
 
-Při spuštění nástroje DNS záznamy dostane jméno a typ záznamu standardně resolver aktivní sítě. Zadáte-li IP jiného DNS serveru, obdrží dotaz tento server nešifrovaně na portu 53 přes UDP a při zkrácené odpovědi také přes TCP. Cestu určuje adresa serveru. Dotaz na místní server může jít přes Wi-Fi mimo VPN. Adresa zadaného resolveru se neukládá do historie, předvoleb ani zálohy.
+Při spuštění nástroje DNS záznamy dostane jméno a typ záznamu standardně resolver aktivní sítě. Zadáte-li IP jiného DNS serveru, obdrží dotaz tento server nešifrovaně na portu 53 přes UDP a při zkrácené odpovědi také přes TCP. Cestu určuje adresa serveru. Dotaz na místní server může jít přes Wi-Fi mimo VPN. Adresa zadaného resolveru se neukládá do historie, předvoleb ani zálohy. Je však součástí výsledku, a tedy i jeho exportu, kopie nebo sdílení.
 Volba porovnání odešle stejný dotaz také resolveru Wi-Fi mimo VPN a může mu prozradit
 interní název. Porovnání je dostupné jen bez vlastního DNS serveru. Ve Web/TLS dostane zadaný server a případné cíle přesměrování zdrojovou
 IP, čas, označení klienta `NetKit/<verze>` a požadovanou cestu včetně parametrů. HTTP přenáší tyto údaje nešifrovaně.

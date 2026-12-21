@@ -60,7 +60,7 @@ suspend fun captureWifiVendorEvidence(
                 }
             }
         }
-        instrumentation.waitForIdleSync()
+        instrumentation.mainThreadPass()
     }
 
     // List: three collapsed rows; the vendor line sits directly under the first SSID only.
@@ -107,7 +107,7 @@ private fun vendorTextNodes(instrumentation: Instrumentation, text: String): Lis
         if (node.isVisibleToUser && node.text?.toString() == text) add(node)
         for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
     }
-    instrumentation.uiAutomation.rootInActiveWindow?.let(::visit)
+    instrumentation.freshRoot()?.let(::visit)
 }
 
 private fun findVendorText(instrumentation: Instrumentation, text: String) = vendorTextNodes(instrumentation, text).firstOrNull()

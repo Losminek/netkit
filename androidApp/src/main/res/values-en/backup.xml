@@ -9,7 +9,7 @@
     <string name="backup_export">Create backup</string>
     <string name="backup_open">Open backup to restore</string>
     <string name="backup_unlock">Decrypt and preview</string>
-    <string name="backup_preview">Select sections to restore. Preferences, favorites, servers and settings will be replaced. Profiles and devices will be merged.</string>
+    <string name="backup_preview">Select sections to restore. Preferences, favourites, servers and settings will be replaced. Profiles and devices will be merged.</string>
     <string name="backup_changes">Added %1$d · changed %2$d · skipped %3$d</string>
     <string name="backup_restore">Restore selected sections</string>
     <string name="backup_restart_note">NetKit will prepare the changes and close. All changes will take effect together on the next launch. If an affected store changes before then, the restore will be canceled.</string>
@@ -29,7 +29,7 @@
     <string name="backup_known_hosts">Trusted SSH hosts</string>
     <string name="backup_wol">Wake-on-LAN devices</string>
     <string name="backup_tools">Tool preferences</string>
-    <string name="backup_favorites">Favorite targets</string>
+    <string name="backup_favorites">Favourite targets</string>
     <string name="backup_servers">LibreSpeed and iperf3 servers</string>
     <string name="backup_retry_start">Restore could not finish. NetKit will retry on its next launch.</string>
     <string name="backup_credential_text">The backup contains text that looks like a credential. Check commands, snippets and notes.</string>

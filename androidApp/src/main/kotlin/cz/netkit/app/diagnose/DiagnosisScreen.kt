@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import cz.netkit.shared.net.NetKind
 internal fun DiagnosisScreen(model: DiagnosisViewModel, retry: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = LocalActivity.current
     LifecycleResumeEffect(model) {
         model.resume()
@@ -70,9 +72,9 @@ internal fun DiagnosisScreen(model: DiagnosisViewModel, retry: () -> Unit, onBac
                         result.steps.forEach { (step, status) -> StepRow(step, status, result.facts) }
                     }
                     NeutralButton(stringResource(R.string.report_share), {
-                        val text = diagnosisShareText(result, { context.getString(it.label) },
-                            { context.getString(it.label) }, { context.getString(it.label) })
-                        if (!shareText(context, context.getString(R.string.d75_title), text))
+                        val text = diagnosisShareText(result, { resources.getString(it.label) },
+                            { resources.getString(it.label) }, { resources.getString(it.label) })
+                        if (!shareText(context, resources.getString(R.string.d75_title), text))
                             Toast.makeText(context, R.string.report_share_failed, Toast.LENGTH_SHORT).show()
                     })
                 }

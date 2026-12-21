@@ -6,7 +6,7 @@
     <string name="lan73_split_disabled">VPN and Wi-Fi comparison uses each network’s DNS. Clear the Server field to compare.</string>
     <string name="lan73_dns_refused">The DNS server refused the connection.</string>
     <string name="lan73_dns_result">%1$s · %2$s · %3$d ms</string>
-    <string name="lan73_neighbors">Neighbors</string>
+    <string name="lan73_neighbors">Neighbours</string>
     <string name="lan73_neighbor_help">Find MikroTik and Ubiquiti devices on this Wi-Fi network. Discovery takes up to 10 seconds.</string>
     <string name="lan73_mndp_busy">UDP port 5678 is in use. Only Ubiquiti discovery ran.</string>
     <string name="lan73_neighbor_count">Devices found: %1$d</string>

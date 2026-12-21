@@ -20,7 +20,7 @@ Implementátor opravuje nálezy. Revizor po opravě znovu čte diff, ne jen kome
 3. Přečíst **report** v interní pracovní záznam a porovnat tabulku AC → důkaz → mezera s kódem.
    Report je tvrzení, ne důkaz.
 4. Spustit sám klíčové kontroly po poslední změně kódu:
-   `./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug`, grep `commonMain`,
+   `./gradlew --no-daemon testDebugUnitTest :shared:allTests lintDebug assembleDebug`, grep `commonMain`,
    `agent-semgrep` na změněné cesty, secret-scan `--staged` na výsledném stavu.
 5. Prověřit manifest diff, závislosti (`zavislosti.md` odpovídá `*.gradle.kts` a lockfile/metadatům)
    a `bezpecnost.md`.

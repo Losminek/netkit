@@ -3,10 +3,16 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
 }
 kotlin {
-    androidTarget()
+    android {
+        namespace = "cz.netkit.shared"
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
+        minSdk = 29
+        // commonTest on the Android target: :shared:testAndroidHostTest.
+        withHostTest {}
+    }
     jvm()
     jvmToolchain(21)
     // Keep the existing Linux/Android build free of Apple targets by default.
@@ -36,7 +42,7 @@ kotlin {
             implementation(kotlin("test-testng"))
             implementation(libs.testng)
         }
-        androidUnitTest.dependencies {
+        getByName("androidHostTest").dependencies {
             implementation(kotlin("test-testng"))
             implementation(libs.testng)
         }
@@ -54,13 +60,4 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
         resources.resolve("values/vlna7_diagnostika.xml"), resources.resolve("values-en/vlna7_diagnostika.xml"),
         resources.resolve("font/manrope.ttf"), resources.resolve("font/jetbrains_mono.ttf"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
-}
-android {
-    namespace = "cz.netkit.shared"
-    compileSdk = 35
-    defaultConfig { minSdk = 29 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
 }

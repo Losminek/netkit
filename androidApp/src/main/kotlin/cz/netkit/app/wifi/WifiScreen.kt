@@ -49,7 +49,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -116,6 +118,7 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
     var permissionRequested by rememberSaveable { mutableStateOf(viewModel.permissionWasRequested()) }
     var elapsedNow by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = remember(context) { context.activity() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var issue by remember { mutableStateOf(viewModel.accessIssue(permissionRequested, false)) }
@@ -186,9 +189,9 @@ fun WifiScreen(viewModel: WifiViewModel, modifier: Modifier = Modifier) {
     }
     fun togglePin(point: AccessPoint) {
         val message = when (viewModel.togglePin(point)) {
-            PinChange.PINNED -> context.getString(R.string.wifi_pin_done)
-            PinChange.UNPINNED -> context.getString(R.string.wifi_unpin_done)
-            PinChange.LIMIT_REACHED -> context.getString(R.string.wifi_pin_limit, WIFI_PIN_LIMIT)
+            PinChange.PINNED -> resources.getString(R.string.wifi_pin_done)
+            PinChange.UNPINNED -> resources.getString(R.string.wifi_unpin_done)
+            PinChange.LIMIT_REACHED -> resources.getString(R.string.wifi_pin_limit, WIFI_PIN_LIMIT)
             PinChange.NO_BSSID -> null
         }
         message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
@@ -1052,7 +1055,7 @@ internal fun uniqueRowKeys(keys: List<String>): List<String> {
             else Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 recommendations.forEach { recommendation ->
                     Text(stringResource(R.string.wifi_recommendation_detail, bandLabel(recommendation.band), recommendation.channel,
-                        recommendation.widthMhz, String.format(Locale.getDefault(), "%.3e", recommendation.score)),
+                        recommendation.widthMhz, String.format(LocalConfiguration.current.locales[0], "%.3e", recommendation.score)),
                         style = NetKitType.body, color = colors.text)
                     if (recommendation.mayRequireDfs) Text(stringResource(R.string.wifi_dfs_warning), style = NetKitType.label, color = colors.warn)
                 }

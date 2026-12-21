@@ -1,9 +1,11 @@
 # NetKit — podklady veřejného vydání (F4)
 
-Stav 2026-12-19 (příprava Androidu 2.2.0). Závazné zásady jsou na
-<https://www.daniel.losak.cz/netkit/privacy>. Předchozí vydání 2.1.1 mělo účinnost
-od 4. 12. 2026. Pro 2.2.0 jsou připravené české a anglické předlohy s datem
-19. 12. 2026. Správce před vydáním promítne změny do obou jazykových verzí na webu.
+Stav 2026-12-21 (příprava Androidu 2.2.1). Závazné zásady jsou na
+<https://www.daniel.losak.cz/netkit/privacy> s účinností od 20. 12. 2026. Předchozí znění
+pro 2.1.1 platilo od 4. 12. 2026. Předlohy zásad pro 2.2.0 platí i pro 2.2.1.
+Věta o adrese vlastního DNS serveru v exportu, kopii a sdílení výsledku DNS záznamů
+je v obou jazykových verzích na webu od 20. 12. 2026.
+Při další změně zásad správce před vydáním promítne text do obou jazykových verzí na webu.
 V právních textech nepoužívej slovo „example“: publikační
 kontrola webu ho bere jako zástupný text a produkční build odmítne (EN proto „such as B3“).
 Otevřené zůstává potvrzení souhlasu provozovatele presetu `rychlost.zelina.eu` (D20).

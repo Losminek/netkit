@@ -1,10 +1,11 @@
 # NetKit — privacy policy
 
 **English translation for convenience. The binding Czech text is published at
-<https://www.daniel.losak.cz/netkit/privacy>. Effective date for version 2.2.0: 19 December 2026.**
+<https://www.daniel.losak.cz/netkit/privacy>. Effective date for version 2.2.0: 20 December 2026.**
 Controller and contact: Daniel Lošák, info@losak.cz.
 
-Technical source for Android 2.2.0, prepared for publication on the website before release.
+Technical source for the Android 2.2.0 policy published on the website on 20 December 2026.
+A sentence about the custom DNS server address in exports (section 3) was added here and on the website later that day.
 Numbered D references link to technical evidence and are omitted on the website.
 If the texts differ, the Czech website prevails.
 
@@ -169,7 +170,7 @@ Telnet sends all terminal input, including passwords and commands, to the select
 The profile stores its name, destination, port and warning preference. You enter credentials in the live session.
 For serial consoles, the device on the selected USB port receives the input. Android controls access to the selected USB adapter. [D31](data-toky.md#d31)
 
-By default, DNS records sends the name and record type to the active network’s resolver. If you enter the IP of another DNS server, that server receives the unencrypted query on port 53 over UDP and, for a truncated response, over TCP. The route depends on the server address. Queries to a local server can use Wi-Fi outside the VPN. The resolver address you enter is excluded from history, preferences and backups.
+By default, DNS records sends the name and record type to the active network’s resolver. If you enter the IP of another DNS server, that server receives the unencrypted query on port 53 over UDP and, for a truncated response, over TCP. The route depends on the server address. Queries to a local server can use Wi-Fi outside the VPN. The resolver address you enter is excluded from history, preferences and backups. It is part of the result, so it is included when you export, copy or share that result.
 Choosing to compare sends the same query to the Wi-Fi resolver outside the VPN and may
 disclose an internal name to that resolver. Comparison is available only when no custom DNS server is entered. In Web/TLS the chosen server and redirect
 destinations receive your source IP, request time, the client identifier `NetKit/<version>` and the requested path including query

@@ -88,7 +88,7 @@ suspend fun captureWifiSpectrumEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     awaitSpectrumNode(instrumentation) { it.text?.toString() == identity }
     // Chart description: channel 14 sentence and the centre-unknown width of the channel 6 trace.
     val outOfBand = context.getString(R.string.wifi_spectrum_channel14_out_of_band)
@@ -102,7 +102,7 @@ suspend fun captureWifiSpectrumEvidence(
     // The accessibility tree can be ahead of the composited frame (swiftshader): on warm runs the
     // screenshot otherwise caught the production screen MainActivity drew first.
     delay(1_500)
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     instrumentation.uiAutomation.waitForIdle(500, 5_000)
     screenshot("wifi-spectrum-axis24.png")
 
@@ -137,17 +137,17 @@ suspend fun captureWifiSpectrumEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     awaitSpectrumNode(instrumentation) { it.text?.toString() == longIdentity }
     val ssidBounds = Rect().also(awaitSpectrumNode(instrumentation) { it.text?.toString() == longSsid }::getBoundsInScreen)
     val noteBounds = Rect().also(awaitSpectrumNode(instrumentation) { it.text?.toString() == unknownWidth }::getBoundsInScreen)
-    val screen = Rect().also { instrumentation.uiAutomation.rootInActiveWindow!!.getBoundsInScreen(it) }
+    val screen = Rect().also { instrumentation.freshRoot()!!.getBoundsInScreen(it) }
     check(noteBounds.width() > 0 && noteBounds.height() > 0) { "note has no size: $noteBounds" }
     check(noteBounds.top >= ssidBounds.bottom - 1 && noteBounds.left == ssidBounds.left) { "note is not under the SSID: $ssidBounds / $noteBounds" }
     check(ssidBounds.right <= screen.right && noteBounds.right <= screen.right) { "legend runs off screen: $ssidBounds / $noteBounds" }
     marker("WIFI:SPECTRUM:LEGEND_LONG_SSID_FONT_1_3:UI_VERIFIED")
     delay(1_500)
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     instrumentation.uiAutomation.waitForIdle(500, 5_000)
     screenshot("wifi-spectrum-legend-long-ssid.png")
 
@@ -169,7 +169,7 @@ suspend fun captureWifiSpectrumEvidence(
             }
         }
     }
-    instrumentation.waitForIdleSync()
+    instrumentation.mainThreadPass()
     suspend fun bounds(text: String) = Rect().also(awaitSpectrumNode(instrumentation) { it.text?.toString() == text }::getBoundsInScreen)
     val nameBounds = bounds("AndroidWifi")
     val connectedBounds = bounds(context.getString(R.string.wifi_spectrum_connected))
@@ -198,5 +198,5 @@ private fun findSpectrumNode(instrumentation: Instrumentation, predicate: (Acces
         for (index in 0 until node.childCount) node.getChild(index)?.let(::find)?.let { return it }
         return null
     }
-    return instrumentation.uiAutomation.rootInActiveWindow?.let(::find)
+    return instrumentation.freshRoot()?.let(::find)
 }

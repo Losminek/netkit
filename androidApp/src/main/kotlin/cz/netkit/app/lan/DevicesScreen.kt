@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -609,7 +610,7 @@ private fun PingStats(state: LanDevicesState, device: LanDevice, viewModel: LanD
             tone = rttTone(average).takeUnless { it == Tone.OK } ?: Tone.NEUTRAL)
     val lossTile = when {
         stats == null || samples.isEmpty() -> StatTile(stringResource(R.string.lan_devices_ui_loss), missing)
-        else -> StatTile(stringResource(R.string.lan_devices_ui_loss), String.format(Locale.getDefault(), "%.0f", stats.lossPercent),
+        else -> StatTile(stringResource(R.string.lan_devices_ui_loss), String.format(LocalConfiguration.current.locales[0], "%.0f", stats.lossPercent),
             stringResource(R.string.lan_unit_percent), tone = when {
                 stats.received == stats.sent -> Tone.OK
                 stats.received == 0 -> Tone.ERR

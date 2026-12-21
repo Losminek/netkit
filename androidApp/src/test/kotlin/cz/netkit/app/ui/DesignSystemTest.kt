@@ -1,5 +1,6 @@
 package cz.netkit.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.TweenSpec
 import cz.netkit.app.ui.motion.HANGING_MINUS_GAP_EM
@@ -9,6 +10,10 @@ import cz.netkit.app.ui.motion.MotionToken
 import cz.netkit.app.ui.motion.formatSigned
 import cz.netkit.app.ui.motion.netKitTween
 import cz.netkit.app.ui.motion.numberFormat
+import cz.netkit.app.ui.motion.LIVE_STEP_MS
+import cz.netkit.app.ui.motion.breathingAt
+import cz.netkit.app.ui.motion.liveStepStart
+import cz.netkit.app.ui.motion.pulseAt
 import cz.netkit.app.ui.motion.reduceMotionFor
 import java.util.Locale
 import kotlin.test.*
@@ -35,6 +40,31 @@ class DesignSystemTest {
         assertTrue(reduceMotionFor(0f))
         assertFalse(reduceMotionFor(0.5f))
         assertFalse(reduceMotionFor(1f))
+    }
+
+    @Test fun livePulseRisesLinearlyThenRestsUntilTheNextPeriod() {
+        assertEquals(0f, pulseAt(0))
+        assertEquals(0.5f, pulseAt(700))
+        assertEquals(1f, pulseAt(1400))
+        assertEquals(1f, pulseAt(1999))
+        assertEquals(0f, pulseAt(2000))
+    }
+
+    @Test fun breathingMirrorsTheEasedFirstHalf() {
+        assertEquals(0f, breathingAt(0))
+        assertEquals(FastOutSlowInEasing.transform(0.5f), breathingAt(500))
+        assertEquals(1f, breathingAt(1000))
+        assertEquals(breathingAt(500), breathingAt(1500))
+        assertEquals(0f, breathingAt(2000))
+    }
+
+    @Test fun liveIndicatorsShareStepBoundariesRegardlessOfStartTime() {
+        assertTrue(LIVE_STEP_MS * 15 >= 1000)
+        val boundary = 123456L * LIVE_STEP_MS
+        assertEquals(boundary - LIVE_STEP_MS, liveStepStart(boundary - 1))
+        assertEquals(boundary, liveStepStart(boundary))
+        assertEquals(boundary, liveStepStart(boundary + LIVE_STEP_MS - 1))
+        assertEquals(boundary + LIVE_STEP_MS, liveStepStart(boundary + LIVE_STEP_MS))
     }
 
     @Test fun reducedMotionSnapsAndTokensKeepTheirDurations() {

@@ -111,10 +111,14 @@ class AndroidDeviceStore(
                 .also { store = it }
         }
     }
-    private fun failure(error: Exception): StoreReadException = when (error) {
-        is UnsupportedDeviceSchema -> StoreReadException(StoreFailure.UNSUPPORTED_SCHEMA, error.schema, error, lastArchivePath)
-        is CorruptionException -> StoreReadException(StoreFailure.CORRUPT, cause = error, archivePath = lastArchivePath)
-        else -> StoreReadException(StoreFailure.IO, cause = error, archivePath = lastArchivePath)
+    private fun failure(error: Exception): StoreReadException {
+        // DataStore 1.2+ wraps an IOException of the serializer in another one with file details.
+        val unsupported = generateSequence<Throwable>(error) { it.cause }.take(8).firstNotNullOfOrNull { it as? UnsupportedDeviceSchema }
+        return when {
+            unsupported != null -> StoreReadException(StoreFailure.UNSUPPORTED_SCHEMA, unsupported.schema, error, lastArchivePath)
+            error is CorruptionException -> StoreReadException(StoreFailure.CORRUPT, cause = error, archivePath = lastArchivePath)
+            else -> StoreReadException(StoreFailure.IO, cause = error, archivePath = lastArchivePath)
+        }
     }
     private suspend fun discoverArchive() = withContext(Dispatchers.IO) {
         // Only inspect direct private archive directories; never follow links or decode the original.

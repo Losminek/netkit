@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -477,7 +478,7 @@ private fun PingSummary(state: LanUiState) {
     val loss = if (state.sent>0) 100.0*(state.sent-state.received)/state.sent else 0.0
     val tiles = listOf(R.string.lan_metric_min to stats.minimum,R.string.lan_metric_avg to stats.average,R.string.lan_metric_max to stats.maximum)
         .map { (label,value) -> StatTile(stringResource(label),value?.let(::compact) ?: missing,if(value!=null) ms else null) } +
-        StatTile(stringResource(R.string.lan_metric_loss),String.format(Locale.getDefault(),"%.1f",loss),stringResource(R.string.lan_unit_percent),
+        StatTile(stringResource(R.string.lan_metric_loss),String.format(LocalConfiguration.current.locales[0],"%.1f",loss),stringResource(R.string.lan_unit_percent),
             tone=when { loss>=50.0 -> Tone.ERR; loss>0.0 -> Tone.WARN; else -> Tone.NEUTRAL })
     val counts = listOfNotNull(stringResource(R.string.lan_ping_counts,state.sent,state.received),
         stats.jitter?.let { stringResource(R.string.lan_ping_jitter,decimal(it)) }).joinToString(SEPARATOR)
@@ -646,6 +647,7 @@ private fun TraceTimelineRow(item: TraceItem, first: Boolean, last: Boolean, max
 @Composable
 private fun LanExportSheet(results: List<LanResult>, format: LanExport, error: Int?, viewModel: LanViewModel, onSave: () -> Unit) {
     val context=LocalContext.current
+    val resources=LocalResources.current
     val colors=NetKitTheme.colors
     val content by produceState<String?>(null,results,format) {
         value=null
@@ -673,7 +675,7 @@ private fun LanExportSheet(results: List<LanResult>, format: LanExport, error: I
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type=when(format) {LanExport.CSV->"text/csv";LanExport.JSON->"application/json";else->"text/plain"}
                         putExtra(Intent.EXTRA_TEXT,snapshot)
-                    },context.getString(R.string.lan_share)))
+                    },resources.getString(R.string.lan_share)))
                 } catch(_:Exception) {viewModel.exportIpcFailed()}
             },Modifier.weight(1f),enabled=ipcAllowed)
         }

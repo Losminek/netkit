@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provision/run/clean private NetKit fixtures on the isolated netkit-api35 emulator."""
+"""Provision/run/clean private NetKit fixtures on the isolated netkit-api35 or netkit-api36 emulator."""
 from __future__ import annotations
 
 import argparse
@@ -57,6 +57,10 @@ def fixture_evidence(phase: str, log: str) -> tuple[bool, list[str]]:
     return not missing, missing
 
 
+# Our own AVDs without a screen lock (docs/toolchain.md §6); the shared rex-api35 stays refused.
+OWN_AVDS = ('netkit-api35', 'netkit-api36')
+
+
 def notification_permission_commands(phase: str) -> list[list[str]]:
     """Zadání 42: POST_NOTIFICATIONS is granted only for ssh-background; every other phase starts denied
     and never asked (flags cleared), so the once-only runtime question is reproducible."""
@@ -86,8 +90,8 @@ class Provisioner:
 
     def guard(self) -> None:
         name = self.command(['emu', 'avd', 'name']).decode(errors='replace').splitlines()[0]
-        if name != 'netkit-api35':
-            raise ValueError('Only netkit-api35 may be provisioned')
+        if name not in OWN_AVDS:
+            raise ValueError('Only netkit-api35 or netkit-api36 may be provisioned')
         if self.command(['shell', 'getprop', 'sys.boot_completed']).strip() != b'1':
             raise ValueError('Emulator has not booted')
         windows = self.command(['shell', 'dumpsys', 'window']).decode(errors='replace')

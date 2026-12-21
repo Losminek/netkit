@@ -1,6 +1,10 @@
 # NetKit — iOS analýza
 
-**Stav 2026-11-01:** P0 ověřena v ARM simulátoru — SwiftUI nad `:shared`, link, build, Kotlin/Native,
+**Stav 2026-12-21.** iOS momentálně nelze vydat. Překlad s Kotlinem 2.4.21 a knihovnami z aktualizace D41
+má stav **NOT RUN**. Před příštím iOS kolem je povinný běh workflow `iOS`. Vydání Androidu včetně 2.2.1
+je na výsledcích iOS nezávislé. [Rozhodnutí D42](plan.md)
+
+**Poslední ověření 2026-11-01:** P0 ověřena v ARM simulátoru — SwiftUI nad `:shared`, link, build, Kotlin/Native,
 XCTest bridge a CS/EN UI testy prošly v [CI 41219799892](https://github.com/Losminek/netkit-ios/actions/runs/41219799892).
 P1 prošla v [CI 41236666699](https://github.com/Losminek/netkit-ios/actions/runs/41236666699).
 P2b prošla v [CI 41286184503](https://github.com/Losminek/netkit-ios/actions/runs/41286184503):

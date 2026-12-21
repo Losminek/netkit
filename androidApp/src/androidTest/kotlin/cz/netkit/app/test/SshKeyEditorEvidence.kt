@@ -20,7 +20,7 @@ suspend fun sshKeyEditorEvidence(
     test: Instrumentation, app: M1TestApplication, stage: String, keyFirst: Boolean,
     screenshot: (String) -> Unit, marker: (String) -> Unit,
 ) {
-    val activity = test.startActivitySync(Intent(app, MainActivity::class.java).apply {
+    val activity = test.startActivityNoIdle(Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }) as MainActivity
     lateinit var model: SshViewModel
@@ -101,12 +101,9 @@ internal fun AccessibilityNodeInfo.containsNode(matches: (AccessibilityNodeInfo)
 
 internal class SshEvidenceUi(private val test: Instrumentation) {
     fun all(): List<AccessibilityNodeInfo> {
-        // Same cache discipline as M1Instrumentation.freshRoot: refresh() alone retains stale Compose children on API 34+.
-        if (android.os.Build.VERSION.SDK_INT >= 34) test.uiAutomation.clearCache()
-        val root = test.uiAutomation.rootInActiveWindow ?: return emptyList()
-        root.refresh()
+        val root = test.freshRoot() ?: return emptyList()
         return buildList {
-            fun visit(n: AccessibilityNodeInfo) { n.refresh(); add(n); for (i in 0 until n.childCount) n.getChild(i)?.let(::visit) }
+            fun visit(n: AccessibilityNodeInfo) { add(n); for (i in 0 until n.childCount) n.getChild(i)?.let(::visit) }
             visit(root)
         }
     }

@@ -5,7 +5,7 @@
       "id": "netkit",
       "name": "NetKit",
       "license": "Apache-2.0",
-      "copyright": "Copyright 2026 NetKit contributors",
+      "copyright": "Copyright 2026-2027 NetKit contributors",
       "texts": ["NOTICE.txt", "Apache-2.0.txt"]
     },
     {

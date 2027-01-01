@@ -1,5 +1,5 @@
 NetKit
-Copyright 2026 NetKit contributors
+Copyright 2026-2027 NetKit contributors
 https://github.com/Losminek/netkit
 Kontakt: info@losak.cz
 
